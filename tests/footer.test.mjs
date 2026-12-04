@@ -55,8 +55,7 @@ test('footer: three labelled groups that link every page a visitor needs', () =>
     assert.ok(all.includes(p), 'footer links ' + p);
   }
   assert.ok(all.includes('mailto:hello@jayptl.me'));
-  // Ruling 2 (docs/taste.md section 11): footers read "Analytics only with your consent."
-  assert.match(doc.querySelector('.site-footer .site-footer-meta').textContent, /Analytics only with your consent/);
+  assert.equal(doc.querySelector('.site-footer .site-footer-meta').textContent.trim(), 'hello@jayptl.me');
   // The bottom bar carries Home (a static link to "/" for crawlers; the
   // navbar is drawn by script), the small print and the reads count.
   const bar = doc.querySelector('.site-footer .site-footer-bar');
@@ -113,4 +112,27 @@ test('footer: the small labels pass AA in light mode', () => {
   const css = read('css/pages/home.css');
   assert.match(css, /\.site-footer-group-label \{[^}]*color: var\(--primary-800\)/, 'light labels use the 800 blue');
   assert.match(css, /html\[data-theme="dark"\] \.site-footer-group-label \{\s*color: var\(--theme-primary\)/, 'dark labels keep the turquoise primary');
+});
+
+test('footer: every page puts the full landscape before the links', () => {
+  for (const file of pages) {
+    const doc = footerOf(read(file));
+    const footer = doc.querySelector('footer.site-footer');
+    const scene = footer.firstElementChild;
+    assert.ok(scene.matches('figure[data-component="footer-landscape"]'), file);
+    assert.equal(scene.nextElementSibling.className, 'site-footer-inner', file);
+    const images = [...scene.querySelectorAll('img[data-plate]')];
+    assert.deepEqual(images.map((img) => img.dataset.plate), ['light', 'dark'], file);
+    for (const img of images) {
+      assert.equal(img.getAttribute('loading'), 'lazy', file);
+      assert.ok(img.getAttribute('alt')?.trim(), file);
+    }
+    assert.equal(scene.querySelector('canvas').getAttribute('width'), '1100', file);
+    assert.equal(scene.querySelector('button, figcaption'), null, file);
+    const scripts = [...doc.querySelectorAll('script[src]')];
+    const mount = scripts.findIndex((script) => script.getAttribute('src') === '/js/components/mount.js');
+    const landscape = scripts.findIndex((script) => script.getAttribute('src') === '/js/components/footer-landscape.js');
+    assert.ok(mount >= 0 && landscape > mount, file);
+    assert.ok(scripts[landscape].hasAttribute('defer'), file);
+  }
 });

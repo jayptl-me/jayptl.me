@@ -31,8 +31,13 @@ const pages = [
 // file has to come with a re-measured number instead of sliding under an
 // invented one (tests/perf-budget-media.test.mjs holds both ends).
 const MEDIA_MEASURED = 145119;
-const MEDIA_CEILING = 217000;
+// Absolute floors, not a percentage of the measurement. A ceiling derived from
+// the same number it gates is a tautology: measure twice, and 10% over can
+// never fail. A re-encode that grows the file has to come here and argue for
+// the number; tests/perf-budget-media.test.mjs pins the shipped bytes to
+// MEDIA_MEASURED, so a swapped file fails there first.
 const MEDIA_WARN = 180000;
+const MEDIA_CEILING = 217000;
 
 const WARN = { requests: 65, cssBytes: 450000, jsBytes: 300000, mediaBytes: MEDIA_WARN };
 const FAIL = { requests: 80, cssBytes: 550000, jsBytes: 400000, fontsBytes: 300000, mediaBytes: MEDIA_CEILING };

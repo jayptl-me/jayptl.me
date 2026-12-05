@@ -136,3 +136,249 @@ test('footer: every page puts the full landscape before the links', () => {
     assert.ok(scripts[landscape].hasAttribute('defer'), file);
   }
 });
+
+// ---------------------------------------------------------------------------
+// The landscape engine's behaviour, not only its markup (review 2026-12-05).
+// Each condition is read from js/components/footer-landscape.js, not assumed:
+//   canAnimate       :186   active && visible && !reduce.matches && !document.hidden
+//   stop()           :188-195  cancels the frame and clears lastPaint, previous
+//   tick time base   :724-740  elapsed += min(100, now - (lastPaint ?? now))
+//   single loop      :742-752  a frame is requested only when frame === undefined
+//   observer         :759-765  visible = entry.isIntersecting
+//   reduced motion   :281, :337-338  no wildlife sheet; poster() instead of the loop
+//   decode failure   :311-317  stop(), canvas hidden, data-ready dropped, no throw
+// There is no location.protocol check in the engine (grep 'protocol' in js/
+// finds only consent-banner.js:508), so a file:// fallback cannot be guarded
+// here; the decode failure below is the engine's one static fallback.
+// A fake 2d context and a hand-cranked requestAnimationFrame keep it cheap.
+// ---------------------------------------------------------------------------
+const ENGINE = read('js/components/footer-landscape.js');
+const FIGURE = [
+  '<footer class="site-footer">',
+  '<figure class="footer-landscape" data-component="footer-landscape" data-wildlife-sheet="/assets/footer-wildlife.webp">',
+  '<div class="footer-landscape-view">',
+  '<img data-plate="light" alt="Himalaya" width="768" height="512" loading="lazy" src="/assets/footer-himalaya.jpg">',
+  '<img data-plate="dark" alt="Monsoon" width="768" height="512" loading="lazy" src="/assets/footer-monsoon.jpg">',
+  '<canvas width="1100" height="733" role="img" hidden></canvas>',
+  '</div>',
+  '</figure>',
+  '<div class="print-impression" aria-hidden="true"><pre data-print="light"></pre><pre data-print="dark"></pre></div>',
+  '</footer>',
+].join('');
+
+function media(query, matches) {
+  const listeners = [];
+  return {
+    media: query,
+    matches,
+    addEventListener: (_type, fn) => listeners.push(fn),
+    removeEventListener: (_type, fn) => {
+      const i = listeners.indexOf(fn);
+      if (i >= 0) listeners.splice(i, 1);
+    },
+    set(next) {
+      this.matches = next;
+      listeners.slice().forEach((fn) => fn({ matches: next }));
+    },
+  };
+}
+
+function fakeContext(canvas, log) {
+  return {
+    canvas,
+    draws: [],
+    globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    font: '',
+    textAlign: '',
+    textBaseline: '',
+    save() {}, restore() {}, setTransform() {}, translate() {}, scale() {}, rotate() {},
+    beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {},
+    arc() {}, ellipse() {}, rect() {}, clip() {}, stroke() {}, fill() {},
+    clearRect() {}, fillRect() {}, strokeRect() {}, fillText() {}, strokeText() {},
+    measureText: (t) => ({ width: String(t).length * 4 }),
+    createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
+    drawImage(...args) { this.draws.push(args); log.draws++; },
+    getImageData: (x, y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(Math.max(0, w * h * 4)) }),
+    createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(Math.max(0, w * h * 4)) }),
+    putImageData() {},
+  };
+}
+
+// Mounts the real engine on the real footer markup with stubbed browser APIs.
+// Nothing runs until report()/setHidden() moves the state the engine watches.
+function mountEngine({ reduced = false, failPlate = () => false } = {}) {
+  const window = new Window({ url: 'https://jayptl.me/' });
+  const document = window.document;
+  document.body.innerHTML = FIGURE;
+  const log = { draws: 0 };
+  const contexts = [];
+  window.HTMLCanvasElement.prototype.getContext = function () {
+    if (!this._ctx) { this._ctx = fakeContext(this, log); contexts.push(this._ctx); }
+    return this._ctx;
+  };
+  const frames = new Map();
+  let nextFrame = 1;
+  const stats = { requests: 0, cancels: 0 };
+  window.requestAnimationFrame = (cb) => { stats.requests++; frames.set(nextFrame, cb); return nextFrame++; };
+  window.cancelAnimationFrame = (id) => { stats.cancels++; frames.delete(id); };
+  const reduce = media('(prefers-reduced-motion: reduce)', reduced);
+  const dark = media('(prefers-color-scheme: dark)', false);
+  window.matchMedia = (q) => (String(q).indexOf('reduce') >= 0 ? reduce : dark);
+  let hidden = false;
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+  class FakeImage {
+    constructor() { this.naturalWidth = 768; this.naturalHeight = 512; this.src = ''; }
+    decode() {
+      if (failPlate(this.src)) return Promise.reject(new Error('decode failed'));
+      return Promise.resolve(this);
+    }
+  }
+  const observers = [];
+  window.IntersectionObserver = class {
+    constructor(callback) { this.callback = callback; observers.push(this); }
+    observe(el) { this.element = el; }
+    disconnect() { this.disconnected = true; }
+    unobserve() {}
+  };
+  let registered;
+  window.Mount = { register: (_name, def) => { registered = def; } };
+  new Function('window', 'document', 'requestAnimationFrame', 'cancelAnimationFrame',
+    'matchMedia', 'IntersectionObserver', 'Image', ENGINE)(
+    window, document, window.requestAnimationFrame, window.cancelAnimationFrame,
+    window.matchMedia, window.IntersectionObserver, FakeImage);
+  const host = document.querySelector('figure[data-component="footer-landscape"]');
+  registered.mount(host);
+  const canvas = host.querySelector('canvas');
+  const display = canvas.getContext('2d');
+  const pending = () => frames.size;
+  // Calls every queued frame with the given clock value (the engine re-queues).
+  const step = (now) => {
+    const due = [...frames.values()];
+    frames.clear();
+    due.forEach((cb) => cb(now));
+    return due.length;
+  };
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const report = (isIntersecting) => observers.forEach((o) => o.callback([{ isIntersecting, target: o.element }]));
+  const setHidden = (value) => {
+    hidden = value;
+    document.dispatchEvent(new window.Event('visibilitychange'));
+  };
+  // What the site does when the theme flips: set data-theme, fire themechange.
+  const setTheme = (next) => {
+    document.documentElement.setAttribute('data-theme', next);
+    window.dispatchEvent(new window.Event('themechange'));
+  };
+  const stage = () => contexts.find((c) => c.canvas.width === 1100 && c.canvas.height === 426);
+  const clearDraws = () => { log.draws = 0; contexts.forEach((c) => { c.draws.length = 0; }); };
+  // The four drifting cloud banks are the only 5-argument stage draw, and their
+  // x is a pure function of the engine's elapsed time.
+  const mistX = () => stage().draws.filter((a) => a.length === 5).map((a) => a[1]);
+  return {
+    window, document, host, canvas, display, contexts, stats, reduce, observers,
+    report, step, flush, setHidden, setTheme, pending, clearDraws, mistX, log,
+  };
+}
+
+test('footer landscape: one loop, and re-entering the state never starts a second', async () => {
+  const s = mountEngine();
+  s.report(true);
+  await s.flush();
+  assert.equal(s.stats.requests, 1, 'the engine requested the first frame ' + s.stats.requests + ' times');
+  assert.equal(s.pending(), 1, s.pending() + ' frames queued after one mount');
+  assert.equal(s.host.dataset.motionRunning, 'ambient');
+  s.step(1016);
+  assert.equal(s.pending(), 1, s.pending() + ' frames queued after one tick');
+  s.step(1058);
+  const requests = s.stats.requests;
+  // What a re-render or a resize does: the same mount re-selects and re-syncs.
+  s.report(true);
+  s.report(true);
+  s.document.dispatchEvent(new s.window.Event('visibilitychange'));
+  s.document.dispatchEvent(new s.window.Event('visibilitychange'));
+  assert.equal(s.pending(), 1, s.pending() + ' loops are queued after repeated resyncs');
+  assert.equal(s.stats.requests, requests, 'a resync asked for another loop');
+});
+
+test('footer landscape: hidden stops the loop and the clock resumes where it stopped', async () => {
+  const s = mountEngine();
+  s.report(true);
+  await s.flush();
+  s.step(1000);
+  s.step(1042);
+  s.clearDraws();
+  s.step(1084);
+  const before = s.mistX();
+  assert.equal(before.length, 4, 'expected four cloud banks, saw ' + before.length);
+  s.setHidden(true);
+  assert.equal(s.pending(), 0, 'the loop kept running while the tab was hidden');
+  assert.equal(s.host.hasAttribute('data-motion-running'), false);
+  s.setHidden(false);
+  assert.equal(s.pending(), 1, 'the loop did not resume when the tab came back');
+  s.clearDraws();
+  s.step(200000);
+  assert.deepEqual(s.mistX(), before, 'the time base jumped by the hidden duration');
+});
+
+test('footer landscape: off screen stops the loop and the clock resumes where it stopped', async () => {
+  const s = mountEngine();
+  s.report(true);
+  await s.flush();
+  s.step(1000);
+  s.step(1042);
+  s.clearDraws();
+  s.step(1084);
+  const before = s.mistX();
+  assert.equal(before.length, 4, 'expected four cloud banks, saw ' + before.length);
+  s.report(false);
+  assert.equal(s.pending(), 0, 'the loop kept running while the footer was off screen');
+  assert.equal(s.host.hasAttribute('data-motion-running'), false);
+  s.report(true);
+  assert.equal(s.pending(), 1, 'the loop did not resume when the footer scrolled back');
+  s.clearDraws();
+  s.step(200000);
+  assert.deepEqual(s.mistX(), before, 'the time base jumped by the off-screen duration');
+});
+
+test('footer landscape: reduced motion never starts the loop and keeps the poster', async () => {
+  const s = mountEngine({ reduced: true });
+  s.report(true);
+  await s.flush();
+  assert.equal(s.stats.requests, 0, 'reduced motion requested ' + s.stats.requests + ' animation frames');
+  assert.equal(s.host.hasAttribute('data-ready'), true, 'the poster never became ready');
+  assert.equal(s.canvas.hidden, false, 'the poster canvas stayed hidden');
+  assert.ok(s.display.draws.length > 0, 'no static render was painted');
+  // Lifting the preference starts the loop, so the media listener is wired.
+  s.reduce.set(false);
+  assert.equal(s.pending(), 1, 'lifting reduced motion did not start the loop');
+});
+
+test('footer landscape: a plate that will not decode never throws and never claims ready', async () => {
+  const s = mountEngine({ failPlate: () => true });
+  s.report(true);
+  await s.flush();
+  assert.equal(s.stats.requests, 0, 'a failed plate still started ' + s.stats.requests + ' animation frames');
+  assert.equal(s.host.hasAttribute('data-ready'), false, 'a failed plate still reported ready');
+  assert.equal(s.pending(), 0, 'a failed plate left a loop queued');
+});
+
+test('footer landscape: a plate that fails on a theme change puts the photograph back', async () => {
+  // Light decodes on first load; only the dark plate rejects, the way a lazy
+  // image that 404s after the theme flips does.
+  const s = mountEngine({ failPlate: (src) => /monsoon/.test(String(src)) });
+  s.report(true);
+  await s.flush();
+  assert.equal(s.canvas.hidden, false, 'the light plate never arrived, so this proves nothing');
+  assert.equal(s.host.hasAttribute('data-ready'), true, 'the light plate never arrived, so this proves nothing');
+  s.setTheme('dark');
+  await s.flush();
+  assert.equal(s.canvas.hidden, true, 'the stale light canvas stayed over the photograph');
+  assert.equal(s.host.hasAttribute('data-ready'), false, 'a failed plate still reported ready');
+  assert.equal(s.pending(), 0, 'the loop kept running over a plate that never loaded');
+  assert.equal(s.host.hasAttribute('data-motion-running'), false, 'the loop kept its running flag');
+});

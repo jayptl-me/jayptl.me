@@ -686,7 +686,6 @@
         try { hash = new URL(url, window.location.href).hash || ''; } catch { hash = ''; }
         if (navigating) return Promise.resolve(false);
         navigating = true;
-        window.dispatchEvent(new CustomEvent('page:transition-start'));
 
         var morph = push && opts.morph && canMorph() ? opts.morph : null;
         var coverPromise = push && !morph ? cover() : Promise.resolve();
@@ -698,6 +697,9 @@
             var doc = parseDocument(text);
             if (!doc) throw new Error('unparseable');
             if (isHomeDocument(doc)) throw new Error('home-entry');
+            // The cue promises a client-side swap, and only here is the swap
+            // known to be possible; the reload fallback must not start it.
+            window.dispatchEvent(new CustomEvent('page:transition-start'));
             if (morph) return morphSwap(doc, morph);
             if (isHomeDocument(document)) teardownHome();
             if (!swapBody(doc)) throw new Error('no-main');

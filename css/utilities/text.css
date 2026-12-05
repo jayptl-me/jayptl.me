@@ -77,10 +77,6 @@
    FONT WEIGHT
    ========================================================================== */
 
-.font-light {
-   font-weight: var(--weight-light);
-}
-
 .font-normal {
    font-weight: var(--weight-normal);
 }

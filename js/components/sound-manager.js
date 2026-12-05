@@ -19,7 +19,8 @@
  * - Bed: a slow pad on the Om pitch, C#3 = 136.07 Hz in the same
  *   A4 = 432 Hz tuning, with its octave and harmonics so small speakers
  *   carry it. Starts only after explicit opt in.
- * - Ambience: a separate opt-in light-theme weather loop.
+ * - Ambience: a separate opt-in weather loop, needles in light and the
+ *   pond in dark (the pond is one short file, fetched only after opt in).
  *
  * Record once, replay (D-128): after sound is switched on, each voiced
  * event is rendered once per palette in an OfflineAudioContext, one per
@@ -46,6 +47,10 @@
     'use strict';
 
     var PREFS_KEY = 'jayptl.sound.prefs.v1';
+
+    // The one audio file the site ships: the dark theme's pond loop, asked for
+    // only when a visitor has switched ambience on and the page is dark.
+    var POND_URL = '/assets/audio/pond-loop.m4a';
 
     // A4 = 432 Hz, pentatonic only. The one tuning every pitched voice uses.
     var TUNE = {
@@ -636,6 +641,8 @@
             this.ambience = null;
             this.ambienceTail = null;
             this.ambienceBuffer = null;
+            this.pondBuffer = null;
+            this.pondRequest = null;
             this.ambienceRequest = null;
             this.ambienceUnlocked = false;
 
@@ -1287,42 +1294,92 @@
 
         canPlayAmbience() {
             return this.ambienceUnlocked && this.canPlay() && this.prefs.ambience && !document.hidden &&
-                !this.prefersReducedMotion() && this.currentTheme() === 'light';
+                !this.prefersReducedMotion();
         }
 
+        /**
+         * Fetch and decode the pond loop once per visit. It is the one audio
+         * file the site ships, and nothing asks for it before an opt in.
+         */
+        loadPond(ctx) {
+            if (!this.pondRequest) {
+                const request = fetch(POND_URL)
+                    .then((response) => {
+                        if (!response || !response.ok) throw new Error('pond loop unavailable');
+                        return response.arrayBuffer();
+                    })
+                    .then((bytes) => ctx.decodeAudioData(bytes))
+                    .then((buffer) => {
+                        this.pondBuffer = buffer;
+                        this.pondRequest = null;
+                        return buffer;
+                    });
+                this.pondRequest = request;
+                request.catch(() => { this.pondRequest = null; });
+            }
+            return this.pondRequest;
+        }
+
+        /** Build the loop for one theme and fade it in over 1.45 s. */
+        startAmbienceLoop(ctx, theme, buffer) {
+            if (this.ambience) this.stopAmbience(false);
+            else if (this.ambienceTail) this.stopAmbience(true);
+            const source = ctx.createBufferSource();
+            const gain = ctx.createGain();
+            const now = ctx.currentTime;
+            const voice = { source, gain, theme };
+            source.buffer = buffer;
+            source.loop = true;
+            source.connect(gain);
+            gain.connect(this.bus());
+            gain.gain.setValueAtTime(0, now);
+            gain.gain.linearRampToValueAtTime(1 / LEVELS.low, now + 1.45);
+            source.onended = () => {
+                if (this.ambienceTail === voice) this.ambienceTail = null;
+                source.disconnect();
+                gain.disconnect();
+            };
+            source.start(now);
+            this.ambience = voice;
+        }
+
+        /**
+         * Play the loop the theme wants: the needles in light, the pond in
+         * dark. A flip crosses over with the same fades once the other
+         * buffer is in hand. Every gate but the theme is canPlayAmbience().
+         */
         syncAmbience() {
             if (!this.canPlayAmbience()) {
                 this.ambienceRequest = null;
                 this.stopAmbience(!this.canPlay() || document.hidden || this.prefersReducedMotion());
                 return;
             }
-            if (this.ambience || this.ambienceRequest) return;
-            const request = {};
+            const theme = this.currentTheme() === 'dark' ? 'dark' : 'light';
+            if (this.ambience && this.ambience.theme === theme) return;
+            if (this.ambienceRequest && this.ambienceRequest.theme === theme) return;
+            const request = { theme };
             this.ambienceRequest = request;
             const started = this.whenRunning((ctx) => {
                 if (this.ambienceRequest !== request) return;
-                this.ambienceRequest = null;
-                if (!this.canPlayAmbience()) return;
-                if (this.ambienceTail) this.stopAmbience(true);
-
-                if (!this.ambienceBuffer) this.ambienceBuffer = sampleBuffer(ctx, needles());
-                const source = ctx.createBufferSource();
-                const gain = ctx.createGain();
-                const now = ctx.currentTime;
-                const voice = { source, gain };
-                source.buffer = this.ambienceBuffer;
-                source.loop = true;
-                source.connect(gain);
-                gain.connect(this.bus());
-                gain.gain.setValueAtTime(0, now);
-                gain.gain.linearRampToValueAtTime(1 / LEVELS.low, now + 1.45);
-                source.onended = () => {
-                    if (this.ambienceTail === voice) this.ambienceTail = null;
-                    source.disconnect();
-                    gain.disconnect();
-                };
-                source.start(now);
-                this.ambience = voice;
+                if (theme !== 'dark') {
+                    this.ambienceRequest = null;
+                    if (!this.ambienceBuffer) this.ambienceBuffer = sampleBuffer(ctx, needles());
+                    this.startAmbienceLoop(ctx, theme, this.ambienceBuffer);
+                    return;
+                }
+                if (this.pondBuffer) {
+                    this.ambienceRequest = null;
+                    this.startAmbienceLoop(ctx, theme, this.pondBuffer);
+                    return;
+                }
+                this.loadPond(ctx).then((buffer) => {
+                    if (this.ambienceRequest !== request) return;
+                    this.ambienceRequest = null;
+                    if (!this.canPlayAmbience() || this.currentTheme() !== 'dark') return;
+                    this.startAmbienceLoop(ctx, theme, buffer);
+                }, () => {
+                    if (this.ambienceRequest === request) this.ambienceRequest = null;
+                });
             }, false, () => {
                 if (this.ambienceRequest === request) this.ambienceRequest = null;
             });

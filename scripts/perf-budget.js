@@ -23,8 +23,13 @@ const pages = [
   { name: 'case study', file: 'projects/aviz-health/index.html' }
 ];
 
-const WARN = { requests: 65, cssBytes: 450000, jsBytes: 300000 };
-const FAIL = { requests: 80, cssBytes: 550000, jsBytes: 400000, fontsBytes: 300000 };
+const WARN = { requests: 65, cssBytes: 450000, jsBytes: 300000, mediaBytes: 200000 };
+const FAIL = { requests: 80, cssBytes: 550000, jsBytes: 400000, fontsBytes: 300000, mediaBytes: 350000 };
+
+// Media a page can ask for. The dark theme's pond loop is the only audio the
+// site ships; it is fetched from script, not named in the HTML, so its bytes
+// are measured on disk under assets/audio as well as in the reference scan.
+const MEDIA = /\.(?:m4a|mp3|ogg|opus|wav|aac|flac)$/i;
 
 // Set this to true in the same commit that deletes the duplicate font files,
 // then a duplicate byte-for-byte copy fails the gate instead of warning.
@@ -44,12 +49,20 @@ function bytes(rel) {
 
 function localRefs(html) {
   const refs = new Set();
-  const attr = /(?:href|src)="(\/[^"]+\.(?:css|js|png|jpe?g|svg|webp|woff2?))"/g;
+  const attr = /(?:href|src)="(\/[^"]+\.(?:css|js|png|jpe?g|svg|webp|woff2?|m4a|mp3|ogg|opus|wav|aac|flac))"/g;
   let match;
   while ((match = attr.exec(html))) refs.add(match[1]);
   // One browser request per declared src. srcset variants are alternatives,
   // not extra requests, so they are not counted here.
   return Array.from(refs);
+}
+
+// Every audio file in the built output, whether a page names it or a script
+// fetches it after an opt in.
+function audioFiles() {
+  const dir = path.join(dist, 'assets', 'audio');
+  if (!fs.existsSync(dir)) return [];
+  return walkFiles(dir, []).filter((file) => MEDIA.test(file));
 }
 
 function fontsFromCss() {
@@ -131,7 +144,7 @@ const fonts = fontsFromCss();
 const fontBytes = fonts.reduce((sum, url) => sum + bytes(url.slice(1)), 0);
 if (fontBytes > FAIL.fontsBytes) fail(`fonts ${fontBytes} bytes over ${FAIL.fontsBytes}`);
 
-console.log('page          requests  cssBytes  jsBytes  imgBytes');
+console.log('page          requests  cssBytes  jsBytes  imgBytes  mediaBytes');
 for (const page of pages) {
   let html;
   try {
@@ -144,13 +157,15 @@ for (const page of pages) {
   const css = refs.filter((ref) => ref.endsWith('.css'));
   const js = refs.filter((ref) => ref.endsWith('.js'));
   const img = refs.filter((ref) => /\.(png|jpe?g|svg|webp)$/.test(ref));
+  const media = refs.filter((ref) => MEDIA.test(ref));
   const all = Array.from(new Set([...refs, ...fonts]));
   const cssBytes = css.reduce((sum, ref) => sum + bytes(ref.slice(1)), 0);
   const jsBytes = js.reduce((sum, ref) => sum + bytes(ref.slice(1)), 0);
   const imgBytes = img.reduce((sum, ref) => sum + bytes(ref.slice(1)), 0);
+  const pageMediaBytes = media.reduce((sum, ref) => sum + bytes(ref.slice(1)), 0);
   console.log(
     `${page.name.padEnd(13)} ${String(all.length).padEnd(9)} ${String(cssBytes).padEnd(9)} ` +
-    `${String(jsBytes).padEnd(8)} ${imgBytes}`
+    `${String(jsBytes).padEnd(8)} ${String(imgBytes).padEnd(8)} ${pageMediaBytes}`
   );
 
   if (all.length > FAIL.requests) fail(`${page.name}: ${all.length} requests over ${FAIL.requests}`);
@@ -159,6 +174,8 @@ for (const page of pages) {
   else if (cssBytes > WARN.cssBytes) warn(`${page.name}: CSS ${cssBytes} bytes over ${WARN.cssBytes}`);
   if (jsBytes > FAIL.jsBytes) fail(`${page.name}: JS ${jsBytes} bytes over ${FAIL.jsBytes}`);
   else if (jsBytes > WARN.jsBytes) warn(`${page.name}: JS ${jsBytes} bytes over ${WARN.jsBytes}`);
+  if (pageMediaBytes > FAIL.mediaBytes) fail(`${page.name}: media ${pageMediaBytes} bytes over ${FAIL.mediaBytes}`);
+  else if (pageMediaBytes > WARN.mediaBytes) warn(`${page.name}: media ${pageMediaBytes} bytes over ${WARN.mediaBytes}`);
 
   for (const ref of css) {
     const file = path.join(dist, ref.slice(1));
@@ -169,6 +186,16 @@ for (const page of pages) {
 
 const apple = walkFiles(dist, []).filter((file) => path.basename(file).startsWith('._'));
 if (apple.length) fail(`${apple.length} AppleDouble files in dist`);
+
+// Media a script fetches never appears in a page's HTML, so weigh every
+// audio file in the build instead of trusting the reference scan alone.
+const audio = audioFiles();
+const audioBytes = audio.reduce((sum, file) => sum + fs.statSync(file).size, 0);
+if (audio.length) {
+  console.log(`audio in dist: ${audio.length} file(s), ${audioBytes} bytes`);
+  if (audioBytes > FAIL.mediaBytes) fail(`media ${audioBytes} bytes over ${FAIL.mediaBytes}`);
+  else if (audioBytes > WARN.mediaBytes) warn(`media ${audioBytes} bytes over ${WARN.mediaBytes}`);
+}
 
 checkFontDuplicates();
 

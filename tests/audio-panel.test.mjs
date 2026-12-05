@@ -1,8 +1,8 @@
 // The audio HUD panel shows what the engine will actually do. Weather
-// ambience is audible only in the light theme (sound-manager.js,
-// canPlayAmbience), so a dark-theme visitor must never see its row claim On,
-// and every row must flip its own preference and no other (owner's report,
-// 5 Dec 2026).
+// ambience plays in both themes (needles in light, the pond in dark; see
+// sound-manager.js, syncAmbience), so the row reports the pref alone and the
+// master switch is its only lock. Every row must flip its own preference and
+// no other (owner's report, 5 Dec 2026).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -88,13 +88,13 @@ test('audio panel: each row flips only its own preference', (t) => {
   assert.equal(env.calls.length, 4);
 });
 
-test('audio panel: weather ambience cannot claim On in the dark theme', (t) => {
+test('audio panel: weather ambience reads On in the dark theme too', (t) => {
   const env = setup({ theme: 'dark', prefs: { master: true, ambience: true } });
   t.after(() => env.window.close());
-  assert.equal(env.ambience.getAttribute('aria-checked'), 'false', 'dark row claims checked');
-  assert.equal(env.ambience.textContent, 'Off', 'dark row says On');
-  assert.equal(env.ambience.classList.contains('is-on'), false, 'dark row keeps the lit style');
-  assert.equal(env.ambience.disabled, true, 'dark row can be clicked');
+  assert.equal(env.ambience.getAttribute('aria-checked'), 'true', 'the dark row claims Off while the engine plays');
+  assert.equal(env.ambience.textContent, 'On', 'the dark row says Off');
+  assert.ok(env.ambience.classList.contains('is-on'), 'the dark row lost the lit style');
+  assert.equal(env.ambience.disabled, false, 'the dark row is locked even though the engine plays it');
 });
 
 test('audio panel: weather ambience shows On in the light theme', (t) => {
@@ -106,7 +106,7 @@ test('audio panel: weather ambience shows On in the light theme', (t) => {
   assert.equal(env.ambience.disabled, false);
 });
 
-test('audio panel: a row disabled under focus hands the keyboard on', (t) => {
+test('audio panel: a theme flip leaves the ambience row enabled under focus', (t) => {
   const env = setup({ theme: 'light', prefs: { master: true, ambience: true } });
   t.after(() => env.window.close());
   // Open the panel the way a visit does, then walk to the ambience row.
@@ -115,14 +115,13 @@ test('audio panel: a row disabled under focus hands the keyboard on', (t) => {
   try { env.ambience.focus({ preventScroll: true }); } catch { /* noop */ }
   assert.equal(env.document.activeElement, env.ambience, 'the ambience row did not take focus');
 
-  // Switching to dark disables that row under the visitor's focus.
+  // The theme flip used to disable the row under the visitor's focus.
   env.document.documentElement.setAttribute('data-theme', 'dark');
   env.window.dispatchEvent(new env.window.CustomEvent('themechange'));
 
-  assert.equal(env.ambience.disabled, true, 'the dark row stayed enabled');
-  // A browser drops a disabled element's focus to the body; this harness keeps
-  // it on the row. Either way the keyboard must land on the master switch.
-  assert.equal(env.document.activeElement, env.master, 'the keyboard was left on the disabled ambience row');
+  assert.equal(env.ambience.disabled, false, 'the dark theme disabled the row');
+  assert.equal(env.ambience.getAttribute('aria-checked'), 'true', 'the row went Off on the flip');
+  assert.equal(env.document.activeElement, env.ambience, 'the theme flip dropped the keyboard off the row');
 });
 
 test('audio panel: with the master off, the keyboard lands on the one switch still usable', (t) => {
@@ -152,18 +151,29 @@ test('audio panel: themechange re-syncs the ambience row without a remount', (t)
   env.document.documentElement.setAttribute('data-theme', 'dark');
   env.window.dispatchEvent(new env.window.CustomEvent('themechange'));
   assert.equal(env.document.getElementById('audioAmbienceSwitch'), row, 'the row was rebuilt instead of re-synced');
-  assert.equal(row.getAttribute('aria-checked'), 'false');
-  assert.equal(row.textContent, 'Off');
-  assert.equal(row.classList.contains('is-on'), false);
-  assert.equal(row.disabled, true);
-
-  // The stored pref survives: back in light the row returns to On.
-  env.document.documentElement.setAttribute('data-theme', 'light');
-  env.window.dispatchEvent(new env.window.CustomEvent('themechange'));
-  assert.equal(row.getAttribute('aria-checked'), 'true');
+  assert.equal(row.getAttribute('aria-checked'), 'true', 'the dark re-sync reports Off');
   assert.equal(row.textContent, 'On');
   assert.ok(row.classList.contains('is-on'));
   assert.equal(row.disabled, false);
+
+  // Off stays Off across a flip: the row reports the pref, never the theme.
+  env.state.ambience = false;
+  env.document.documentElement.setAttribute('data-theme', 'light');
+  env.window.dispatchEvent(new env.window.CustomEvent('themechange'));
+  assert.equal(row.getAttribute('aria-checked'), 'false');
+  assert.equal(row.textContent, 'Off');
+});
+
+test('audio panel: the footer line does not claim the site ships no files', (t) => {
+  // The dark pond is one real file, so "No files" became a false promise on
+  // a page a visitor is listening to (5 Dec 2026).
+  const env = setup();
+  t.after(() => env.window.close());
+  const hint = env.panel.querySelector('.audio-hint');
+  assert.ok(hint, 'the panel lost its footer line');
+  const text = hint.textContent;
+  assert.ok(!/\bno files\b/i.test(text), 'the footer still says there are no files');
+  assert.ok(/pond/i.test(text), 'the footer does not name the pond file it now ships');
 });
 
 test('audio panel: a disabled switch label still reads at 4.5:1 in both themes', () => {

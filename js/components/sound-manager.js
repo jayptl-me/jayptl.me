@@ -956,7 +956,7 @@
             if (!Off || typeof recipe !== 'function') return false;
             var self = this;
             try {
-                const material = Object.hasOwn(materialEvents, name) || name === 'select' ||
+                const material = Object.prototype.hasOwnProperty.call(materialEvents, name) || name === 'select' ||
                     name === 'themeDark' || name === 'themeLight';
                 const bakeRate = material ? rate : BAKE_RATE;
                 var octx = new Off(1, Math.ceil(bakeRate * (BAKE_LEN[name] || 0.5)), bakeRate);

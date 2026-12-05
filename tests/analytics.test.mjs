@@ -2,7 +2,7 @@
 // once a visitor opts in, and none after they opt out (audit 2026-11-15:
 // analytics.js waited for a script consent-banner.js had already loaded, so
 // every custom event was dead, and opting in twice loaded GA twice).
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,6 +13,13 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const BANNER = read('js/components/consent-banner.js');
 const ANALYTICS = read('js/components/analytics.js');
+
+// analytics.js:201 schedules five real Node timers (10/30/60/120/300 s). They are the
+// component's time-on-page milestones and no test asserts them, but an uncleared 300 s
+// timer keeps the test process alive long after the last assertion: measured 5 Dec 2026,
+// six green tests then EXIT=124. Track what the component schedules and clear it in teardown.
+const TIMERS = [];
+const trackedSetTimeout = (fn, ms, ...rest) => { const h = setTimeout(fn, ms, ...rest); TIMERS.push(h); return h; };
 
 function page({ consent = null } = {}) {
   const window = new Window({ url: 'https://jayptl.me/' });
@@ -32,9 +39,9 @@ function page({ consent = null } = {}) {
     disconnect() { this.targets.clear(); }
   };
   window.dataLayer = [];
-  const run = (src) => new Function('window', 'document', 'localStorage', 'CustomEvent', 'IntersectionObserver', 'dataLayer', 'gtag', 'module', src)(
+  const run = (src) => new Function('window', 'document', 'localStorage', 'CustomEvent', 'IntersectionObserver', 'dataLayer', 'gtag', 'module', 'setTimeout', src)(
     window, document, window.localStorage, window.CustomEvent, window.IntersectionObserver, window.dataLayer,
-    (...a) => window.gtag(...a), undefined);
+    (...a) => window.gtag(...a), undefined, trackedSetTimeout);
   run(BANNER);
   run(ANALYTICS);
   const calls = () => window.dataLayer.map((args) => Array.from(args));
@@ -46,6 +53,8 @@ function page({ consent = null } = {}) {
   });
   return { window, document, calls, events, gaScripts, seeSection };
 }
+
+after(() => { for (const h of TIMERS) clearTimeout(h); });
 
 const yes = { accepted: true, hasResponded: true };
 

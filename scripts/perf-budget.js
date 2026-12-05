@@ -230,4 +230,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { mediaBytesIn, MEDIA_CEILING, MEDIA_MEASURED };
+module.exports = { mediaBytesIn, MEDIA_MEASURED, MEDIA_WARN, MEDIA_CEILING };

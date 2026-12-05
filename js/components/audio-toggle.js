@@ -62,6 +62,22 @@
             '</svg>';
     }
 
+    // A locked row says so instead of vanishing from the keyboard: aria-disabled
+    // keeps it in the tab order and speaks "unavailable", while a native
+    // `disabled` drops the row from Tab, which is how a screen-reader user
+    // reaches it at all. The reason is one shared node, never one per row,
+    // so a focus pass is not nagged by the same sentence four times.
+    function lock(row, locked) {
+        if (!row) return;
+        if (locked) {
+            row.setAttribute('aria-disabled', 'true');
+            row.setAttribute('aria-describedby', 'audioLockedWhy');
+        } else {
+            row.removeAttribute('aria-disabled');
+            row.removeAttribute('aria-describedby');
+        }
+    }
+
     function buildPanel() {
         var panel = document.createElement('div');
         panel.className = 'audio-panel';
@@ -94,14 +110,13 @@
             '<button type="button" class="audio-seg-btn" id="audioLevelMed">Med</button>' +
             '</div>' +
             '</div>' +
-            '<p class="audio-hint">Synthesized live, except the dark pond: one short file, only after you switch sound on. No tracking.</p>';
+            '<p class="audio-hint">Synthesized live, except the dark pond: one short file, only after you switch sound on. No tracking.</p>' +
+            '<span class="sr-only" id="audioLockedWhy">Turn Master on to change this.</span>';
         return panel;
     }
 
     function sync(btn, panel) {
         var p = prefs();
-        var hadFocus = null;
-        try { hadFocus = document.activeElement; } catch { /* noop */ }
         try {
             btn.setAttribute('aria-pressed', p.master ? 'true' : 'false');
             btn.setAttribute('aria-label', p.master ? 'Turn sound off' : 'Turn sound on');
@@ -124,29 +139,19 @@
                 bed.setAttribute('aria-checked', p.bed ? 'true' : 'false');
                 bed.textContent = p.bed ? 'On' : 'Off';
                 bed.classList.toggle('is-on', p.bed);
-                bed.disabled = !p.master;
+                lock(bed, !p.master);
             }
             if (ambience) {
                 ambience.setAttribute('aria-checked', p.ambience ? 'true' : 'false');
                 ambience.textContent = p.ambience ? 'On' : 'Off';
                 ambience.classList.toggle('is-on', p.ambience);
-                ambience.disabled = !p.master;
+                lock(ambience, !p.master);
             }
             if (motif) {
                 motif.setAttribute('aria-checked', p.motifs ? 'true' : 'false');
                 motif.textContent = p.motifs ? 'On' : 'Off';
                 motif.classList.toggle('is-on', p.motifs);
-                motif.disabled = !p.master;
-            }
-            // A row that goes disabled under the visitor's focus would drop
-            // it to the page body. Hand the keyboard on inside the panel.
-            if (hadFocus && panel.contains(hadFocus) && hadFocus.disabled && !panel.hidden) {
-                var rows = panel.querySelectorAll('.audio-switch');
-                var nextRow = panel;
-                for (var i = 0; i < rows.length; i += 1) {
-                    if (!rows[i].disabled) { nextRow = rows[i]; break; }
-                }
-                try { nextRow.focus({ preventScroll: true }); } catch { /* noop */ }
+                lock(motif, !p.master);
             }
             if (low && med) {
                 low.classList.toggle('is-on', p.level !== 'med');
@@ -210,6 +215,7 @@
         panel.addEventListener('click', function (e) {
             var t = e.target && e.target.closest ? e.target.closest('button') : null;
             if (!t) return;
+            if (t.getAttribute('aria-disabled') === 'true') return;
             if (t.id === 'audioMasterSwitch') {
                 var next = !prefs().master;
                 setMaster(next);

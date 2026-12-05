@@ -120,7 +120,9 @@ test('audio panel: a row disabled under focus hands the keyboard on', (t) => {
   env.window.dispatchEvent(new env.window.CustomEvent('themechange'));
 
   assert.equal(env.ambience.disabled, true, 'the dark row stayed enabled');
-  assert.equal(env.document.activeElement, env.master, 'focus fell to the page body');
+  // A browser drops a disabled element's focus to the body; this harness keeps
+  // it on the row. Either way the keyboard must land on the master switch.
+  assert.equal(env.document.activeElement, env.master, 'the keyboard was left on the disabled ambience row');
 });
 
 test('audio panel: themechange re-syncs the ambience row without a remount', (t) => {

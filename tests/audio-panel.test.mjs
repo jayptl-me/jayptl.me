@@ -269,6 +269,17 @@ test('audio panel: a disabled switch label still reads at 4.5:1 in both themes',
   assert.match(disabled, /(?:^|[\s;])color\s*:/i,
     '.audio-switch:disabled sets no explicit colour token');
 
+  // A locked row must not wear the control's chrome: the pill outline is what
+  // says "switchable", so leaving it on makes a locked row read as switched
+  // off. A pill is a control; a bare state word is information (read-only
+  // shape, Carbon Disabled states).
+  assert.match(disabled, /(?:^|[\s;])border(?:-color)?\s*:\s*(?:transparent|0|none)\b/i,
+    '.audio-switch:disabled still draws the pill border, so a locked row reads as a switchable control');
+
+  // Locking a row must not reflow it: the disabled block leaves padding alone.
+  assert.equal(/\bpadding\b/i.test(disabled), false,
+    '.audio-switch:disabled changes padding, so a row reflows when it locks');
+
   // Negative control: the old shape dimmed --theme-text to 40% over the panel
   // (light #212529 -> #a6a8a9, ~2.4:1), so the guard is shown to bite.
   const oldLight = blend(lightBase, panelBg.light, 0.4);

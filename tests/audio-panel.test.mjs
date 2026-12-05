@@ -15,7 +15,7 @@ const component = fs.readFileSync(path.join(root, 'js/components/audio-toggle.js
 
 const DEFAULT_PREFS = { master: true, ambience: false, bed: false, motifs: false, level: 'low' };
 
-function setup({ theme = 'light', prefs = {} } = {}) {
+function setup({ theme = 'light', prefs = {}, source = component } = {}) {
   const window = new Window({ url: 'https://jayptl.me/' });
   const document = window.document;
   // The shipped script takes its immediate init path, as it does when deferred.
@@ -38,7 +38,7 @@ function setup({ theme = 'light', prefs = {} } = {}) {
     setVolumeLevel(level) { calls.push(['level', level]); state.level = level; return level; }
   };
 
-  new Function('window', 'document', 'CustomEvent', 'setInterval', 'clearInterval', component)(
+  new Function('window', 'document', 'CustomEvent', 'setInterval', 'clearInterval', source)(
     window, document, window.CustomEvent, setInterval, clearInterval);
 
   const byId = (id) => document.getElementById(id);
@@ -59,9 +59,55 @@ function setup({ theme = 'light', prefs = {} } = {}) {
 test('audio panel: the detail rows wait for the master switch', (t) => {
   const env = setup({ prefs: { master: false } });
   t.after(() => env.window.close());
-  assert.equal(env.bed.disabled, true, 'bed with sound off');
-  assert.equal(env.ambience.disabled, true, 'ambience with sound off');
-  assert.equal(env.motif.disabled, true, 'motifs with sound off');
+  assert.equal(env.bed.getAttribute('aria-disabled'), 'true', 'bed with sound off');
+  assert.equal(env.ambience.getAttribute('aria-disabled'), 'true', 'ambience with sound off');
+  assert.equal(env.motif.getAttribute('aria-disabled'), 'true', 'motifs with sound off');
+});
+
+test('audio panel: a locked row announces itself and points at one shared reason', (t) => {
+  // aria-disabled keeps the row in the tab order and speaks "unavailable";
+  // the reason sits in one node, because a hint repeated per row nags on
+  // every focus (research 20261205-announced-locked-rows.md, §2-§3).
+  const env = setup({ prefs: { master: false } });
+  t.after(() => env.window.close());
+  const rows = [['ambience', env.ambience], ['bed', env.bed], ['motif', env.motif]];
+  for (const [name, row] of rows) {
+    assert.equal(row.getAttribute('aria-disabled'), 'true', `${name} does not announce it is unavailable`);
+    assert.equal(row.getAttribute('aria-describedby'), 'audioLockedWhy',
+      `${name} does not point at the shared reason`);
+  }
+  const why = env.document.getElementById('audioLockedWhy');
+  assert.ok(why, 'the panel carries no node for why the rows are locked');
+  assert.match(why.textContent, /Master/, 'the reason does not name the switch that unlocks it');
+  assert.equal(env.panel.querySelectorAll('#audioLockedWhy').length, 1,
+    'the reason is repeated, one node per row');
+  assert.equal(env.master.hasAttribute('aria-disabled'), false, 'the way out is locked too');
+});
+
+test('audio panel: an unlocked row carries no description', (t) => {
+  const env = setup({ prefs: { master: true, ambience: false } });
+  t.after(() => env.window.close());
+  for (const [name, row] of [['ambience', env.ambience], ['bed', env.bed], ['motif', env.motif]]) {
+    assert.equal(row.hasAttribute('aria-describedby'), false,
+      `${name} still explains a lock that is not there`);
+    assert.equal(row.hasAttribute('aria-disabled'), false, `${name} says unavailable while it works`);
+  }
+});
+
+test('audio panel: a locked row refuses the click and the volume still works', (t) => {
+  const env = setup({ prefs: { master: false } });
+  t.after(() => env.window.close());
+  env.panel.hidden = false;
+  // aria-disabled stops nothing by itself: the handler must refuse, or the
+  // row stays operable while it says it is not.
+  env.bed.click();
+  env.ambience.click();
+  env.motif.click();
+  assert.deepEqual(env.calls, [], 'a locked row changed its preference');
+  // The volume is deliberately usable with sound off, so a level can be set
+  // before the first sound; the guard must key on the clicked row, not master.
+  env.document.getElementById('audioLevelMed').click();
+  assert.deepEqual(env.calls, [['level', 'med']], 'a locked panel froze the volume');
 });
 
 test('audio panel: each row flips only its own preference', (t) => {
@@ -94,7 +140,7 @@ test('audio panel: weather ambience reads On in the dark theme too', (t) => {
   assert.equal(env.ambience.getAttribute('aria-checked'), 'true', 'the dark row claims Off while the engine plays');
   assert.equal(env.ambience.textContent, 'On', 'the dark row says Off');
   assert.ok(env.ambience.classList.contains('is-on'), 'the dark row lost the lit style');
-  assert.equal(env.ambience.disabled, false, 'the dark row is locked even though the engine plays it');
+  assert.equal(env.ambience.hasAttribute('aria-disabled'), false, 'the dark row is locked even though the engine plays it');
 });
 
 test('audio panel: weather ambience shows On in the light theme', (t) => {
@@ -103,7 +149,7 @@ test('audio panel: weather ambience shows On in the light theme', (t) => {
   assert.equal(env.ambience.getAttribute('aria-checked'), 'true');
   assert.equal(env.ambience.textContent, 'On');
   assert.ok(env.ambience.classList.contains('is-on'));
-  assert.equal(env.ambience.disabled, false);
+  assert.equal(env.ambience.hasAttribute('aria-disabled'), false);
 });
 
 test('audio panel: a theme flip leaves the ambience row enabled under focus', (t) => {
@@ -119,7 +165,7 @@ test('audio panel: a theme flip leaves the ambience row enabled under focus', (t
   env.document.documentElement.setAttribute('data-theme', 'dark');
   env.window.dispatchEvent(new env.window.CustomEvent('themechange'));
 
-  assert.equal(env.ambience.disabled, false, 'the dark theme disabled the row');
+  assert.equal(env.ambience.hasAttribute('aria-disabled'), false, 'the dark theme disabled the row');
   assert.equal(env.ambience.getAttribute('aria-checked'), 'true', 'the row went Off on the flip');
   assert.equal(env.document.activeElement, env.ambience, 'the theme flip dropped the keyboard off the row');
 });
@@ -138,8 +184,8 @@ test('audio panel: with the master off, the keyboard lands on the one switch sti
   env.window.SoundManager.setMasterEnabled(false);
   env.window.dispatchEvent(new env.window.CustomEvent('soundchange'));
 
-  assert.equal(env.bed.disabled, true, 'the bed row stayed enabled');
-  assert.equal(env.document.activeElement, env.master, 'the keyboard stayed on a disabled row');
+  assert.equal(env.bed.getAttribute('aria-disabled'), 'true', 'the bed row stayed enabled');
+  assert.equal(env.document.activeElement, env.bed, 'the keyboard was moved off the row it was on');
 });
 
 test('audio panel: themechange re-syncs the ambience row without a remount', (t) => {
@@ -154,7 +200,7 @@ test('audio panel: themechange re-syncs the ambience row without a remount', (t)
   assert.equal(row.getAttribute('aria-checked'), 'true', 'the dark re-sync reports Off');
   assert.equal(row.textContent, 'On');
   assert.ok(row.classList.contains('is-on'));
-  assert.equal(row.disabled, false);
+  assert.equal(row.hasAttribute('aria-disabled'), false);
 
   // Off stays Off across a flip: the row reports the pref, never the theme.
   env.state.ambience = false;
@@ -174,6 +220,23 @@ test('audio panel: the footer line does not claim the site ships no files', (t) 
   const text = hint.textContent;
   assert.ok(!/\bno files\b/i.test(text), 'the footer still says there are no files');
   assert.ok(/pond/i.test(text), 'the footer does not name the pond file it now ships');
+});
+
+test('audio panel: no row sets the native disabled property', () => {
+  // aria-disabled is a statement, not a behaviour: a row that sets .disabled
+  // leaves the tab order, which is the only way a screen reader reaches it.
+  assert.equal(/\.disabled\s*=/.test(component), false,
+    'a row sets the native disabled property, so the row leaves the tab order and its state cannot be heard');
+});
+
+test('audio panel, negative control: a row back on the native property goes unheard', (t) => {
+  const reverted = component.replace('lock(ambience, !p.master);', 'ambience.disabled = !p.master;');
+  assert.notEqual(reverted, component, 'the guard sample no longer matches the component');
+  const env = setup({ prefs: { master: false }, source: reverted });
+  t.after(() => env.window.close());
+  assert.notEqual(env.ambience.getAttribute('aria-disabled'), 'true',
+    'the announcement assertion does not bite when the row reverts to the native property');
+  assert.equal(/\.disabled\s*=/.test(reverted), true, 'the source guard does not see the revert');
 });
 
 test('audio panel: a disabled switch label still reads at 4.5:1 in both themes', () => {
@@ -214,8 +277,8 @@ test('audio panel: a disabled switch label still reads at 4.5:1 in both themes',
   const lightBase = resolveToken(blockValue(theme, ':root', 'theme-text'));
   const darkBase = resolveToken(blockValue(theme, 'html[data-theme="dark"]', 'theme-text'));
 
-  const disabledMatch = toggle.match(/\.audio-switch:disabled\s*\{([^}]*)\}/);
-  assert.ok(disabledMatch, 'missing .audio-switch:disabled rule');
+  const disabledMatch = toggle.match(/\.audio-switch\[aria-disabled="true"\]\s*\{([^}]*)\}/);
+  assert.ok(disabledMatch, 'missing .audio-switch[aria-disabled="true"] rule');
   const disabled = disabledMatch[1];
 
   // WCAG 2.x relative luminance and contrast ratio.

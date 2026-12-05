@@ -5,7 +5,7 @@
  * corner button when the nav is absent.
  *
  * Default off. Every switch persists to SoundManager prefs and
- * announces through the soundchange event. Zero audio files.
+ * announces through the soundchange event.
  *
  * @file js/components/audio-toggle.js
  * @author Jay Patel
@@ -48,16 +48,6 @@
             if (window.SoundManager) return window.SoundManager.setVolumeLevel(level);
         } catch { /* noop */ }
         return level;
-    }
-
-    // Weather ambience plays only in the light theme (sound-manager.js,
-    // canPlayAmbience). A dark-theme row must not claim On.
-    function isDarkTheme() {
-        try {
-            return document.documentElement.getAttribute('data-theme') === 'dark';
-        } catch {
-            return false;
-        }
     }
 
     function speakerSVG() {
@@ -104,7 +94,7 @@
             '<button type="button" class="audio-seg-btn" id="audioLevelMed">Med</button>' +
             '</div>' +
             '</div>' +
-            '<p class="audio-hint">Serene pad, synthesized live. No files, no tracking.</p>';
+            '<p class="audio-hint">Synthesized live, except the dark pond: one short file, only after you switch sound on. No tracking.</p>';
         return panel;
     }
 
@@ -137,12 +127,10 @@
                 bed.disabled = !p.master;
             }
             if (ambience) {
-                var dark = isDarkTheme();
-                var playable = p.ambience && !dark;
-                ambience.setAttribute('aria-checked', playable ? 'true' : 'false');
-                ambience.textContent = playable ? 'On' : 'Off';
-                ambience.classList.toggle('is-on', playable);
-                ambience.disabled = !p.master || dark;
+                ambience.setAttribute('aria-checked', p.ambience ? 'true' : 'false');
+                ambience.textContent = p.ambience ? 'On' : 'Off';
+                ambience.classList.toggle('is-on', p.ambience);
+                ambience.disabled = !p.master;
             }
             if (motif) {
                 motif.setAttribute('aria-checked', p.motifs ? 'true' : 'false');

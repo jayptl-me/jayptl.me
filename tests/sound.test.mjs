@@ -21,7 +21,7 @@ const ROUTER = 'js/components/page-router.js';
 
 const GLOBALS = [
   'window', 'document', 'navigator', 'location', 'localStorage', 'performance',
-  'CustomEvent', 'setTimeout', 'clearTimeout', 'Math', 'console'
+  'CustomEvent', 'setTimeout', 'clearTimeout', 'fetch', 'Math', 'console'
 ];
 
 // Only what the visitor does makes a sound.
@@ -122,6 +122,16 @@ function fakeAudio({ state = 'running' } = {}) {
       this.buffers = (this.buffers || []).concat([buf]);
       return buf;
     }
+    decodeAudioData(data) {
+      // The pond loop decodes to 14 s of quiet stereo; the tag tells it apart
+      // from the synthesized needles buffer in an assertion.
+      const length = 14 * 24000;
+      const pcm = new Float32Array(length).fill(0.25);
+      return Promise.resolve({
+        pond: true, length, sampleRate: 24000, numberOfChannels: 2,
+        getChannelData: () => pcm, source: data
+      });
+    }
     resume() {
       this.resumeCalls++;
       return Promise.resolve().then(() => { this.state = 'running'; });
@@ -183,6 +193,17 @@ function setup({
   if (prefs) window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
   const audio = fakeAudio({ state });
   window.AudioContext = audio.Ctor;
+  // The pond loop is the one file the sound manager fetches. Every URL is
+  // recorded so a test can prove a visitor who never opted in downloads it.
+  const fetches = [];
+  window.fetch = (url) => {
+    fetches.push(String(url));
+    return Promise.resolve({
+      ok: true,
+      status: 200,
+      arrayBuffer: () => Promise.resolve(new ArrayBuffer(8))
+    });
+  };
   if (record) {
     window.OfflineAudioContext = audio.Offline;
     window.requestIdleCallback = (fn) => setTimeout(fn, 0);
@@ -199,6 +220,7 @@ function setup({
     document: window.document,
     sm: window.SoundManager,
     audio,
+    fetches,
     setReduced(value) {
       reduced = value;
       motion.dispatchEvent(new window.Event('change'));
@@ -589,7 +611,7 @@ test('sound: each theme plays its approved Wood and cotton press level', () => {
   assert.deepEqual(pressBody(flip).pcm, dark.pcm, 'the chosen theme wins over a lagging attribute');
 });
 
-test('sound: the optional weather loop survives routing and fades out in dark mode', async (t) => {
+test('sound: the weather loop follows the theme, needles in light and the pond in dark', async (t) => {
   const env = setup({ theme: 'light' });
   t.after(() => env.window.close());
   env.sm.setMasterEnabled(true);
@@ -597,6 +619,7 @@ test('sound: the optional weather loop survives routing and fades out in dark mo
   env.sm.setAmbienceEnabled(true);
   const ctx = env.ctx();
   const loops = () => ctx.nodes.filter((node) => node.loop && node.buffer?.numberOfChannels === 2);
+  const running = () => loops().filter((node) => node.stopAt === null);
   const [light] = loops();
   assert.ok(light, 'opting in starts the stereo needles loop');
   assert.equal(light.buffer.length / light.buffer.sampleRate, 14);
@@ -604,19 +627,37 @@ test('sound: the optional weather loop survives routing and fades out in dark mo
   assert.ok(light.buffer.getChannelData(0).some((sample) => sample !== 0));
   assert.ok(light.buffer.getChannelData(0).some((sample, i) => sample !== light.buffer.getChannelData(1)[i]));
   assert.equal(sources(since(env, markOptIn)).length, 1);
+  assert.deepEqual(env.fetches, [], 'light ambience downloaded the dark pond');
   env.window.dispatchEvent(new env.window.CustomEvent('page:ready'));
   assert.equal(loops().length, 1, 'routing restarted ambience');
+
+  // Jay's pick, row 11 A (5 Dec): dark plays the pond draft, opt-in only.
   env.document.documentElement.setAttribute('data-theme', 'dark');
   env.window.dispatchEvent(new env.window.CustomEvent('themechange'));
-  assert.equal(loops().length, 1, 'dark started an unapproved loop');
-  assert.ok(light.stopAt > ctx.currentTime, 'theme switch needs a fade');
+  assert.equal(light.stopAt, null, 'the dark flip stopped the light loop instead of crossing over');
+  assert.deepEqual(env.fetches, ['/assets/audio/pond-loop.m4a'], 'the dark flip did not fetch the pond once');
+  assert.equal(ctx.nodes.filter((node) => node.loop).length, 1, 'dark started a loop before the pond was decoded');
+  await settle();
+  const [pond] = loops().filter((node) => node !== light);
+  assert.ok(pond, 'dark never started the pond loop');
+  assert.equal(pond.buffer.pond, true, 'dark is not playing the pond buffer');
+  assert.equal(pond.buffer, env.sm.pondBuffer, 'dark did not use the decoded pond buffer');
+  assert.ok(light.stopAt > ctx.currentTime, 'the light loop needs a fade, not a cut');
+  assert.equal(running().length, 1, 'more than one loop runs after the flip');
+
+  // Back to light crosses over to the same needles buffer, not a new render.
   env.document.documentElement.setAttribute('data-theme', 'light');
   env.window.dispatchEvent(new env.window.CustomEvent('themechange'));
-  assert.equal(loops().length, 2);
-  assert.equal(light.stopAt, ctx.currentTime, 'a rapid return left the previous loop fading over the new one');
-  assert.equal(loops()[1].buffer, light.buffer, 'the loop was rendered twice');
+  await settle();
+  const [back] = loops().filter((node) => node !== light && node !== pond);
+  assert.ok(back, 'the return to light started no loop');
+  assert.equal(back.buffer, light.buffer, 'the light loop was rendered again');
+  assert.equal(running().length, 1, 'more than one loop runs after the return');
+  assert.ok(pond.stopAt > ctx.currentTime, 'the pond loop needs a fade on the way back');
+  assert.equal(env.fetches.length, 1, 'the pond was fetched more than once');
+
   env.sm.setMasterEnabled(false);
-  assert.ok(loops()[1].stopAt !== null, 'the master did not stop ambience');
+  assert.ok(back.stopAt !== null, 'the master did not stop ambience');
 });
 
 test('sound: reduced motion keeps opted-in weather silent', (t) => {
@@ -631,6 +672,28 @@ test('sound: reduced motion keeps opted-in weather silent', (t) => {
   assert.ok(loop, 'turning reduced motion off did not restore opted-in ambience');
   env.setReduced(true);
   assert.equal(loop.stopAt, env.ctx().currentTime);
+
+  // The same holds in dark, where the pond would otherwise start.
+  const dark = setup({ reduced: true, theme: 'dark' });
+  t.after(() => dark.window.close());
+  dark.sm.setMasterEnabled(true);
+  dark.sm.setAmbienceEnabled(true);
+  assert.equal(dark.ctx().nodes.some((node) => node.loop), false, 'reduced motion started the dark pond');
+  assert.deepEqual(dark.fetches, [], 'reduced motion downloaded the pond');
+});
+
+test('sound: in dark a hidden tab still pauses the pond loop', async (t) => {
+  const env = setup({ theme: 'dark' });
+  t.after(() => env.window.close());
+  env.sm.setMasterEnabled(true);
+  env.sm.setAmbienceEnabled(true);
+  await settle();
+  const loops = () => env.ctx().nodes.filter((node) => node.loop);
+  assert.equal(loops().length, 1, 'the dark opt-in did not start the pond loop');
+  assert.equal(loops()[0].buffer.pond, true, 'the dark opt-in started the light loop');
+  Object.defineProperty(env.document, 'hidden', { configurable: true, value: true });
+  env.document.dispatchEvent(new env.window.Event('visibilitychange'));
+  assert.equal(loops()[0].stopAt, env.ctx().currentTime, 'a hidden tab kept the pond playing');
 });
 
 test('sound: hiding and reopening the tab pauses weather without the Serene bed', (t) => {
@@ -659,7 +722,17 @@ test('sound: restoring weather preferences does not autoplay', (t) => {
   assert.equal(env.ctx().nodes.some((node) => node.loop), false);
 });
 
-test('sound: a late resume does not start weather after switching to dark', async (t) => {
+test('sound: a dark visitor who never opted in downloads and plays nothing', async (t) => {
+  const env = setup({ theme: 'dark', prefs: { master: true, ambience: false, bed: false, motifs: false, level: 'low' } });
+  t.after(() => env.window.close());
+  env.sm.init();
+  env.window.dispatchEvent(new env.window.CustomEvent('themechange'));
+  await settle();
+  assert.equal(env.ctx().nodes.some((node) => node.loop), false, 'dark played a loop without an opt-in');
+  assert.deepEqual(env.fetches, [], 'dark downloaded the pond without an opt-in');
+});
+
+test('sound: a late resume starts the pond, never the light loop, after switching to dark', async (t) => {
   const env = setup({ state: 'suspended' });
   t.after(() => env.window.close());
   env.sm.init();
@@ -674,9 +747,13 @@ test('sound: a late resume does not start weather after switching to dark', asyn
   env.sm.setAmbienceEnabled(true);
   env.document.documentElement.setAttribute('data-theme', 'dark');
   env.window.dispatchEvent(new env.window.CustomEvent('themechange'));
+  assert.equal(ctx.nodes.some((node) => node.loop), false, 'a theme flip started a loop before the resume');
   resume();
   await settle();
-  assert.equal(ctx.nodes.some((node) => node.loop), false);
+  await settle();
+  const loops = ctx.nodes.filter((node) => node.loop);
+  assert.equal(loops.length, 1, 'the late resume did not start exactly the pond loop');
+  assert.equal(loops[0].buffer.pond, true, 'the late resume started the light loop in dark');
 });
 
 test('sound: the next eligible gesture retries weather after a rejected resume', async (t) => {

@@ -14,7 +14,7 @@
  */
 
 // Whole directories: everything inside ships.
-const ASSET_DIRS = ['fonts', 'resumes', 'data'];
+const ASSET_DIRS = ['fonts', 'resumes', 'data', 'audio'];
 
 // Loose files at the root of assets/.
 const ASSET_FILES = [

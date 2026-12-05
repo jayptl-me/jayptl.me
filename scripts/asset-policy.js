@@ -14,7 +14,13 @@
  */
 
 // Whole directories: everything inside ships.
-const ASSET_DIRS = ['fonts', 'resumes', 'data', 'audio'];
+const ASSET_DIRS = ['fonts', 'resumes', 'data'];
+
+// Single files that need their own line because of where they sit. The pond
+// loop is fetched by script for the dark theme, so it ships by its exact name:
+// the folder beside it is not opened, and a source WAV dropped there never
+// leaves the Mac (Jay's pick, row 11 A, 5 Dec 2026).
+const ASSET_PATHS = ['audio/pond-loop.m4a'];
 
 // Loose files at the root of assets/.
 const ASSET_FILES = [
@@ -50,6 +56,7 @@ function ships(relPath) {
   const parts = String(relPath).split(/[\\/]+/).filter(Boolean);
   if (!parts.length) return false;
   const head = parts[0];
+  if (ASSET_PATHS.includes(parts.join('/'))) return true;
   if (parts.length === 1) return ASSET_FILES.includes(head);
   if (ASSET_DIRS.includes(head)) return true;
   // The home deck's shots live in <project>/deck/ (D-152, D-192).
@@ -61,6 +68,7 @@ module.exports = {
   ships,
   ASSET_DIRS,
   ASSET_FILES,
+  ASSET_PATHS,
   ASSET_IMAGE_DIRS,
   ASSET_IMAGE_FILES
 };

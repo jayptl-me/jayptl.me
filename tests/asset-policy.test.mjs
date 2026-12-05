@@ -49,3 +49,12 @@ test('asset policy: a new folder stays unpublished until it is named', () => {
   assert.equal(ships(''), false);
   assert.equal(ships('   '), false);
 });
+
+test('asset policy: the pond loop ships by its exact name, not its folder', () => {
+  // Jay's pick, row 11 A (5 Dec): the dark theme plays this one file, fetched
+  // lazily and opt-in only. It ships; any sibling file in the same folder does
+  // not, and the folder itself is never opened wholesale.
+  assert.ok(ships('audio/pond-loop.m4a'));
+  assert.equal(ships('audio/pond-loop.wav'), false, 'the source WAV must never ship');
+  assert.equal(ships('audio/other-loop.m4a'), false, 'the audio folder must not ship wholesale');
+});

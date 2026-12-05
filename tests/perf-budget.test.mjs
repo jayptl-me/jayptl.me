@@ -8,7 +8,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const { MEDIA_CEILING, MEDIA_WARN } = require('../scripts/perf-budget.js');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const script = path.join(root, 'scripts/perf-budget.js');
@@ -45,20 +49,22 @@ test('perf budget: a short audio loop inside the ceiling passes and is counted',
 });
 
 test('perf budget: media over the fail ceiling turns the gate red', (t) => {
-  const dir = fakeDist(400000);
+  const size = MEDIA_CEILING + 50000;
+  const dir = fakeDist(size);
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const { code, out } = run(dir);
   assert.equal(code, 1, 'an oversized audio file did not fail the gate');
-  assert.match(out, /\[FAIL\] media 400000 bytes over 350000/);
+  assert.match(out, new RegExp(`\\[FAIL\\] media ${size} bytes over ${MEDIA_CEILING}`));
   assert.match(out, /PERF_BUDGET_FAIL/);
 });
 
 test('perf budget, warn band: media over the warn ceiling still passes but says so', (t) => {
-  const dir = fakeDist(250000);
+  const size = MEDIA_WARN + 10000;
+  const dir = fakeDist(size);
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const { code, out } = run(dir);
   assert.equal(code, 0, out);
-  assert.match(out, /\[WARN\] media 250000 bytes over 200000/);
+  assert.match(out, new RegExp(`\\[WARN\\] media ${size} bytes over ${MEDIA_WARN}`));
   assert.match(out, /PERF_BUDGET_WARN/);
 });
 

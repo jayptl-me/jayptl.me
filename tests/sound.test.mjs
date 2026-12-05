@@ -773,6 +773,29 @@ test('sound: section sounds follow the calm limits (D-129)', () => {
   assert.equal(env.sm.playMotif('hello', 'now'), false, 'only arrive and leave');
 });
 
+test('sound: arrival motifs stay silent until the visitor switches Motifs on (row 13, pick A)', () => {
+  // Nothing stored: the real default, not the helper's.
+  const env = setup({ prefs: null });
+  assert.equal(env.sm.getPrefs().motifs, false, 'the Motifs row must default to Off');
+  env.sm.setMasterEnabled(true);
+  const played = [];
+  const real = env.sm.play.bind(env.sm);
+  env.sm.play = (name, o, p) => { played.push(name); return real(name, o, p); };
+  assert.equal(env.sm.playMotif('arrive', 'intro'), false, 'a section sounded with Motifs off');
+  assert.deepEqual(played, [], 'Motifs was off and a motif still played');
+
+  assert.equal(env.sm.setMotifsEnabled(true), true);
+  assert.equal(env.sm.playMotif('arrive', 'intro'), true, 'Motifs on refused the section sound');
+  assert.deepEqual(played, ['arrive']);
+
+  assert.equal(env.sm.setMotifsEnabled(false), false);
+  // Push the calm clocks back so only the pref can refuse it.
+  env.sm.motifs.last -= 5000;
+  env.sm.motifs.scrollAt -= 5000;
+  assert.equal(env.sm.playMotif('arrive', 'other'), false, 'Motifs off again still played a section');
+  assert.deepEqual(played, ['arrive'], 'Motifs was off again and a motif still played');
+});
+
 test('sound: hover plays only after the pointer settles, never on fast travel (Balanced, D-194)', async () => {
   const env = setup();
   env.sm.setMasterEnabled(true);

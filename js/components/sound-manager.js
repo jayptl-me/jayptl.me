@@ -1392,6 +1392,9 @@
          */
         playMotif(kind, key) {
             if (kind !== 'arrive' && kind !== 'leave') return false;
+            // The Motifs row is a real switch now, default Off, so arrival
+            // motifs stay silent until the visitor turns them on (row 13, pick A, 5 Dec).
+            if (!this.prefs.motifs) return false;
             if (!this.canPlay() || this.prefersReducedMotion()) return false;
             const now = Date.now();
             const M = this.motifs || (this.motifs = { last: 0, byKey: {}, scrollY: 0, scrollAt: 0 });

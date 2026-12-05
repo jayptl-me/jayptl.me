@@ -168,7 +168,8 @@ html[data-theme="dark"] .audio-toggle.is-on {
    than being dimmed by opacity. A locked row drops the pill chrome entirely:
    a pill is a control, a bare word is a state, so "locked" cannot be mistaken
    for "off". */
-.audio-switch:disabled {
+.audio-switch:disabled,
+.audio-switch[aria-disabled="true"] {
     color: var(--theme-text-secondary);
     border-color: transparent;
     cursor: not-allowed;

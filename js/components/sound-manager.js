@@ -50,6 +50,12 @@
 
     // The one audio file the site ships: the dark theme's pond loop, asked for
     // only when a visitor has switched ambience on and the page is dark.
+    // Encoded 5 Dec 2026 from the approved draft: 14.00 s, 24 kHz stereo WAV,
+    // sha256 d559a9cedfbf153bb4534bd97a1eea2e8b8f09168a0e62a21695955b95c5b25c,
+    // rendered by YardA/yarda/projects/portfolio/jayptl-me/drafts/
+    // 2026-12-04-original-pond-render-v2.mjs. Measured both ends, 5 Dec: source
+    // RMS -64.7 / peak -47.0 dBFS, encode -64.8 / -46.8, so the encode stays
+    // inside 1 dB on both.
     var POND_URL = '/assets/audio/pond-loop.m4a';
 
     // A4 = 432 Hz, pentatonic only. The one tuning every pitched voice uses.

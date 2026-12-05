@@ -125,6 +125,24 @@ test('audio panel: a row disabled under focus hands the keyboard on', (t) => {
   assert.equal(env.document.activeElement, env.master, 'the keyboard was left on the disabled ambience row');
 });
 
+test('audio panel: with the master off, the keyboard lands on the one switch still usable', (t) => {
+  const env = setup({ theme: 'light', prefs: { master: true, ambience: false } });
+  t.after(() => env.window.close());
+  env.btn.click();
+  assert.equal(env.panel.hidden, false, 'the panel did not open');
+  try { env.bed.focus({ preventScroll: true }); } catch { /* noop */ }
+  assert.equal(env.document.activeElement, env.bed, 'the bed row did not take focus');
+
+  // The master switch can be turned off from another surface (the nav's sound
+  // button); every detail row then disables under the visitor's focus, and the
+  // master switch itself is the control that can undo it.
+  env.window.SoundManager.setMasterEnabled(false);
+  env.window.dispatchEvent(new env.window.CustomEvent('soundchange'));
+
+  assert.equal(env.bed.disabled, true, 'the bed row stayed enabled');
+  assert.equal(env.document.activeElement, env.master, 'the keyboard stayed on a disabled row');
+});
+
 test('audio panel: themechange re-syncs the ambience row without a remount', (t) => {
   const env = setup({ theme: 'light', prefs: { master: true, ambience: true } });
   t.after(() => env.window.close());

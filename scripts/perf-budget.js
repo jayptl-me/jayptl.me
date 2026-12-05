@@ -15,6 +15,8 @@ const path = require('path');
 
 const root = process.cwd();
 const dist = path.join(root, 'dist');
+// The only folder that can hold published audio.
+const audioDir = path.join(dist, 'assets', 'audio');
 
 const pages = [
   { name: 'home', file: 'index.html' },
@@ -23,8 +25,22 @@ const pages = [
   { name: 'case study', file: 'projects/aviz-health/index.html' }
 ];
 
-const WARN = { requests: 65, cssBytes: 450000, jsBytes: 300000 };
-const FAIL = { requests: 80, cssBytes: 550000, jsBytes: 400000, fontsBytes: 300000 };
+// The pond loop is the only media the site publishes: 145,119 bytes encoded on
+// 5 Dec 2026 from the approved 14.00 s WAV. The ceiling keeps at least 10%
+// headroom and stays inside 1.5x the measured size, so a swapped or re-encoded
+// file has to come with a re-measured number instead of sliding under an
+// invented one (tests/perf-budget-media.test.mjs holds both ends).
+const MEDIA_MEASURED = 145119;
+const MEDIA_CEILING = 217000;
+const MEDIA_WARN = 180000;
+
+const WARN = { requests: 65, cssBytes: 450000, jsBytes: 300000, mediaBytes: MEDIA_WARN };
+const FAIL = { requests: 80, cssBytes: 550000, jsBytes: 400000, fontsBytes: 300000, mediaBytes: MEDIA_CEILING };
+
+// Media a page can ask for. The dark theme's pond loop is the only audio the
+// site ships; it is fetched from script, not named in the HTML, so its bytes
+// are measured on disk under assets/audio as well as in the reference scan.
+const MEDIA = /\.(?:m4a|mp3|ogg|opus|wav|aac|flac)$/i;
 
 // Set this to true in the same commit that deletes the duplicate font files,
 // then a duplicate byte-for-byte copy fails the gate instead of warning.
@@ -44,12 +60,29 @@ function bytes(rel) {
 
 function localRefs(html) {
   const refs = new Set();
-  const attr = /(?:href|src)="(\/[^"]+\.(?:css|js|png|jpe?g|svg|webp|woff2?))"/g;
+  const attr = /(?:href|src)="(\/[^"]+\.(?:css|js|png|jpe?g|svg|webp|woff2?|m4a|mp3|ogg|opus|wav|aac|flac))"/g;
   let match;
   while ((match = attr.exec(html))) refs.add(match[1]);
   // One browser request per declared src. srcset variants are alternatives,
   // not extra requests, so they are not counted here.
   return Array.from(refs);
+}
+
+// Every audio file in the built output, whether a page names it or a script
+// fetches it after an opt in. The bytes themselves come from mediaBytesIn.
+function audioFiles() {
+  if (!fs.existsSync(audioDir)) return [];
+  return walkFiles(audioDir, []).filter((file) => MEDIA.test(file));
+}
+
+// Sum every audio or video byte under a directory, at any depth. A viewer
+// downloads the pond from script, never from a page's HTML, so the reference
+// scan alone would never see it.
+function mediaBytesIn(dir) {
+  if (!fs.existsSync(dir)) return 0;
+  return walkFiles(dir, [])
+    .filter((file) => MEDIA.test(file))
+    .reduce((sum, file) => sum + fs.statSync(file).size, 0);
 }
 
 function fontsFromCss() {
@@ -126,55 +159,75 @@ function warn(message) {
   warned = true;
   console.log(`[WARN] ${message}`);
 }
+function main() {
 
-const fonts = fontsFromCss();
-const fontBytes = fonts.reduce((sum, url) => sum + bytes(url.slice(1)), 0);
-if (fontBytes > FAIL.fontsBytes) fail(`fonts ${fontBytes} bytes over ${FAIL.fontsBytes}`);
+  const fonts = fontsFromCss();
+  const fontBytes = fonts.reduce((sum, url) => sum + bytes(url.slice(1)), 0);
+  if (fontBytes > FAIL.fontsBytes) fail(`fonts ${fontBytes} bytes over ${FAIL.fontsBytes}`);
 
-console.log('page          requests  cssBytes  jsBytes  imgBytes');
-for (const page of pages) {
-  let html;
-  try {
-    html = read(page.file);
-  } catch {
-    fail(`${page.name}: missing ${page.file}`);
-    continue;
+  console.log('page          requests  cssBytes  jsBytes  imgBytes  mediaBytes');
+  for (const page of pages) {
+    let html;
+    try {
+      html = read(page.file);
+    } catch {
+      fail(`${page.name}: missing ${page.file}`);
+      continue;
+    }
+    const refs = localRefs(html);
+    const css = refs.filter((ref) => ref.endsWith('.css'));
+    const js = refs.filter((ref) => ref.endsWith('.js'));
+    const img = refs.filter((ref) => /\.(png|jpe?g|svg|webp)$/.test(ref));
+    const media = refs.filter((ref) => MEDIA.test(ref));
+    const all = Array.from(new Set([...refs, ...fonts]));
+    const cssBytes = css.reduce((sum, ref) => sum + bytes(ref.slice(1)), 0);
+    const jsBytes = js.reduce((sum, ref) => sum + bytes(ref.slice(1)), 0);
+    const imgBytes = img.reduce((sum, ref) => sum + bytes(ref.slice(1)), 0);
+    const pageMediaBytes = media.reduce((sum, ref) => sum + bytes(ref.slice(1)), 0);
+    console.log(
+      `${page.name.padEnd(13)} ${String(all.length).padEnd(9)} ${String(cssBytes).padEnd(9)} ` +
+      `${String(jsBytes).padEnd(8)} ${String(imgBytes).padEnd(8)} ${pageMediaBytes}`
+    );
+
+    if (all.length > FAIL.requests) fail(`${page.name}: ${all.length} requests over ${FAIL.requests}`);
+    else if (all.length > WARN.requests) warn(`${page.name}: ${all.length} requests over ${WARN.requests}`);
+    if (cssBytes > FAIL.cssBytes) fail(`${page.name}: CSS ${cssBytes} bytes over ${FAIL.cssBytes}`);
+    else if (cssBytes > WARN.cssBytes) warn(`${page.name}: CSS ${cssBytes} bytes over ${WARN.cssBytes}`);
+    if (jsBytes > FAIL.jsBytes) fail(`${page.name}: JS ${jsBytes} bytes over ${FAIL.jsBytes}`);
+    else if (jsBytes > WARN.jsBytes) warn(`${page.name}: JS ${jsBytes} bytes over ${WARN.jsBytes}`);
+    if (pageMediaBytes > FAIL.mediaBytes) fail(`${page.name}: media ${pageMediaBytes} bytes over ${FAIL.mediaBytes}`);
+    else if (pageMediaBytes > WARN.mediaBytes) warn(`${page.name}: media ${pageMediaBytes} bytes over ${WARN.mediaBytes}`);
+
+    for (const ref of css) {
+      const file = path.join(dist, ref.slice(1));
+      const body = fs.readFileSync(file, 'utf8');
+      if (/@import\b/.test(body)) fail(`${page.name}: ${ref} still contains @import`);
+    }
   }
-  const refs = localRefs(html);
-  const css = refs.filter((ref) => ref.endsWith('.css'));
-  const js = refs.filter((ref) => ref.endsWith('.js'));
-  const img = refs.filter((ref) => /\.(png|jpe?g|svg|webp)$/.test(ref));
-  const all = Array.from(new Set([...refs, ...fonts]));
-  const cssBytes = css.reduce((sum, ref) => sum + bytes(ref.slice(1)), 0);
-  const jsBytes = js.reduce((sum, ref) => sum + bytes(ref.slice(1)), 0);
-  const imgBytes = img.reduce((sum, ref) => sum + bytes(ref.slice(1)), 0);
-  console.log(
-    `${page.name.padEnd(13)} ${String(all.length).padEnd(9)} ${String(cssBytes).padEnd(9)} ` +
-    `${String(jsBytes).padEnd(8)} ${imgBytes}`
-  );
 
-  if (all.length > FAIL.requests) fail(`${page.name}: ${all.length} requests over ${FAIL.requests}`);
-  else if (all.length > WARN.requests) warn(`${page.name}: ${all.length} requests over ${WARN.requests}`);
-  if (cssBytes > FAIL.cssBytes) fail(`${page.name}: CSS ${cssBytes} bytes over ${FAIL.cssBytes}`);
-  else if (cssBytes > WARN.cssBytes) warn(`${page.name}: CSS ${cssBytes} bytes over ${WARN.cssBytes}`);
-  if (jsBytes > FAIL.jsBytes) fail(`${page.name}: JS ${jsBytes} bytes over ${FAIL.jsBytes}`);
-  else if (jsBytes > WARN.jsBytes) warn(`${page.name}: JS ${jsBytes} bytes over ${WARN.jsBytes}`);
+  const apple = walkFiles(dist, []).filter((file) => path.basename(file).startsWith('._'));
+  if (apple.length) fail(`${apple.length} AppleDouble files in dist`);
 
-  for (const ref of css) {
-    const file = path.join(dist, ref.slice(1));
-    const body = fs.readFileSync(file, 'utf8');
-    if (/@import\b/.test(body)) fail(`${page.name}: ${ref} still contains @import`);
+  // Media a script fetches never appears in a page's HTML, so weigh every
+  // audio file in the build instead of trusting the reference scan alone.
+  const audio = audioFiles();
+  const audioBytes = mediaBytesIn(audioDir);
+  if (audio.length) {
+    console.log(`audio in dist: ${audio.length} file(s), ${audioBytes} bytes`);
+    if (audioBytes > FAIL.mediaBytes) fail(`media ${audioBytes} bytes over ${FAIL.mediaBytes}`);
+    else if (audioBytes > WARN.mediaBytes) warn(`media ${audioBytes} bytes over ${WARN.mediaBytes}`);
   }
+
+  checkFontDuplicates();
+
+  if (failed) {
+    console.log('\nPERF_BUDGET_FAIL');
+    process.exit(1);
+  }
+  if (warned) console.log('\nPERF_BUDGET_WARN');
+  else console.log('\nPERF_BUDGET_PASS');
 }
 
-const apple = walkFiles(dist, []).filter((file) => path.basename(file).startsWith('._'));
-if (apple.length) fail(`${apple.length} AppleDouble files in dist`);
+if (require.main === module) main();
 
-checkFontDuplicates();
-
-if (failed) {
-  console.log('\nPERF_BUDGET_FAIL');
-  process.exit(1);
-}
-if (warned) console.log('\nPERF_BUDGET_WARN');
-else console.log('\nPERF_BUDGET_PASS');
+module.exports = { mediaBytesIn, MEDIA_MEASURED, MEDIA_WARN, MEDIA_CEILING };

@@ -49,14 +49,13 @@ html[data-theme="dark"] {
   --sf-panel: rgba(10, 16, 24, 0.94);
   --sf-panel-blur: blur(24px) saturate(160%);
   --sf-border: rgba(0, 184, 204, 0.28);
-  --sf-shadow: 0 20px 44px rgba(0, 0, 0, 0.75),
-               inset 0 1px 0 rgba(255, 255, 255, 0.14),
-               0 0 24px rgba(0, 184, 204, 0.15);
+  --sf-shadow: 0 12px 28px rgba(0, 0, 0, 0.52),
+               inset 0 1px 2px rgba(255, 255, 255, 0.10),
+               0 0 20px rgba(var(--sf-accent-rgb), 0.08);
   --sf-pill: linear-gradient(135deg, rgba(14, 22, 33, 0.78), rgba(8, 13, 20, 0.88));
-  --sf-pill-shadow: 0 16px 36px -8px rgba(0, 0, 0, 0.65),
-                    inset 0 1px 1px 0 rgba(255, 255, 255, 0.22),
-                    inset 0 -1px 1px 0 rgba(0, 184, 204, 0.2),
-                    0 0 20px -2px rgba(0, 184, 204, 0.12);
+  --sf-pill-shadow: 0 8px 22px -6px rgba(0, 0, 0, 0.56),
+                    inset 0 1px 2px rgba(255, 255, 255, 0.13),
+                    0 0 14px -2px rgba(var(--sf-accent-rgb), 0.08);
   --sf-row-hover: rgba(0, 184, 204, 0.12);
   --sf-row-active: rgba(0, 184, 204, 0.18);
   --sf-text: var(--neutral-100);
@@ -66,10 +65,9 @@ html[data-theme="dark"] {
   --sf-scrim: rgba(2, 6, 10, 0.55);
   --sf-glow: 0 0 16px rgba(0, 184, 204, 0.32);
   --sf-fog: rgba(8, 13, 20, 0.45);
-  --sf-pill-shadow-hover: 0 18px 38px -8px rgba(0, 0, 0, 0.7),
-                          inset 0 1px 1px 0 rgba(255, 255, 255, 0.28),
-                          inset 0 -1px 1px 0 rgba(0, 184, 204, 0.26),
-                          0 0 26px -2px rgba(0, 184, 204, 0.26);
+  --sf-pill-shadow-hover: 0 12px 26px -6px rgba(0, 0, 0, 0.64),
+                          inset 0 1px 2px rgba(255, 255, 255, 0.18),
+                          0 0 18px -2px rgba(var(--sf-accent-rgb), 0.14);
   --sf-pill-shadow-press: inset 0 2px 6px rgba(0, 0, 0, 0.5),
                           0 0 12px -4px rgba(0, 184, 204, 0.22);
   --sf-ok: var(--success-400);
@@ -83,14 +81,13 @@ html[data-theme="dark"] {
     --sf-panel: rgba(10, 16, 24, 0.94);
     --sf-panel-blur: blur(24px) saturate(160%);
     --sf-border: rgba(0, 184, 204, 0.28);
-    --sf-shadow: 0 20px 44px rgba(0, 0, 0, 0.75),
-                 inset 0 1px 0 rgba(255, 255, 255, 0.14),
-                 0 0 24px rgba(0, 184, 204, 0.15);
+    --sf-shadow: 0 12px 28px rgba(0, 0, 0, 0.52),
+                 inset 0 1px 2px rgba(255, 255, 255, 0.10),
+                 0 0 20px rgba(var(--sf-accent-rgb), 0.08);
     --sf-pill: linear-gradient(135deg, rgba(14, 22, 33, 0.78), rgba(8, 13, 20, 0.88));
-    --sf-pill-shadow: 0 16px 36px -8px rgba(0, 0, 0, 0.65),
-                      inset 0 1px 1px 0 rgba(255, 255, 255, 0.22),
-                      inset 0 -1px 1px 0 rgba(0, 184, 204, 0.2),
-                      0 0 20px -2px rgba(0, 184, 204, 0.12);
+    --sf-pill-shadow: 0 8px 22px -6px rgba(0, 0, 0, 0.56),
+                      inset 0 1px 2px rgba(255, 255, 255, 0.13),
+                      0 0 14px -2px rgba(var(--sf-accent-rgb), 0.08);
     --sf-row-hover: rgba(0, 184, 204, 0.12);
     --sf-row-active: rgba(0, 184, 204, 0.18);
     --sf-text: var(--neutral-100);
@@ -100,10 +97,9 @@ html[data-theme="dark"] {
     --sf-scrim: rgba(2, 6, 10, 0.55);
     --sf-glow: 0 0 16px rgba(0, 184, 204, 0.32);
     --sf-fog: rgba(8, 13, 20, 0.45);
-  --sf-pill-shadow-hover: 0 18px 38px -8px rgba(0, 0, 0, 0.7),
-                          inset 0 1px 1px 0 rgba(255, 255, 255, 0.28),
-                          inset 0 -1px 1px 0 rgba(0, 184, 204, 0.26),
-                          0 0 26px -2px rgba(0, 184, 204, 0.26);
+  --sf-pill-shadow-hover: 0 12px 26px -6px rgba(0, 0, 0, 0.64),
+                          inset 0 1px 2px rgba(255, 255, 255, 0.18),
+                          0 0 18px -2px rgba(var(--sf-accent-rgb), 0.14);
   --sf-pill-shadow-press: inset 0 2px 6px rgba(0, 0, 0, 0.5),
                           0 0 12px -4px rgba(0, 184, 204, 0.22);
   --sf-ok: var(--success-400);

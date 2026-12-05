@@ -175,6 +175,60 @@ function fontAsks(files, defs, declared) {
   return asks;
 }
 
+// A weight must come from a face the element's own family actually ships.
+// footer-landscape.css asked the label for 650 through the plex-mono it
+// inherits from .site-footer-group-label; plex-mono ships 400 and 600 only, so
+// the browser faked the bold (fixed to 600, 5 Dec 2026). Rules that do not
+// name a family resolve theirs from the element's own class rule, then from an
+// ancestor selector in the same file.
+const footerLandscapePath = path.join(root, 'css', 'components', 'footer-landscape.css');
+
+function cssRules(file) {
+  const src = blankComments(fs.readFileSync(file, 'utf8'));
+  const line = lineCounter(src);
+  const rules = [];
+  const re = /([^{}]+)\{([^{}]*)\}/g;
+  let match;
+  while ((match = re.exec(src))) {
+    const selector = match[1].trim();
+    if (!selector || /^@/.test(selector)) continue;
+    const bodyStart = match.index + match[1].length + 1;
+    rules.push({
+      rel: path.relative(root, file),
+      selector,
+      body: match[2],
+      lineAt: (offset) => line(bodyStart + offset)
+    });
+  }
+  return rules;
+}
+
+function lastCompound(selector) {
+  const parts = selector.split(/\s+/).filter(Boolean);
+  return parts.length ? parts[parts.length - 1] : '';
+}
+
+function selectorFamilies(rule, allRules, defs, declared) {
+  const families = new Set();
+  const add = (value) => {
+    for (const family of familyCandidates(value, defs)) {
+      if (declared.has(family)) families.add(family);
+    }
+  };
+  const own = /(^|[;\s])font-family:\s*([^;]+)/.exec(rule.body);
+  if (own) add(own[2]);
+  if (families.size) return Array.from(families);
+  const tail = lastCompound(rule.selector);
+  const tokens = new Set(rule.selector.split(/\s+/).filter(Boolean));
+  for (const other of allRules) {
+    const decl = /(^|[;\s])font-family:\s*([^;]+)/.exec(other.body);
+    if (!decl) continue;
+    const otherTail = lastCompound(other.selector);
+    if (otherTail === tail || tokens.has(otherTail)) add(decl[2]);
+  }
+  return Array.from(families);
+}
+
 function uncovered(asks, spans) {
   return asks
     .filter((ask) => {
@@ -227,6 +281,33 @@ test('font faces: the coverage checker rejects a static gap and accepts a range'
   assert.deepEqual(uncovered(asks, spans), ['css/x.css:7 plex-sans 500']);
   spans.set('plex-sans', [[100, 700]]);
   assert.deepEqual(uncovered(asks, spans), []);
+});
+
+test('font faces: every footer-landscape weight is shipped by the family that inherits it', () => {
+  const files = walk(path.join(root, 'css'), /\.css$/);
+  const defs = customProperties(files);
+  const faces = faceSpans(blankComments(fs.readFileSync(facesPath, 'utf8')));
+  const spans = spansByFamily(faces);
+  const declared = new Set(spans.keys());
+  const allRules = files.flatMap(cssRules);
+  const asks = [];
+  for (const rule of cssRules(footerLandscapePath)) {
+    const decl = /(^|[;\s])font-weight:\s*([^;]+)/.exec(rule.body);
+    if (!decl) continue;
+    const span = weightSpan(decl[2]);
+    if (!span) continue;
+    const families = selectorFamilies(rule, allRules, defs, declared);
+    for (const weight of span[0] === span[1] ? [span[0]] : [span[0], span[1]]) {
+      asks.push({ file: rule.rel, line: rule.lineAt(decl.index), families, weight });
+    }
+  }
+  assert.ok(asks.length >= 4, 'expected the footer weight set');
+  const missing = asks
+    .filter((ask) => ask.families.length === 0 ||
+      !ask.families.some((family) =>
+        (spans.get(family) || []).some(([min, max]) => ask.weight >= min && ask.weight <= max)))
+    .map((ask) => `${ask.file}:${ask.line} ${ask.families.join('/') || 'no resolved family'} ${ask.weight}`);
+  assert.deepEqual(missing, [], 'the footer asks a weight its family does not ship');
 });
 
 test('font faces: a declared weight range reads as one face', () => {

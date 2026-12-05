@@ -98,6 +98,7 @@
    ========================================================================== */
 @import 'pages/home.css';
 @import 'pages/privacy.css';
+@import 'components/footer-landscape.css';
 
 /* ==========================================================================
    UTILITIES - Helper Classes and Overrides (Essential Only)

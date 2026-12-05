@@ -28,7 +28,10 @@ const ASSET_FILES = [
   'logo-512.png',
   'logo-1024.png',
   'share-card.png',
-  'doodle-sprite.svg'
+  'doodle-sprite.svg',
+  'footer-himalaya.jpg',
+  'footer-monsoon.jpg',
+  'footer-wildlife.webp'
 ];
 
 // Per-project imagery: these filenames only, at any depth under these

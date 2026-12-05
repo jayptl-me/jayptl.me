@@ -337,18 +337,24 @@ test('sound fix: no voice is cut before its tail, in either palette', () => {
   assert.deepEqual(problems, []);
 });
 
-function setupRouteCue(t) {
+function setupRouteCue(t, options = {}) {
   const env = setup({ score: true });
   const { window, document } = env;
   t.after(() => window.close());
   const phases = [];
+  const assigns = [];
   env.sm.setMasterEnabled(true);
   env.sm.playRiser = () => phases.push('riser');
-  document.body.innerHTML = '<main><a href="/about">About</a></main>';
-  const fetchPage = async () => {
-    phases.push('fetch');
-    return { ok: true, text: async () => '<html><body><main>About</main></body></html>' };
-  };
+  document.body.innerHTML = `<main><a href="${options.href || '/about'}">About</a></main>`;
+  // Happy DOM's Location.assign would really navigate; record it instead so a
+  // reload fallback can be inspected. Test scaffolding, not a router seam.
+  window.location.assign = (url) => { assigns.push(String(url)); };
+  const fetchPage = options.fetch
+    ? (...args) => { phases.push('fetch'); return options.fetch(...args); }
+    : async () => {
+        phases.push('fetch');
+        return { ok: true, text: async () => '<html><body><main>About</main></body></html>' };
+      };
   const runRouter = new Function(
     'window', 'document', 'history', 'DOMParser', 'CustomEvent', 'fetch', 'setTimeout', 'clearTimeout', src(ROUTER)
   );
@@ -360,10 +366,10 @@ function setupRouteCue(t) {
   window.addEventListener('click', (event) => event.preventDefault());
   window.addEventListener('page:ready', () => phases.push('ready'));
   const ready = new Promise((resolve) => window.addEventListener('page:ready', resolve, { once: true }));
-  return { window, document, phases, ready };
+  return { window, document, phases, ready, assigns };
 }
 
-test('score: a same-tab route plays one riser before fetch starts', { timeout: 2000 }, async (t) => {
+test('score: a same-tab route plays one riser after the fetch', { timeout: 2000 }, async (t) => {
   const { window, document, phases, ready } = setupRouteCue(t);
   const anchor = document.querySelector('a');
   for (const click of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
@@ -372,18 +378,39 @@ test('score: a same-tab route plays one riser before fetch starts', { timeout: 2
   }
   anchor.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
   anchor.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
-  assert.deepEqual(phases, ['riser', 'fetch'], 'the router voices only the first accepted click');
+  assert.deepEqual(phases, ['fetch'], 'only the first accepted click starts a fetch; the cue waits for it');
   await ready;
-  assert.deepEqual(phases, ['riser', 'fetch', 'ready'], 'page ready must not replay the cue');
+  assert.deepEqual(phases, ['fetch', 'riser', 'ready'], 'the riser lands after the fetch and before page ready');
+  assert.equal(phases.filter((p) => p === 'riser').length, 1, 'exactly one riser');
 });
 
-test('score: a history-driven route plays one riser at the start', { timeout: 2000 }, async (t) => {
+test('score: a history-driven route plays one riser after the fetch', { timeout: 2000 }, async (t) => {
   const { window, phases, ready } = setupRouteCue(t);
   window.history.replaceState({ y: 20 }, '', '/projects');
   window.dispatchEvent(new window.PopStateEvent('popstate', { state: { y: 20 } }));
-  assert.deepEqual(phases, ['riser', 'fetch']);
+  assert.deepEqual(phases, ['fetch'], 'the fetch starts first; the cue waits for the decision');
   await ready;
-  assert.deepEqual(phases, ['riser', 'fetch', 'ready']);
+  assert.deepEqual(phases, ['fetch', 'riser', 'ready'], 'one riser after the fetch, before page ready');
+  assert.equal(phases.filter((p) => p === 'riser').length, 1, 'exactly one riser on a history route');
+});
+
+test('score: a route that will reload plays no cue', { timeout: 2000 }, async (t) => {
+  // /resume.md is a non-HTML target: the router cannot swap it and reloads.
+  // The cue must not promise a swap the client will not make.
+  const nonHtml = () => Promise.resolve({
+    ok: true,
+    status: 200,
+    headers: { get: () => 'application/json' },
+    text: async () => '{}'
+  });
+  const { window, phases, assigns } = setupRouteCue(t, { href: '/resume.md', fetch: nonHtml });
+  window.history.replaceState({ y: 0 }, '', '/resume.md');
+  window.dispatchEvent(new window.PopStateEvent('popstate', { state: { y: 0 } }));
+  await settle(20);
+  assert.deepEqual(phases.filter((p) => p === 'riser'), [],
+    'a navigation that will reload must not promise a client-side swap');
+  assert.equal(assigns.length, 1, 'the reload fallback runs once');
+  assert.ok(assigns[0].endsWith('/resume.md'), `reloads to the requested URL, got ${assigns[0]}`);
 });
 
 test('sound: copying the email plays the tap and a separate confirmation', async () => {

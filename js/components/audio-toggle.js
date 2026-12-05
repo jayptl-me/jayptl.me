@@ -50,6 +50,16 @@
         return level;
     }
 
+    // Weather ambience plays only in the light theme (sound-manager.js,
+    // canPlayAmbience). A dark-theme row must not claim On.
+    function isDarkTheme() {
+        try {
+            return document.documentElement.getAttribute('data-theme') === 'dark';
+        } catch {
+            return false;
+        }
+    }
+
     function speakerSVG() {
         return '' +
             '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">' +
@@ -125,10 +135,12 @@
                 bed.disabled = !p.master;
             }
             if (ambience) {
-                ambience.setAttribute('aria-checked', p.ambience ? 'true' : 'false');
-                ambience.textContent = p.ambience ? 'On' : 'Off';
-                ambience.classList.toggle('is-on', p.ambience);
-                ambience.disabled = !p.master;
+                var dark = isDarkTheme();
+                var playable = p.ambience && !dark;
+                ambience.setAttribute('aria-checked', playable ? 'true' : 'false');
+                ambience.textContent = playable ? 'On' : 'Off';
+                ambience.classList.toggle('is-on', playable);
+                ambience.disabled = !p.master || dark;
             }
             if (motif) {
                 motif.setAttribute('aria-checked', p.motifs ? 'true' : 'false');
@@ -232,6 +244,10 @@
         });
 
         window.addEventListener('soundchange', function () {
+            sync(btn, panel);
+        });
+
+        window.addEventListener('themechange', function () {
             sync(btn, panel);
         });
 

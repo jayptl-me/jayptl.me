@@ -165,13 +165,23 @@ function fontAsks(allRules, defs, declared) {
     byFile.set(rule.rel, list);
   }
   const asks = [];
+  const skipped = [];
   for (const rule of allRules) {
     const weightDecl = /(^|[;\s])font-weight:\s*([^;]+)/.exec(rule.body);
     if (!weightDecl) continue;
     let families = selectorFamilies(rule, byFile.get(rule.rel), defs, declared);
     if (!families.length) families = fallback;
     families = families.slice().sort();
-    if (!families.length) continue; // family unknown: skip, never fail
+    if (!families.length) {
+      // A skip is right - a cascade-only rule must never red the suite - but a
+      // silent skip is where a future miss hides, so every one is printed.
+      skipped.push({
+        file: rule.rel,
+        line: rule.lineAt(weightDecl.index + weightDecl[0].indexOf('font-weight:')),
+        selector: rule.selector.trim()
+      });
+      continue;
+    }
     const weights = weightCandidates(weightDecl[2], defs)
       .flatMap(([min, max]) => (min === max ? [min] : [min, max]))
       .sort((a, b) => a - b);
@@ -186,7 +196,7 @@ function fontAsks(allRules, defs, declared) {
       }
     }
   }
-  return asks;
+  return { asks, skipped };
 }
 
 // A weight must come from a face the element's own family actually ships.
@@ -279,7 +289,13 @@ test('font faces: every font-weight the css asks has a declared face', () => {
   const declared = new Set(spans.keys());
   assert.ok(declared.size >= 5, 'expected the self-hosted family set');
   const allRules = files.flatMap(cssRules);
-  const asks = fontAsks(allRules, defs, declared);
+  const { asks, skipped } = fontAsks(allRules, defs, declared);
+  const skippedLine = `font-faces: skipped ${skipped.length} font-weight declaration(s) whose family resolves nowhere`;
+  if (skipped.length) {
+    console.log([skippedLine + ':'].concat(skipped.map((row) => `  ${row.file}:${row.line} ${row.selector}`)).join('\n'));
+  } else {
+    console.log(`${skippedLine} - every declaration resolved`);
+  }
   assert.ok(asks.length > 40, 'expected the real weight ask set');
   assert.deepEqual(uncovered(asks, spans), [], 'the requested weight has no face to serve it');
 });

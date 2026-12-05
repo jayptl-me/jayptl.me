@@ -160,12 +160,15 @@ html[data-theme="dark"] .audio-toggle.is-on {
     cursor: pointer;
     transition: background-color 200ms ease-out,
         border-color 200ms ease-out,
-        color 200ms ease-out,
-        opacity 200ms ease-out;
+        color 200ms ease-out;
 }
 
+/* The label is information a visitor reads ("Off"/"On"), so it takes the
+   read-only shape (Carbon Disabled states) and keeps 4.5:1 contrast, rather
+   than being dimmed by opacity. */
 .audio-switch:disabled {
-    opacity: 0.4;
+    color: var(--theme-text-secondary);
+    border-color: rgba(128, 128, 128, 0.18);
     cursor: not-allowed;
 }
 

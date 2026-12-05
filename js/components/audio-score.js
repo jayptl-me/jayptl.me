@@ -1,10 +1,7 @@
 /**
  * Audio Score Component
- * Score wiring. Observes homepage sections and generic anchors and
- * shifts the ambient bed per room; sections themselves make no sound,
- * motion carries them (D-146). Hover is silent. Taps on pills,
- * stickers and filters voice a select. Router aware for soft
- * navigations; the page change itself is silent.
+ * Score wiring for the ambient bed, section and route cues, and
+ * intentional hover. Taps on pills, stickers and filters voice a select.
  *
  * Everything is gated on the master pref and stays silent by default.
  * No audio files, no network, no blocking of taps or scroll.
@@ -139,26 +136,11 @@
 
     var lineObserver = null;
 
-    // The riser plays once per page change. A routed link click plays it
-    // with the cover; page:ready then plays it only for a navigation no
-    // click voiced (back and forward).
-    var RISER_NAV_MS = 4000;
-    var riserAt = 0;
-
     function playRiser() {
         try {
             var sm = sound();
             if (sm && masterOn() && !reducedMotion()) sm.playRiser();
         } catch { /* noop */ }
-    }
-
-    function riserForPageReady() {
-        if (riserAt && Date.now() - riserAt < RISER_NAV_MS) {
-            riserAt = 0;
-            return;
-        }
-        riserAt = 0;
-        playRiser();
     }
 
     function wireClicks() {
@@ -168,16 +150,6 @@
                 if (!masterOn()) return;
                 var sm = sound();
                 if (!sm) return;
-                var anchor = e.target && e.target.closest ? e.target.closest('a[href]') : null;
-                if (anchor && window.PageRouter && typeof window.PageRouter.handles === 'function') {
-                    try {
-                        if (window.PageRouter.handles(anchor)) {
-                            sm.playRiser();
-                            riserAt = Date.now();
-                            return;
-                        }
-                    } catch { /* fall through */ }
-                }
                 var pill = e.target && e.target.closest ? e.target.closest('.scroll-stack-pill, .sticker, .filter-btn') : null;
                 if (pill) {
                     var now = Date.now();
@@ -210,10 +182,10 @@
         bindMotifObserver();
         wireClicks();
         wireHover();
+        window.addEventListener('page:transition-start', playRiser);
         window.addEventListener('page:ready', function () {
             try {
                 bindMotifObserver();
-                riserForPageReady();
             } catch { /* noop */ }
         });
     }

@@ -538,10 +538,7 @@ html[data-theme="dark"] .nav-island-container {
     backdrop-filter: blur(20px) saturate(160%);
     -webkit-backdrop-filter: blur(20px) saturate(160%);
     border: 1px solid rgba(0, 184, 204, 0.28);
-    box-shadow: 0 16px 36px -8px rgba(0, 0, 0, 0.65),
-                inset 0 1px 1px 0 rgba(255, 255, 255, 0.22),
-                inset 0 -1px 1px 0 rgba(0, 184, 204, 0.2),
-                0 0 20px -2px rgba(0, 184, 204, 0.12);
+    box-shadow: var(--sf-pill-shadow);
     color: var(--neutral-100);
 }
 
@@ -591,9 +588,7 @@ html[data-theme="dark"] .dropdown-menu {
     backdrop-filter: blur(24px) saturate(160%);
     -webkit-backdrop-filter: blur(24px) saturate(160%);
     border: 1px solid rgba(0, 184, 204, 0.28);
-    box-shadow: 0 20px 44px rgba(0, 0, 0, 0.75),
-                inset 0 1px 0 rgba(255, 255, 255, 0.14),
-                0 0 24px rgba(0, 184, 204, 0.15);
+    box-shadow: var(--sf-shadow);
     color: var(--neutral-100);
 }
 
@@ -680,10 +675,7 @@ html[data-theme="dark"] .nav-toggle:hover {
         backdrop-filter: blur(20px) saturate(160%);
         -webkit-backdrop-filter: blur(20px) saturate(160%);
         border: 1px solid rgba(0, 184, 204, 0.28);
-        box-shadow: 0 16px 36px -8px rgba(0, 0, 0, 0.65),
-                    inset 0 1px 1px 0 rgba(255, 255, 255, 0.22),
-                    inset 0 -1px 1px 0 rgba(0, 184, 204, 0.2),
-                    0 0 20px -2px rgba(0, 184, 204, 0.12);
+        box-shadow: var(--sf-pill-shadow);
         color: var(--neutral-100);
     }
 
@@ -726,9 +718,7 @@ html[data-theme="dark"] .nav-toggle:hover {
         backdrop-filter: blur(24px) saturate(160%);
         -webkit-backdrop-filter: blur(24px) saturate(160%);
         border: 1px solid rgba(0, 184, 204, 0.28);
-        box-shadow: 0 20px 44px rgba(0, 0, 0, 0.75),
-                    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-                    0 0 24px rgba(0, 184, 204, 0.15);
+        box-shadow: var(--sf-shadow);
         color: var(--neutral-100);
     }
 
@@ -1251,10 +1241,7 @@ html[data-theme="dark"] .mobile-social-pill[role="switch"][aria-checked="true"] 
 html[data-theme="dark"] .glass-nav.open .nav-island-container {
     background: linear-gradient(135deg, rgba(14, 22, 33, 0.94) 0%, rgba(8, 13, 20, 0.98) 100%);
     border-color: rgba(0, 184, 204, 0.38);
-    box-shadow: 0 24px 54px -8px rgba(0, 0, 0, 0.85),
-                inset 0 1px 1px 0 rgba(255, 255, 255, 0.24),
-                inset 0 -1px 1px 0 rgba(0, 184, 204, 0.22),
-                0 0 32px -2px rgba(0, 184, 204, 0.20);
+    box-shadow: var(--sf-shadow);
 }
 
 html[data-theme="dark"] .mobile-gooey-rail {
@@ -1479,10 +1466,7 @@ html[data-theme="light"] .mobile-social-pill.highlight {
     :root:not([data-theme="light"]) .glass-nav.open .nav-island-container {
         background: linear-gradient(135deg, rgba(14, 22, 33, 0.94) 0%, rgba(8, 13, 20, 0.98) 100%);
         border-color: rgba(0, 184, 204, 0.38);
-        box-shadow: 0 24px 54px -8px rgba(0, 0, 0, 0.85),
-                    inset 0 1px 1px 0 rgba(255, 255, 255, 0.24),
-                    inset 0 -1px 1px 0 rgba(0, 184, 204, 0.22),
-                    0 0 32px -2px rgba(0, 184, 204, 0.20);
+        box-shadow: var(--sf-shadow);
     }
 
     :root:not([data-theme="light"]) .mobile-gooey-rail {

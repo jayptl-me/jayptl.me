@@ -4,13 +4,8 @@
  * from oscillators and noise made in the page, so there are zero audio
  * files, zero downloads, and zero copyright risk.
  *
- * One quiet family, felt (D-140, D-144 to D-146): a felted hammer for
- * press and release, a soft latch for the theme switch, one soft note
- * when something works. Dark is the same felt, softer and a little
- * quieter. Reopened 16 Nov (D-192, D-194, D-207): page changes, section
- * arrive and leave, hover by intent and the hero nano loop make calm,
- * soft felt sounds again, each rate limited; scroll and the stepper stay
- * silent.
+ * Wood and cotton voices the common UI actions. Drag and the hero stages
+ * keep their pitched accents. Scroll and the stepper stay silent.
  *
  * Score model, default off:
  * - Master switch gates every sound. Default off until the visitor
@@ -24,6 +19,7 @@
  * - Bed: a slow pad on the Om pitch, C#3 = 136.07 Hz in the same
  *   A4 = 432 Hz tuning, with its octave and harmonics so small speakers
  *   carry it. Starts only after explicit opt in.
+ * - Ambience: a separate opt-in light-theme weather loop.
  *
  * Record once, replay (D-128): after sound is switched on, each voiced
  * event is rendered once per palette in an OfflineAudioContext, one per
@@ -114,13 +110,14 @@
     var MOTIF = { perSection: 1500, gap: 350, maxScreensPerSecond: 3 };
 
     function loadPrefs() {
-        var fallback = { master: false, bed: false, motifs: false, level: 'low' };
+        var fallback = { master: false, ambience: false, bed: false, motifs: false, level: 'low' };
         try {
             var raw = localStorage.getItem(PREFS_KEY);
             if (!raw) return fallback;
             var parsed = JSON.parse(raw);
             return {
                 master: parsed.master === true,
+                ambience: parsed.ambience === true,
                 bed: parsed.bed === true,
                 motifs: parsed.motifs === true,
                 level: parsed.level === 'med' ? 'med' : 'low'
@@ -218,6 +215,16 @@
     function kit(ctx, out, variation) {
         var v = variation === false ? 0 : 1;
         var S = { ctx: ctx, out: out, TUNE: TUNE, SCALE: SCALE, db: db };
+
+        S.sample = function (channels, t) {
+            const src = ctx.createBufferSource();
+            const level = ctx.createGain();
+            src.buffer = sampleBuffer(ctx, channels);
+            level.gain.value = 1 / LEVELS.low;
+            src.connect(level);
+            level.connect(out);
+            src.start(t);
+        };
 
         S.det = function () { return Math.pow(2, rnd(-VAR_CENTS, VAR_CENTS) * v / 1200); };
         S.lvl = function (x) { return db(x + rnd(-VAR_DB, VAR_DB) * v); };
@@ -380,6 +387,152 @@
         return S;
     }
 
+    /* ---- Approved ambience and interaction samples ------------------ */
+
+    const rate = 24000;
+    const tau = Math.PI * 2;
+
+    function sampleBuffer(ctx, channels) {
+        const buffer = ctx.createBuffer(channels.length, channels[0].length, rate);
+        channels.forEach((channel, index) => buffer.getChannelData(index).set(channel));
+        return buffer;
+    }
+
+    function random(seed) {
+      let state = seed >>> 0;
+      return () => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return state / 4294967296;
+      };
+    }
+
+    function coefficient(hz) {
+      return 1 - Math.exp(-tau * hz / rate);
+    }
+
+    function bandNoise(lo, hi, next) {
+      let low = 0, high = 0;
+      const slow = coefficient(lo), fast = coefficient(hi);
+      return () => {
+        const noise = 2 * next() - 1;
+        low += slow * (noise - low);
+        high += fast * (noise - high);
+        return high - low;
+      };
+    }
+
+    function normalize(channels, peakLimit, rmsLimit = Infinity) {
+      let power = 0, peak = 0, count = 0;
+      for (const channel of channels) {
+        for (const value of channel) {
+          power += value * value;
+          peak = Math.max(peak, Math.abs(value));
+        }
+        count += channel.length;
+      }
+      if (!peak) return channels;
+      const level = Math.min(peakLimit / peak, rmsLimit / Math.sqrt(power / count));
+      for (const channel of channels) {
+        for (let i = 0; i < channel.length; i++) channel[i] *= level;
+      }
+      return channels;
+    }
+
+    function paintNeedles(channels, next) {
+      const length = channels[0].length;
+      const fine = bandNoise(390, 1670, next);
+      const wide = bandNoise(240, 1060, next);
+      const slew = coefficient(0.72);
+      let drift = 0;
+      for (let i = 0; i < length; i++) {
+        drift += slew * ((2 * next() - 1) - drift);
+        const center = wide() * (0.24 + Math.min(0.15, Math.abs(drift) * 12));
+        const side = fine() * 0.041;
+        channels[0][i] = center + side;
+        channels[1][i] = center - side;
+      }
+      for (let time = 0.9; time < length / rate; time += 0.64 + 1.65 * next()) {
+        const tickle = bandNoise(440, 1900 + 180 * next(), next);
+        const start = Math.floor(time * rate);
+        const frames = Math.min(length - start, Math.round(rate * (0.25 + 0.60 * next())));
+        const energy = 0.14 + 0.27 * next();
+        const pan = 0.28 + next() * 0.44;
+        for (let i = 0; i < frames; i++) {
+          const shape = Math.sin(Math.PI * i / frames) ** 2;
+          const sample = tickle() * energy * shape;
+          channels[0][start + i] += sample * pan;
+          channels[1][start + i] += sample * (1 - pan);
+        }
+      }
+    }
+
+    function needles() {
+      const overlap = Math.round(rate * 0.7);
+      const length = rate * 14;
+      const channels = [new Float32Array(length + overlap), new Float32Array(length + overlap)];
+      paintNeedles(channels, random(9921));
+
+      const loop = channels.map(channel => {
+        const output = channel.slice(0, length);
+        for (let i = 0; i < overlap; i++) {
+          const ramp = (1 - Math.cos(Math.PI * i / overlap)) * 0.5;
+          output[i] = channel[length + i] * (1 - ramp) + output[i] * ramp;
+        }
+        return output;
+      });
+      normalize(loop, Infinity, 0.00062);
+      for (const channel of loop) {
+        for (let i = 0; i < channel.length; i++) {
+          const level = Math.abs(channel[i]);
+          if (level > 0.0032) channel[i] = Math.sign(channel[i]) * (0.0032 + 0.0014 * Math.tanh((level - 0.0032) / 0.0014));
+        }
+      }
+      return loop;
+    }
+
+    // Each row is duration, maximum level, and the small physical gestures
+    // behind one cue. Gesture times are fractions of that cue's duration.
+    const recipes = {
+      press:         [0.079, 0.0158, [[0.02, 0.17, 1], [0.41, 0.12, 0.17]]],
+      release:       [0.068, 0.0060, [[0.06, 0.20, 1]]],
+      hover:         [0.192, 0.0036, [[0.10, 0.48, 0.75], [0.37, 0.54, 0.54]]],
+      route:         [0.331, 0.0059, [[0.01, 0.68, 0.68], [0.29, 0.65, 0.78]]],
+      'section-in':  [0.180, 0.0034, [[0.06, 0.67, 0.74]]],
+      'section-out': [0.137, 0.0027, [[0.01, 0.90, 0.68]]],
+      theme:         [0.306, 0.0048, [[0.07, 0.63, 0.82], [0.62, 0.12, 0.18]]],
+      confirm:       [0.136, 0.0071, [[0.02, 0.24, 1], [0.47, 0.31, 0.25]]],
+    };
+
+    function woodAndCotton(event, dark) {
+      const [duration, limit, gestures] = recipes[event];
+      const contact = ['press', 'release', 'confirm'].includes(event);
+      const seed = 742 + Object.keys(recipes).indexOf(event) * 77 + 67;
+      const next = random(seed);
+      const floor = contact ? 155 : 255;
+      const ceiling = (contact ? 1130 : 1090) * (dark ? 0.86 : 1);
+      const grain = bandNoise(floor, ceiling, next);
+      const body = bandNoise(floor * 0.65, floor * 3.6, random(seed + 1));
+      const grit = bandNoise(0, 27, random(seed + 2));
+      const frames = Math.round(duration * rate);
+      const output = new Float32Array(frames);
+
+      for (let i = 0; i < frames; i++) {
+        const progress = i / (frames - 1);
+        let envelope = 0;
+        for (const [onset, width, strength] of gestures) {
+          const x = (progress - onset) / width;
+          if (x >= 0 && x <= 1) {
+            const attack = contact ? 0.17 : 0.45;
+            const taper = Math.min(x / attack, 1, (1 - x) / (1 - attack));
+            envelope += taper ** (contact ? 2.0 : 1.5) * strength;
+          }
+        }
+        const texture = grain() * (0.74 + grit() * 1.5) + body() * 0.92;
+        output[i] = envelope * texture;
+      }
+      return normalize([output], limit * (dark ? 0.89 : 1));
+    }
+
     /* ---- One family, felt ---------------------------------------------- */
     // A felted hammer on a string, damped (D-140): a short pink thump
     // under 600 Hz and a body tone under 800 Hz, glide start and end on
@@ -400,58 +553,24 @@
         S.noise({ t: t, color: 'pink', lp: 500 * p.lp, d: 0.009, db: lvl + p.off - 9 });
     }
 
-    // The theme switch: a soft latch, a physical object (D-146). Dark
-    // closes downward, light opens upward; a second, smaller catch lands
-    // 45 ms later, as a latch does.
-    function feltLatch(S, t, p, from, to) {
-        S.noise({ t: t, color: 'pink', lp: 600 * p.lp, d: 0.012, db: -14 + p.off });
-        S.tone({ t: t, f: S.note(from), to: S.note(to), glide: 0.06, a: 0.003, d: 0.12, db: -21 + p.off,
-            lp: 600 * p.lp, partials: [[1, 1, 1], [2, 0.25, 0.5]] });
-        S.noise({ t: t + 0.045, color: 'pink', lp: 500 * p.lp, d: 0.008, db: -22 + p.off });
-    }
+    const materialEvents = {
+        press: 'press', release: 'release', hover: 'hover', riser: 'route',
+        arrive: 'section-in', leave: 'section-out', success: 'confirm'
+    };
 
-    function feltSet(p) {
+    function voiceSet(p, dark) {
         var E = {};
-        E.press = function (S, t) {
-            feltTouch(S, t, p, { ndb: -14, f: 'E4', to: 'G3', glide: 0.028, d: 0.05, db: -21 });
-        };
-        // The release rises as the control springs back up.
-        E.release = function (S, t) {
-            feltTouch(S, t, p, { ndb: -21, f: 'G4', to: 'A4', glide: 0.02, d: 0.03, db: -27 });
-        };
+        Object.entries(materialEvents).forEach(([event, sample]) => {
+            E[event] = (S, t) => S.sample(woodAndCotton(sample, dark), t);
+        });
+        E.themeDark = (S, t) => S.sample(woodAndCotton('theme', true), t);
+        E.themeLight = (S, t) => S.sample(woodAndCotton('theme', false), t);
         E.select = function (S, t) { E.press(S, t); E.release(S, t + 0.095); };
         E.pick = function (S, t) {
             feltTouch(S, t, p, { ndb: -18, f: 'C4', to: 'G4', glide: 0.045, d: 0.06, db: -23 });
         };
         E.drop = function (S, t) {
             feltTouch(S, t, p, { ndb: -16, f: 'E4', to: 'G3', glide: 0.05, d: 0.09, db: -22 });
-        };
-        // Something lasting worked (copied, sent, booked): one soft note.
-        E.success = function (S, t) { feltNote(S, t, p, 'A4', -24, 0.3); };
-        E.themeDark = function (S, t) { feltLatch(S, t, p, 'E3', 'A2'); };
-        E.themeLight = function (S, t) { feltLatch(S, t, p, 'A2', 'E3'); };
-
-        // Calm events (D-192): soft attack, low, felt, quieter than a press.
-        // Page change: a soft swell as the page covers, a settle as it lands.
-        E.riser = function (S, t) {
-            S.noise({ t: t, color: 'pink', lp: 420 * p.lp, a: 0.1, d: 0.3, db: -31 + p.off }); // the noise buffer is 0.5 s
-            S.tone({ t: t + 0.05, f: S.note('A3'), to: S.note('E4'), glide: 0.3, a: 0.12, d: 0.45,
-                db: -32 + p.off, lp: 700 * p.lp, partials: [[1, 1, 1], [2, 0.2, 0.5]] });
-        };
-        // Section arrive: one soft low note; leave: the same, falling, quieter.
-        E.arrive = function (S, t) {
-            S.tone({ t: t, f: S.note('E3'), to: S.note('A3'), glide: 0.25, a: 0.3, d: 0.6,
-                db: -31 + p.off, lp: 650 * p.lp, partials: [[1, 1, 1], [2, 0.18, 0.5]] });
-        };
-        E.leave = function (S, t) {
-            S.tone({ t: t, f: S.note('A3'), to: S.note('E3'), glide: 0.3, a: 0.25, d: 0.55,
-                db: -35 + p.off, lp: 600 * p.lp, partials: [[1, 1, 1], [2, 0.15, 0.5]] });
-        };
-        // Hover, only after the pointer settles (D-194): a felt breath.
-        E.hover = function (S, t) {
-            S.noise({ t: t, color: 'pink', lp: 520 * p.lp, a: 0.02, d: 0.09, db: -33 + p.off });
-            S.tone({ t: t, f: S.note('A4'), a: 0.02, d: 0.14, db: -36 + p.off, lp: 900 * p.lp,
-                partials: [[1, 1, 1]] });
         };
         // Hero nano loop (D-207): calm and curious.
         E.nanoSearch = function (S, t) {
@@ -485,8 +604,8 @@
     }
 
     var PALETTES = {
-        felt: { events: feltSet({ lp: 1, off: -2 }), bed: feltBed },
-        feltNight: { events: feltSet({ lp: 0.7, off: -4 }), bed: feltBed }
+        felt: { events: voiceSet({ lp: 1, off: -2 }, false), bed: feltBed },
+        feltNight: { events: voiceSet({ lp: 0.7, off: -4 }, true), bed: feltBed }
     };
 
     /* ---- Manager ------------------------------------------------------ */
@@ -514,6 +633,11 @@
             this.bedScene = 'generic';
             this.wasBedPlaying = false;
             this.bedToken = null;
+            this.ambience = null;
+            this.ambienceTail = null;
+            this.ambienceBuffer = null;
+            this.ambienceRequest = null;
+            this.ambienceUnlocked = false;
 
             // Recordings, one per palette and event (D-128).
             this.baked = {};
@@ -548,6 +672,7 @@
         getPrefs() {
             return {
                 master: this.prefs.master,
+                ambience: this.prefs.ambience,
                 bed: this.prefs.bed,
                 motifs: this.prefs.motifs,
                 level: this.prefs.level
@@ -572,6 +697,7 @@
             savePrefs(this.prefs);
             this.emitChange();
             if (this.prefs.master) {
+                this.ambienceUnlocked = true;
                 this.init();
                 this.warmup();
                 this.resumeContext();
@@ -580,7 +706,17 @@
                     this.startBed();
                 }
             }
+            this.syncAmbience();
             return this.prefs.master;
+        }
+
+        setAmbienceEnabled(on) {
+            this.prefs.ambience = on === true;
+            if (this.prefs.ambience) this.ambienceUnlocked = true;
+            savePrefs(this.prefs);
+            this.emitChange();
+            this.syncAmbience();
+            return this.prefs.ambience;
         }
 
         setBedEnabled(on) {
@@ -781,7 +917,7 @@
          * first instead of dropping the call. When fresh is true the call
          * is skipped if the resume takes longer than STALE_MS.
          */
-        whenRunning(fn, fresh) {
+        whenRunning(fn, fresh, unavailable = noop) {
             if (!this.isEnabled) return false;
             if (!this.initialized) this.init();
             const ctx = this.audioContext;
@@ -794,12 +930,12 @@
             const asked = Date.now();
             const go = function () {
                 if (fresh && Date.now() - asked > STALE_MS) return;
-                if (ctx.state !== 'running') return;
+                if (ctx.state !== 'running') return unavailable();
                 try { fn(ctx); } catch { /* noop */ }
             };
             try {
                 const p = ctx.resume();
-                if (p && typeof p.then === 'function') p.then(go, noop);
+                if (p && typeof p.then === 'function') p.then(go, unavailable);
                 else go();
             } catch {
                 return false;
@@ -820,7 +956,10 @@
             if (!Off || typeof recipe !== 'function') return false;
             var self = this;
             try {
-                var octx = new Off(1, Math.ceil(BAKE_RATE * (BAKE_LEN[name] || 0.5)), BAKE_RATE);
+                const material = Object.hasOwn(materialEvents, name) || name === 'select' ||
+                    name === 'themeDark' || name === 'themeLight';
+                const bakeRate = material ? rate : BAKE_RATE;
+                var octx = new Off(1, Math.ceil(bakeRate * (BAKE_LEN[name] || 0.5)), bakeRate);
                 var bus = octx.createGain();
                 bus.connect(octx.destination);
                 recipe(kit(octx, bus, false), 0, {});
@@ -1146,10 +1285,80 @@
             } catch { /* noop */ }
         }
 
-        /**
-         * A theme flip switches the bed to the new theme's palette.
-         */
+        canPlayAmbience() {
+            return this.ambienceUnlocked && this.canPlay() && this.prefs.ambience && !document.hidden &&
+                !this.prefersReducedMotion() && this.currentTheme() === 'light';
+        }
+
+        syncAmbience() {
+            if (!this.canPlayAmbience()) {
+                this.ambienceRequest = null;
+                this.stopAmbience(!this.canPlay() || document.hidden || this.prefersReducedMotion());
+                return;
+            }
+            if (this.ambience || this.ambienceRequest) return;
+            const request = {};
+            this.ambienceRequest = request;
+            const started = this.whenRunning((ctx) => {
+                if (this.ambienceRequest !== request) return;
+                this.ambienceRequest = null;
+                if (!this.canPlayAmbience()) return;
+                if (this.ambienceTail) this.stopAmbience(true);
+
+                if (!this.ambienceBuffer) this.ambienceBuffer = sampleBuffer(ctx, needles());
+                const source = ctx.createBufferSource();
+                const gain = ctx.createGain();
+                const now = ctx.currentTime;
+                const voice = { source, gain };
+                source.buffer = this.ambienceBuffer;
+                source.loop = true;
+                source.connect(gain);
+                gain.connect(this.bus());
+                gain.gain.setValueAtTime(0, now);
+                gain.gain.linearRampToValueAtTime(1 / LEVELS.low, now + 1.45);
+                source.onended = () => {
+                    if (this.ambienceTail === voice) this.ambienceTail = null;
+                    source.disconnect();
+                    gain.disconnect();
+                };
+                source.start(now);
+                this.ambience = voice;
+            }, false, () => {
+                if (this.ambienceRequest === request) this.ambienceRequest = null;
+            });
+            if (!started) this.ambienceRequest = null;
+        }
+
+        stopAmbience(immediate) {
+            const ctx = this.audioContext;
+            if (!ctx) return;
+            const now = ctx.currentTime;
+            if (immediate && this.ambienceTail) {
+                this.ambienceTail.source.stop(now);
+                this.ambienceTail = null;
+            }
+            const voice = this.ambience;
+            if (!voice) return;
+            this.ambience = null;
+            if (immediate) {
+                voice.source.stop(now);
+                return;
+            }
+            const gain = voice.gain.gain;
+            if (typeof gain.cancelAndHoldAtTime === 'function') {
+                gain.cancelAndHoldAtTime(now);
+            } else {
+                const level = gain.value;
+                gain.cancelScheduledValues(now);
+                gain.setValueAtTime(level, now);
+            }
+            gain.linearRampToValueAtTime(0, now + 1.25);
+            this.ambienceTail = voice;
+            voice.source.stop(now + 1.25);
+        }
+
         onThemeChange() {
+            if (this.initialized) this.syncAmbience();
             if (!this.bedPlaying || !this.bedNodes) return;
             if (this.bedNodes.palette === this.getPalette()) return;
             this.stopBed(false);
@@ -1247,6 +1456,12 @@
         try { window.SoundManager.onThemeChange(); } catch { /* noop */ }
     });
 
+    const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    motionPreference.addEventListener?.('change', function () {
+        const sm = window.SoundManager;
+        if (sm.initialized) sm.syncAmbience();
+    });
+
     // Pause the bed when the tab hides, resume on return only if
     // the visitor had it playing. Interaction sounds stay gated
     // behind the master pref at all times.
@@ -1254,6 +1469,7 @@
         try {
             var sm = window.SoundManager;
             if (!sm || !sm.audioContext) return;
+            sm.syncAmbience();
             if (document.hidden) {
                 sm.wasBedPlaying = sm.bedPlaying === true;
                 if (sm.bedPlaying) {
@@ -1286,6 +1502,15 @@
     document.addEventListener('mousemove', primeOnGesture, { once: true, passive: true });
     document.addEventListener('touchstart', primeOnGesture, { once: true, passive: true });
     document.addEventListener('keydown', primeOnGesture, { once: true, passive: true });
+    const restoreAmbience = (event) => {
+        const sm = window.SoundManager;
+        if (event.isTrusted && sm.prefs.ambience && sm.canPlay()) {
+            sm.ambienceUnlocked = true;
+            sm.syncAmbience();
+        }
+    };
+    document.addEventListener('click', restoreAmbience, { capture: true, passive: true });
+    document.addEventListener('keydown', restoreAmbience, { capture: true, passive: true });
     document.addEventListener('click', function initOnce() {
         try {
             var sm = window.SoundManager;

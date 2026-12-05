@@ -17,6 +17,7 @@ const src = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 
 const SM = 'js/components/sound-manager.js';
 const AS = 'js/components/audio-score.js';
+const ROUTER = 'js/components/page-router.js';
 
 const GLOBALS = [
   'window', 'document', 'navigator', 'location', 'localStorage', 'performance',
@@ -38,8 +39,6 @@ const LEGACY = [
 ];
 const LEGACY_VOICED = [['playSelectSound'], ['playLightsaberIgnite'], ['playLightsaberRetract'], ['playRiser']];
 const LEGACY_SILENT = LEGACY.filter((c) => !LEGACY_VOICED.some((v) => v[0] === c[0]));
-
-const E4 = 323.63, G4 = 384.87, A4 = 432;
 
 const PREFS_KEY = 'jayptl.sound.prefs.v1';
 
@@ -118,8 +117,8 @@ function fakeAudio({ state = 'running' } = {}) {
       });
     }
     createBuffer(channels, length, sampleRate) {
-      const data = new Float32Array(length);
-      const buf = { length, sampleRate, numberOfChannels: channels, getChannelData: () => data };
+      const data = Array.from({ length: channels }, () => new Float32Array(length));
+      const buf = { length, sampleRate, numberOfChannels: channels, getChannelData: (channel) => data[channel] };
       this.buffers = (this.buffers || []).concat([buf]);
       return buf;
     }
@@ -165,15 +164,19 @@ function run(win, rel, math) {
 function setup({
   theme = 'light', system = 'light', reduced = false, state = 'running',
   prefs = { master: true, bed: false, motifs: true, level: 'low' },
-  random = 0.5, score = false, router = null, record = false
+  random = 0.5, score = false, record = false
 } = {}) {
   const window = new Window({ url: 'https://jayptl.me/' });
+  const motion = new window.EventTarget();
+  Object.defineProperty(motion, 'matches', { get: () => reduced });
   window.matchMedia = (query) => ({
     matches: query.includes('reduce') ? reduced
       : query.includes('prefers-color-scheme: dark') ? system === 'dark' : false,
     media: query,
     addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}
   });
+  const matchMedia = window.matchMedia;
+  window.matchMedia = (query) => query.includes('reduce') ? motion : matchMedia(query);
   // Scripts take their immediate init path, as they do when deferred.
   Object.defineProperty(window.document, 'readyState', { get: () => 'complete', configurable: true });
   if (theme) window.document.documentElement.setAttribute('data-theme', theme);
@@ -186,7 +189,6 @@ function setup({
   } else {
     delete window.OfflineAudioContext;
   }
-  if (router) window.PageRouter = router;
   const math = random === null
     ? Math
     : Object.assign(Object.create(Math), { random: typeof random === 'function' ? random : () => random });
@@ -197,6 +199,10 @@ function setup({
     document: window.document,
     sm: window.SoundManager,
     audio,
+    setReduced(value) {
+      reduced = value;
+      motion.dispatchEvent(new window.Event('change'));
+    },
     ctx: () => audio.contexts[0]
   };
 }
@@ -206,6 +212,7 @@ const isSource = (n) => n.kind === 'osc' || n.kind === 'noise';
 const mark = (env) => (env.ctx() ? env.ctx().nodes.length : 0);
 const since = (env, m) => (env.ctx() ? env.ctx().nodes.slice(m) : []);
 const sources = (nodes) => nodes.filter(isSource);
+const samples = (node) => node.buffer?.sampleRate === 24000 ? node.buffer.getChannelData(0) : null;
 const oscs = (nodes) => nodes.filter((n) => n.kind === 'osc');
 const cents = (a, b) => 1200 * Math.log2(a / b);
 
@@ -248,6 +255,11 @@ function tailProblems(nodes, label) {
   const problems = [];
   sources(nodes).forEach((s, i) => {
     const name = `${label} source ${i}`;
+    const clip = samples(s);
+    if (clip) {
+      if (clip[0] !== 0 || clip.at(-1) !== 0) problems.push(`${name}: sample begins or ends above zero`);
+      return;
+    }
     const env = envelopeOf(s);
     if (!env) { problems.push(`${name}: no envelope`); return; }
     const ev = env.events;
@@ -325,30 +337,56 @@ test('sound fix: no voice is cut before its tail, in either palette', () => {
   assert.deepEqual(problems, []);
 });
 
-test('score fix: a routed link click plays the riser once for its page change', () => {
-  const env = setup({ score: true, router: { handles: () => true } });
+function setupRouteCue(t) {
+  const env = setup({ score: true });
+  const { window, document } = env;
+  t.after(() => window.close());
+  const phases = [];
   env.sm.setMasterEnabled(true);
-  let risers = 0;
-  const original = env.sm.playRiser;
-  env.sm.playRiser = function () { risers++; return original.apply(this, arguments); };
-  env.document.body.innerHTML = '<a href="#about">About</a>';
-  env.document.addEventListener('click', (e) => e.preventDefault(), true);
-  env.document.querySelector('a').dispatchEvent(new env.window.MouseEvent('click', { bubbles: true, cancelable: true }));
-  env.window.dispatchEvent(new env.window.CustomEvent('page:ready'));
-  assert.equal(risers, 1, 'the click and page:ready each played it');
+  env.sm.playRiser = () => phases.push('riser');
+  document.body.innerHTML = '<main><a href="/about">About</a></main>';
+  const fetchPage = async () => {
+    phases.push('fetch');
+    return { ok: true, text: async () => '<html><body><main>About</main></body></html>' };
+  };
+  const runRouter = new Function(
+    'window', 'document', 'history', 'DOMParser', 'CustomEvent', 'fetch', 'setTimeout', 'clearTimeout', src(ROUTER)
+  );
+  runRouter(
+    window, document, window.history, window.DOMParser, window.CustomEvent, fetchPage,
+    window.setTimeout.bind(window), window.clearTimeout.bind(window)
+  );
+  // Let a rejected link reach all handlers without letting Happy DOM navigate.
+  window.addEventListener('click', (event) => event.preventDefault());
+  window.addEventListener('page:ready', () => phases.push('ready'));
+  const ready = new Promise((resolve) => window.addEventListener('page:ready', resolve, { once: true }));
+  return { window, document, phases, ready };
+}
+
+test('score: a same-tab route plays one riser before fetch starts', { timeout: 2000 }, async (t) => {
+  const { window, document, phases, ready } = setupRouteCue(t);
+  const anchor = document.querySelector('a');
+  for (const click of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
+    anchor.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, ...click }));
+    assert.deepEqual(phases, [], 'browser-owned clicks must stay silent');
+  }
+  anchor.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
+  anchor.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
+  assert.deepEqual(phases, ['riser', 'fetch'], 'the router voices only the first accepted click');
+  await ready;
+  assert.deepEqual(phases, ['riser', 'fetch', 'ready'], 'page ready must not replay the cue');
 });
 
-test('score: a back or forward page change with no click still plays the riser once', () => {
-  const env = setup({ score: true, router: { handles: () => true } });
-  env.sm.setMasterEnabled(true);
-  let risers = 0;
-  const original = env.sm.playRiser;
-  env.sm.playRiser = function () { risers++; return original.apply(this, arguments); };
-  env.window.dispatchEvent(new env.window.CustomEvent('page:ready'));
-  assert.equal(risers, 1);
+test('score: a history-driven route plays one riser at the start', { timeout: 2000 }, async (t) => {
+  const { window, phases, ready } = setupRouteCue(t);
+  window.history.replaceState({ y: 20 }, '', '/projects');
+  window.dispatchEvent(new window.PopStateEvent('popstate', { state: { y: 20 } }));
+  assert.deepEqual(phases, ['riser', 'fetch']);
+  await ready;
+  assert.deepEqual(phases, ['riser', 'fetch', 'ready']);
 });
 
-test('sound fix: copying the email plays the press, then one soft note, not a second press', async () => {
+test('sound: copying the email plays the tap and a separate confirmation', async () => {
   const env = setup();
   env.sm.setMasterEnabled(true);
   env.document.body.innerHTML = '<button class="talk-chip-copy pill-btn" type="button" data-copy="x">Copy email</button>';
@@ -367,11 +405,10 @@ test('sound fix: copying the email plays the press, then one soft note, not a se
   // What js/components/talk-chip.js:157-158 does once the copy succeeds.
   env.sm.playSuccessSound();
   await settle();
-  const after = oscs(since(env, m2));
+  const after = sources(since(env, m2));
   assert.ok(heard > 0, 'the press gesture is heard');
-  assert.ok(after.length > 0 && after.every((o) => Math.abs(cents(startFreq(o), A4)) < 0.5 || Math.abs(cents(startFreq(o), 2 * A4)) < 0.5),
-    'the copy success is not one soft A4 note');
-  assert.ok(!after.some((o) => Math.abs(cents(startFreq(o), E4)) < 0.5), 'the copy success repeated the press');
+  assert.equal(after.length, 1);
+  assert.equal(samples(after[0])?.length, 3264, 'the copy success did not play the confirmation sample');
 });
 
 test('sound fix: the first sound after the context was paused still plays', async () => {
@@ -410,18 +447,15 @@ test('sound fix: the press sound lands on pointer down and the release on let go
   await settle();
   const down = since(env, m);
   assert.ok(sources(down).length > 0, 'nothing plays on pointer down');
-  assert.ok(oscs(down).some((o) => Math.abs(cents(startFreq(o), E4)) < 0.5), 'pointer down plays the felt press, E4 falling');
+  assert.equal(samples(sources(down)[0])?.length, 1896, 'pointer down did not play the press sample');
 
   c.currentTime = 3.1;
   m = mark(env);
   pointer(env, btn, 'pointerup');
   await settle();
   const up = since(env, m);
-  const rel = oscs(up).find((o) => Math.abs(cents(startFreq(o), G4)) < 0.5);
-  assert.ok(rel, 'let go plays the felt release from G4');
-  const end = rel.frequency.events.find((e) => e.kind === 'exp');
-  assert.ok(end && Math.abs(cents(end.v, A4)) < 0.5, 'the release rises to A4 as the control springs back up');
-  assert.ok(!oscs(up).some((o) => Math.abs(cents(startFreq(o), E4)) < 0.5), 'let go does not repeat the press');
+  assert.equal(sources(up).length, 1, 'let go should only play the release');
+  assert.equal(samples(sources(up)[0])?.length, 1632, 'let go did not play the release sample');
 });
 
 test('sound: a cancelled press plays no release, and only the primary button presses', async () => {
@@ -487,51 +521,154 @@ test('sound fix: repeats are identical, no per-play detune or level move (D-142)
   const env = setup({ random: null });
   env.sm.setMasterEnabled(true);
   const firsts = [];
-  const peaks = [];
-  const offsets = [];
   for (let i = 0; i < 3; i++) {
     const nodes = playOne(env, ['playSelectSound']);
     await settle();
-    firsts.push(startFreq(oscs(nodes)[0]));
-    peaks.push(Math.max(...sources(nodes).map(pathGain)));
-    offsets.push(nodes.filter((n) => n.kind === 'noise').map((n) => n.offset).join(','));
+    firsts.push(sources(nodes).map((node) => ({ pcm: samples(node), gain: pathGain(node) })));
   }
-  assert.equal(new Set(firsts).size, 1, `three plays gave ${firsts.join(', ')} Hz`);
-  assert.equal(new Set(offsets).size, 1, `the thump started at different noise offsets: ${offsets.join(' | ')}`);
-  assert.equal(new Set(peaks.map((p) => p.toFixed(9))).size, 1, `three plays peaked at ${peaks.join(', ')}`);
+  assert.equal(firsts[0].length, 2, 'select includes both the press and release');
+  assert.ok(firsts[0].every(({ pcm }) => pcm?.some((sample) => sample !== 0)));
+  assert.deepEqual(firsts[1], firsts[0]);
+  assert.deepEqual(firsts[2], firsts[0]);
 });
 
 /* ---- Palettes follow the theme --------------------------------------- */
 
-// The press body: its pitch and the lowpass it sits under.
 function pressBody(env) {
-  const nodes = playOne(env, ['playSelectSound']);
-  const body = oscs(nodes)[0];
-  const lps = nodes.filter((n) => n.kind === 'filter' && n.type === 'lowpass').map((n) => n.frequency.peak());
-  return { f: startFreq(body), lp: Math.max(...lps), peak: Math.max(...sources(nodes).map(pathGain)) };
+  const source = sources(playOne(env, 'press'))[0];
+  const pcm = samples(source);
+  return { pcm, peak: Math.max(...pcm.map(Math.abs)) * pathGain(source) };
 }
 
-test('sound: light and dark are one felt family; dark is the same notes, softer and quieter', () => {
+test('sound: each theme plays its approved Wood and cotton press level', () => {
   const env = setup({ theme: 'light' });
   env.sm.setMasterEnabled(true);
   const light = pressBody(env);
   env.document.documentElement.setAttribute('data-theme', 'dark');
   const dark = pressBody(env);
-  assert.ok(Math.abs(cents(light.f, E4)) < 0.5 && Math.abs(cents(dark.f, E4)) < 0.5, 'both themes press from E4');
-  assert.ok(dark.lp < light.lp, `dark lowpass ${dark.lp} Hz is not under light ${light.lp} Hz`);
-  assert.ok(dark.peak < light.peak, 'dark is not quieter than light');
-  assert.ok(light.lp <= 800, `the light press is filtered at ${light.lp} Hz, over the 800 Hz felt ceiling`);
+  assert.notDeepEqual(dark.pcm, light.pcm);
+  assert.ok(Math.abs(light.peak - 0.0158) < 1e-8, 'light should match its audition level at Low');
+  assert.ok(Math.abs(dark.peak - 0.0158 * 0.89) < 1e-8, 'dark should match its audition level at Low');
 
   const sys = setup({ theme: null, system: 'dark' });
   sys.sm.setMasterEnabled(true);
-  assert.equal(pressBody(sys).lp, dark.lp, 'no data-theme follows the system scheme');
+  assert.deepEqual(pressBody(sys).pcm, dark.pcm, 'no data-theme follows the system scheme');
 
   // The theme toggle asks for the theme sound in the same frame it picks
   // the theme; the attribute lands a frame later inside the view transition.
   const flip = setup({ theme: 'light' });
   flip.sm.setMasterEnabled(true);
   flip.window.themeManager = { userPreference: 'dark' };
-  assert.equal(pressBody(flip).lp, dark.lp, 'the chosen theme wins over a lagging attribute');
+  assert.deepEqual(pressBody(flip).pcm, dark.pcm, 'the chosen theme wins over a lagging attribute');
+});
+
+test('sound: the optional weather loop survives routing and fades out in dark mode', async (t) => {
+  const env = setup({ theme: 'light' });
+  t.after(() => env.window.close());
+  env.sm.setMasterEnabled(true);
+  const markOptIn = mark(env);
+  env.sm.setAmbienceEnabled(true);
+  const ctx = env.ctx();
+  const loops = () => ctx.nodes.filter((node) => node.loop && node.buffer?.numberOfChannels === 2);
+  const [light] = loops();
+  assert.ok(light, 'opting in starts the stereo needles loop');
+  assert.equal(light.buffer.length / light.buffer.sampleRate, 14);
+  assert.equal(env.sm.getPrefs().bed, false, 'ambience did not enable the tone');
+  assert.ok(light.buffer.getChannelData(0).some((sample) => sample !== 0));
+  assert.ok(light.buffer.getChannelData(0).some((sample, i) => sample !== light.buffer.getChannelData(1)[i]));
+  assert.equal(sources(since(env, markOptIn)).length, 1);
+  env.window.dispatchEvent(new env.window.CustomEvent('page:ready'));
+  assert.equal(loops().length, 1, 'routing restarted ambience');
+  env.document.documentElement.setAttribute('data-theme', 'dark');
+  env.window.dispatchEvent(new env.window.CustomEvent('themechange'));
+  assert.equal(loops().length, 1, 'dark started an unapproved loop');
+  assert.ok(light.stopAt > ctx.currentTime, 'theme switch needs a fade');
+  env.document.documentElement.setAttribute('data-theme', 'light');
+  env.window.dispatchEvent(new env.window.CustomEvent('themechange'));
+  assert.equal(loops().length, 2);
+  assert.equal(light.stopAt, ctx.currentTime, 'a rapid return left the previous loop fading over the new one');
+  assert.equal(loops()[1].buffer, light.buffer, 'the loop was rendered twice');
+  env.sm.setMasterEnabled(false);
+  assert.ok(loops()[1].stopAt !== null, 'the master did not stop ambience');
+});
+
+test('sound: reduced motion keeps opted-in weather silent', (t) => {
+  const env = setup({ reduced: true });
+  t.after(() => env.window.close());
+  env.sm.setMasterEnabled(true);
+  env.sm.setAmbienceEnabled(true);
+  assert.equal(env.sm.getPrefs().ambience, true);
+  assert.equal(env.ctx().nodes.some((node) => node.loop), false);
+  env.setReduced(false);
+  const loop = env.ctx().nodes.find((node) => node.loop);
+  assert.ok(loop, 'turning reduced motion off did not restore opted-in ambience');
+  env.setReduced(true);
+  assert.equal(loop.stopAt, env.ctx().currentTime);
+});
+
+test('sound: hiding and reopening the tab pauses weather without the Serene bed', (t) => {
+  const env = setup({ theme: 'light' });
+  t.after(() => env.window.close());
+  env.sm.setMasterEnabled(true);
+  env.sm.setAmbienceEnabled(true);
+  const loops = () => env.ctx().nodes.filter((node) => node.loop);
+  const document = env.document;
+  Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+  document.dispatchEvent(new env.window.Event('visibilitychange'));
+  assert.equal(loops()[0].stopAt, env.ctx().currentTime);
+  Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+  document.dispatchEvent(new env.window.Event('visibilitychange'));
+  assert.equal(loops().length, 2);
+  assert.equal(env.sm.bedPlaying, false);
+});
+
+test('sound: restoring weather preferences does not autoplay', (t) => {
+  const env = setup({ prefs: { master: true, ambience: true, bed: false, motifs: false, level: 'low' } });
+  t.after(() => env.window.close());
+  assert.equal(env.sm.getPrefs().ambience, true);
+  assert.equal(env.ctx(), undefined);
+  env.sm.init();
+  env.window.dispatchEvent(new env.window.CustomEvent('themechange'));
+  assert.equal(env.ctx().nodes.some((node) => node.loop), false);
+});
+
+test('sound: a late resume does not start weather after switching to dark', async (t) => {
+  const env = setup({ state: 'suspended' });
+  t.after(() => env.window.close());
+  env.sm.init();
+  const ctx = env.ctx();
+  let resume;
+  ctx.resume = () => new Promise((resolve) => {
+    resume = () => {
+      ctx.state = 'running';
+      resolve();
+    };
+  });
+  env.sm.setAmbienceEnabled(true);
+  env.document.documentElement.setAttribute('data-theme', 'dark');
+  env.window.dispatchEvent(new env.window.CustomEvent('themechange'));
+  resume();
+  await settle();
+  assert.equal(ctx.nodes.some((node) => node.loop), false);
+});
+
+test('sound: the next eligible gesture retries weather after a rejected resume', async (t) => {
+  const env = setup({ state: 'suspended' });
+  t.after(() => env.window.close());
+  env.sm.init();
+  const ctx = env.ctx();
+  const resume = ctx.resume.bind(ctx);
+  ctx.resume = () => Promise.reject(new Error('first resume denied'));
+  env.sm.setAmbienceEnabled(true);
+  await settle();
+  assert.equal(ctx.nodes.some((node) => node.loop), false);
+
+  ctx.resume = resume;
+  const click = new env.window.MouseEvent('click', { bubbles: true });
+  Object.defineProperty(click, 'isTrusted', { value: true });
+  env.document.dispatchEvent(click);
+  await settle();
+  assert.equal(ctx.nodes.filter((node) => node.loop).length, 1);
 });
 
 test('sound: a theme flip keeps the bed playing, moved to the night felt', async () => {
@@ -563,10 +700,13 @@ test('sound: ticks, scroll and the hero stepper still make no sound (D-146, kept
   assert.deepEqual(problems, [], 'these played a sound');
 });
 
-test('sound: page changes, sections, hover and the nano loop are calm: soft, felt, quieter than a press', async () => {
+test('sound: page changes, sections, hover and the nano loop stay quieter than a press', async () => {
   const env = setup();
   env.sm.setMasterEnabled(true);
-  const peak = (nodes) => Math.max(...sources(nodes).map(pathGain));
+  const peak = (nodes) => Math.max(...sources(nodes).map((source) => {
+    const pcm = samples(source);
+    return pathGain(source) * (pcm ? Math.max(...pcm.map(Math.abs)) : 1);
+  }));
   const press = peak(playOne(env, 'press'));
   const problems = [];
   CALM.forEach((name) => {

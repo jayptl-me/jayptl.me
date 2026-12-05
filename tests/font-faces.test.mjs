@@ -138,37 +138,51 @@ function spansByFamily(faces) {
   return spans;
 }
 
-// font-weight asked by a rule that also names its own family, at rule level only.
-function fontAsks(files, defs, declared) {
+// The family body inherits, for rules that name none anywhere in their own file.
+function documentFamilies(allRules, defs, declared) {
+  const families = new Set();
+  for (const rule of allRules) {
+    const roots = rule.selector.split(',').map((part) => part.trim());
+    if (!roots.some((part) => part === 'body' || part === 'html' || part === ':root')) continue;
+    const decl = /(^|[;\s])font-family:\s*([^;]+)/.exec(rule.body);
+    if (decl) for (const family of familyCandidates(decl[2], defs)) {
+      if (declared.has(family)) families.add(family);
+    }
+  }
+  return Array.from(families);
+}
+
+// Every font-weight declaration in every rule, judged: the family comes from the
+// rule's own font-family, else from a matching selector in the same file, else
+// from the family body inherits. Unresolvable is a skip, never a failure, so a
+// cascade-only rule never turns the suite red.
+function fontAsks(allRules, defs, declared) {
+  const fallback = documentFamilies(allRules, defs, declared);
+  const byFile = new Map();
+  for (const rule of allRules) {
+    const list = byFile.get(rule.rel) || [];
+    list.push(rule);
+    byFile.set(rule.rel, list);
+  }
   const asks = [];
-  for (const file of files) {
-    const src = blankComments(fs.readFileSync(file, 'utf8'));
-    const rel = path.relative(root, file);
-    const line = lineCounter(src);
-    const re = /\{([^{}]*)\}/g;
-    let match;
-    while ((match = re.exec(src))) {
-      const prelude = src.slice(Math.max(0, match.index - 32), match.index);
-      if (/@font-face\s*$/.test(prelude)) continue;
-      const body = match[1];
-      const famDecl = /(^|[;\s])font-family:\s*([^;]+)/.exec(body);
-      const weightDecl = /(^|[;\s])font-weight:\s*([^;]+)/.exec(body);
-      if (!famDecl || !weightDecl) continue;
-      const families = Array.from(familyCandidates(famDecl[2], defs))
-        .filter((family) => declared.has(family))
-        .sort();
-      const weights = weightCandidates(weightDecl[2], defs)
-        .flatMap(([min, max]) => (min === max ? [min] : [min, max]))
-        .sort((a, b) => a - b);
-      for (const family of families) {
-        for (const weight of weights) {
-          asks.push({
-            file: rel,
-            line: line(match.index + 1 + weightDecl.index + weightDecl[0].indexOf('font-weight:')),
-            family,
-            weight
-          });
-        }
+  for (const rule of allRules) {
+    const weightDecl = /(^|[;\s])font-weight:\s*([^;]+)/.exec(rule.body);
+    if (!weightDecl) continue;
+    let families = selectorFamilies(rule, byFile.get(rule.rel), defs, declared);
+    if (!families.length) families = fallback;
+    families = families.slice().sort();
+    if (!families.length) continue; // family unknown: skip, never fail
+    const weights = weightCandidates(weightDecl[2], defs)
+      .flatMap(([min, max]) => (min === max ? [min] : [min, max]))
+      .sort((a, b) => a - b);
+    for (const family of families) {
+      for (const weight of weights) {
+        asks.push({
+          file: rule.rel,
+          line: rule.lineAt(weightDecl.index + weightDecl[0].indexOf('font-weight:')),
+          family,
+          weight
+        });
       }
     }
   }
@@ -264,7 +278,8 @@ test('font faces: every font-weight the css asks has a declared face', () => {
   const spans = spansByFamily(faces);
   const declared = new Set(spans.keys());
   assert.ok(declared.size >= 5, 'expected the self-hosted family set');
-  const asks = fontAsks(files, defs, declared);
+  const allRules = files.flatMap(cssRules);
+  const asks = fontAsks(allRules, defs, declared);
   assert.ok(asks.length > 40, 'expected the real weight ask set');
   assert.deepEqual(uncovered(asks, spans), [], 'the requested weight has no face to serve it');
 });

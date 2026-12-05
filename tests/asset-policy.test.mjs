@@ -33,6 +33,14 @@ test('asset policy: project imagery is per filename, not per folder', () => {
   assert.equal(ships('projects/whyknot/notes.txt'), false);
 });
 
+test('asset policy: the dark theme audio file ships, and only what is named', () => {
+  assert.ok(ships('audio/pond-loop.m4a'));
+  // The folder is not a hole: a backup or a stray file beside it stays home.
+  assert.equal(ships('audio/pond-loop.m4a.bak'), false);
+  assert.equal(ships('audio/'), false);
+  assert.equal(ships('audio'), false);
+});
+
 test('asset policy: a new folder stays unpublished until it is named', () => {
   // Negative control for the whole file. The old build copied assets/
   // wholesale, so anything dropped in went public without anyone deciding it.

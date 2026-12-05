@@ -157,7 +157,7 @@ html[data-theme="dark"] .print-impression [data-print="dark"] {
 }
 .site-footer:has(> .footer-landscape) .site-footer-group-label {
   color: var(--print-accent);
-  font-weight: 650;
+  font-weight: 600;
 }
 .site-footer:has(> .footer-landscape) .site-footer-group a,
 .site-footer:has(> .footer-landscape) .site-footer-bar a {

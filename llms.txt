@@ -31,8 +31,9 @@ Every page is also available as Markdown by sending `Accept: text/markdown` (e.g
 
 - [OpenAPI specification](https://jayptl.me/openapi.json): Machine-readable description of every public endpoint, content types, and error format.
 - [Health endpoint](https://api.jayptl.me/v1/health): Liveness probe for the separate API service, returning JSON service status.
-- [Site health endpoint](https://jayptl.me/api/health): Liveness probe for this site itself, served with the site's own headers.
 - [Error format](https://jayptl.me/openapi.json): JSON error bodies (`error.code`, `error.message`, `error.hint`) for /api/* paths and JSON-preferring clients.
+  openapi.json documents a `/api/health` liveness probe for self-hosted Node deployments; the production static host
+  does not serve it, and this list therefore does not link to it.
 
 ## Policies
 

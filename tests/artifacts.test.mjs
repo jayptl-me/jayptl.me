@@ -30,7 +30,11 @@ test('llms.txt follows the llmstxt.org format', () => {
 test('llms.txt lists the core agent resources', () => {
   const content = read('llms.txt');
   assert.ok(content.includes('openapi.json'), 'links the OpenAPI spec');
-  assert.ok(content.includes('/api/health'), 'links the health endpoint');
+  // The site is served by a static host, so it has no /api/health; the separate API
+  // service is the one with a health probe. Linking the site's own 404 is the bug
+  // tests/llms-links.test.mjs now refuses (5 Dec 2026).
+  assert.ok(content.includes('https://api.jayptl.me/v1/health'), 'links the separate API health endpoint');
+  assert.ok(!content.includes('https://jayptl.me/api/health'), 'does not link a site health endpoint nothing serves');
   assert.ok(content.includes('llms-full.txt'), 'links the full content dump');
   assert.ok(content.includes('privacy.md'), 'links the privacy policy markdown');
 });
@@ -51,10 +55,9 @@ test('every site-relative or same-origin llms.txt link resolves to a dist file',
     '/projects/genuinest.md': 'pages/projects/genuinest.md',
     '/projects/vini-tini.md': 'pages/projects/vini-tini.md'
   };
-  // Served dynamically by scripts/server.js, not as files in dist
-  const dynamicRoutes = new Set(['/api/health']);
+  // No exemptions: a path llms.txt links must exist in dist or be rewritten by
+  // render.yaml, whatever scripts/server.js can do on a laptop (5 Dec 2026).
   for (const link of links) {
-    if (dynamicRoutes.has(link)) continue;
     const file = routeToFile[link] ?? link.slice(1);
     assert.ok(
       fs.existsSync(path.join(dist, file)),

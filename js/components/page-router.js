@@ -686,6 +686,7 @@
         try { hash = new URL(url, window.location.href).hash || ''; } catch { hash = ''; }
         if (navigating) return Promise.resolve(false);
         navigating = true;
+        window.dispatchEvent(new CustomEvent('page:transition-start'));
 
         var morph = push && opts.morph && canMorph() ? opts.morph : null;
         var coverPromise = push && !morph ? cover() : Promise.resolve();

@@ -145,12 +145,28 @@
     </main>
 
     <footer class="site-footer">
-        <div class="container site-footer-inner">
-            <span class="site-footer-rule" data-ink="zigzag"></span>
-            <div class="site-footer-grid">
+        <figure class="footer-landscape" data-component="footer-landscape" data-wildlife-sheet="/assets/footer-wildlife.webp">
+          <div class="footer-landscape-view">
+            <img data-plate="light" alt="Snow-covered peaks and blue ridges in the Indian Himalaya." width="768" height="512" loading="lazy" decoding="async" src="/assets/footer-himalaya.jpg">
+            <img data-plate="dark" alt="Rain over a Gujarati village pond and sandstone pavilion." width="768" height="512" loading="lazy" decoding="async" src="/assets/footer-monsoon.jpg">
+            <canvas width="1100" height="733" role="img" hidden></canvas>
+          </div>
+        </figure>
+        <div class="site-footer-inner">
+            <div class="print-title">
+                <p class="site-footer-signoff">No templates<br>were <em>harmed</em>
+                    <small>in the making of this site.</small>
+                </p>
+                <div class="print-impression" aria-hidden="true">
+                    <pre data-print="light"></pre>
+                    <pre data-print="dark"></pre>
+                </div>
+            </div>
+            <div class="site-footer-grid print-index">
                 <div class="site-footer-brand">
-                    <p class="site-footer-signoff hand hand--md">No templates were harmed in the making of this site.</p>
-                    <p class="site-footer-meta hud-readout"><a href="mailto:hello@jayptl.me">hello@jayptl.me</a> · Analytics only with your consent</p>
+                    <p class="site-footer-meta hud-readout">
+                        <a href="mailto:hello@jayptl.me">hello@jayptl.me</a>
+                    </p>
                 </div>
                 <nav class="site-footer-nav" aria-label="Site Navigation">
                     <div class="site-footer-group">
@@ -205,6 +221,7 @@
     <script defer src="/js/components/custom-cursor.js"></script>
     <script defer src="/js/components/doodle.js"></script>
     <script defer src="/js/components/mount.js"></script>
+    <script defer src="/js/components/footer-landscape.js"></script>
     <script defer src="/js/components/arrive.js"></script>
     <script defer src="/js/components/ink-status.js"></script>
     <script defer src="/js/components/press-state.js"></script>

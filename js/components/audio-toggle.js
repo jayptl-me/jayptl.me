@@ -19,7 +19,7 @@
                 return window.SoundManager.getPrefs();
             }
         } catch { /* noop */ }
-        return { master: false, bed: false, motifs: false, level: 'low' };
+        return { master: false, ambience: false, bed: false, motifs: false, level: 'low' };
     }
 
     function setMaster(on) {
@@ -50,6 +50,16 @@
         return level;
     }
 
+    // Weather ambience plays only in the light theme (sound-manager.js,
+    // canPlayAmbience). A dark-theme row must not claim On.
+    function isDarkTheme() {
+        try {
+            return document.documentElement.getAttribute('data-theme') === 'dark';
+        } catch {
+            return false;
+        }
+    }
+
     function speakerSVG() {
         return '' +
             '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">' +
@@ -74,6 +84,10 @@
             '<div class="audio-row">' +
             '<span id="audioMasterLabel">Master</span>' +
             '<button type="button" class="audio-switch" id="audioMasterSwitch" role="switch" aria-checked="false" aria-labelledby="audioMasterLabel">Off</button>' +
+            '</div>' +
+            '<div class="audio-row">' +
+            '<span id="audioAmbienceLabel">Weather ambience</span>' +
+            '<button type="button" class="audio-switch" id="audioAmbienceSwitch" role="switch" aria-checked="false" aria-labelledby="audioAmbienceLabel">Off</button>' +
             '</div>' +
             '<div class="audio-row">' +
             '<span id="audioBedLabel">Serene bed</span>' +
@@ -104,6 +118,7 @@
         if (!panel) return;
         try {
             var master = panel.querySelector('#audioMasterSwitch');
+            var ambience = panel.querySelector('#audioAmbienceSwitch');
             var bed = panel.querySelector('#audioBedSwitch');
             var motif = panel.querySelector('#audioMotifSwitch');
             var low = panel.querySelector('#audioLevelLow');
@@ -118,6 +133,14 @@
                 bed.textContent = p.bed ? 'On' : 'Off';
                 bed.classList.toggle('is-on', p.bed);
                 bed.disabled = !p.master;
+            }
+            if (ambience) {
+                var dark = isDarkTheme();
+                var playable = p.ambience && !dark;
+                ambience.setAttribute('aria-checked', playable ? 'true' : 'false');
+                ambience.textContent = playable ? 'On' : 'Off';
+                ambience.classList.toggle('is-on', playable);
+                ambience.disabled = !p.master || dark;
             }
             if (motif) {
                 motif.setAttribute('aria-checked', p.motifs ? 'true' : 'false');
@@ -195,6 +218,8 @@
                 }
             } else if (t.id === 'audioBedSwitch') {
                 setBed(!prefs().bed);
+            } else if (t.id === 'audioAmbienceSwitch' && window.SoundManager) {
+                window.SoundManager.setAmbienceEnabled(!prefs().ambience);
             } else if (t.id === 'audioMotifSwitch') {
                 setMotifs(!prefs().motifs);
             } else if (t.id === 'audioLevelLow') {
@@ -219,6 +244,10 @@
         });
 
         window.addEventListener('soundchange', function () {
+            sync(btn, panel);
+        });
+
+        window.addEventListener('themechange', function () {
             sync(btn, panel);
         });
 

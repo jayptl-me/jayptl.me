@@ -110,6 +110,8 @@
 
     function sync(btn, panel) {
         var p = prefs();
+        var hadFocus = null;
+        try { hadFocus = document.activeElement; } catch { /* noop */ }
         try {
             btn.setAttribute('aria-pressed', p.master ? 'true' : 'false');
             btn.setAttribute('aria-label', p.master ? 'Turn sound off' : 'Turn sound on');
@@ -147,6 +149,16 @@
                 motif.textContent = p.motifs ? 'On' : 'Off';
                 motif.classList.toggle('is-on', p.motifs);
                 motif.disabled = !p.master;
+            }
+            // A row that goes disabled under the visitor's focus would drop
+            // it to the page body. Hand the keyboard on inside the panel.
+            if (hadFocus && panel.contains(hadFocus) && hadFocus.disabled && !panel.hidden) {
+                var rows = panel.querySelectorAll('.audio-switch');
+                var nextRow = panel;
+                for (var i = 0; i < rows.length; i += 1) {
+                    if (!rows[i].disabled) { nextRow = rows[i]; break; }
+                }
+                try { nextRow.focus({ preventScroll: true }); } catch { /* noop */ }
             }
             if (low && med) {
                 low.classList.toggle('is-on', p.level !== 'med');

@@ -106,6 +106,23 @@ test('audio panel: weather ambience shows On in the light theme', (t) => {
   assert.equal(env.ambience.disabled, false);
 });
 
+test('audio panel: a row disabled under focus hands the keyboard on', (t) => {
+  const env = setup({ theme: 'light', prefs: { master: true, ambience: true } });
+  t.after(() => env.window.close());
+  // Open the panel the way a visit does, then walk to the ambience row.
+  env.btn.click();
+  assert.equal(env.panel.hidden, false, 'the panel did not open');
+  try { env.ambience.focus({ preventScroll: true }); } catch { /* noop */ }
+  assert.equal(env.document.activeElement, env.ambience, 'the ambience row did not take focus');
+
+  // Switching to dark disables that row under the visitor's focus.
+  env.document.documentElement.setAttribute('data-theme', 'dark');
+  env.window.dispatchEvent(new env.window.CustomEvent('themechange'));
+
+  assert.equal(env.ambience.disabled, true, 'the dark row stayed enabled');
+  assert.equal(env.document.activeElement, env.master, 'focus fell to the page body');
+});
+
 test('audio panel: themechange re-syncs the ambience row without a remount', (t) => {
   const env = setup({ theme: 'light', prefs: { master: true, ambience: true } });
   t.after(() => env.window.close());

@@ -165,3 +165,116 @@ test('audio panel: themechange re-syncs the ambience row without a remount', (t)
   assert.ok(row.classList.contains('is-on'));
   assert.equal(row.disabled, false);
 });
+
+test('audio panel: a disabled switch label still reads at 4.5:1 in both themes', () => {
+  const variables = fs.readFileSync(path.join(root, 'css/base/variables.css'), 'utf8');
+  const theme = fs.readFileSync(path.join(root, 'css/base/theme.css'), 'utf8');
+  const toggle = fs.readFileSync(path.join(root, 'css/components/audio-toggle.css'), 'utf8');
+
+  // Pull one token's raw value out of a named block (e.g. :root, html[data-theme="dark"]).
+  const blockValue = (css, header, prop) => {
+    const start = css.indexOf(header);
+    assert.notEqual(start, -1, `missing block ${header}`);
+    const open = css.indexOf('{', start);
+    const close = css.indexOf('}', open);
+    const body = css.slice(open + 1, close);
+    const m = body.match(new RegExp(`--${prop}\\s*:\\s*([^;]+);`));
+    assert.ok(m, `missing --${prop} in ${header}`);
+    return m[1].trim();
+  };
+  const varValue = (css, name) => {
+    const m = css.match(new RegExp(`--${name}\\s*:\\s*([^;]+);`));
+    assert.ok(m, `missing --${name}`);
+    return m[1].trim();
+  };
+  // Resolve a `var(--token)` reference down to the hex defined in variables.css.
+  const resolveToken = (ref) => {
+    const v = ref.match(/var\((--[a-z0-9-]+)\)/i);
+    assert.ok(v, `not a var() reference: ${ref}`);
+    const hex = varValue(variables, v[1].slice(2));
+    assert.match(hex, /^#[0-9a-f]{6}$/i, `unresolved colour ${v[1]} -> ${hex}`);
+    return hex;
+  };
+
+  // Light --theme-text-secondary -> --neutral-700 (#495057);
+  // dark  --theme-text-secondary -> --neutral-300 (#dee2e6).
+  const lightText = resolveToken(blockValue(theme, ':root', 'theme-text-secondary'));
+  const darkText = resolveToken(blockValue(theme, 'html[data-theme="dark"]', 'theme-text-secondary'));
+  // The colour a disabled switch inherited before the override: --theme-text.
+  const lightBase = resolveToken(blockValue(theme, ':root', 'theme-text'));
+  const darkBase = resolveToken(blockValue(theme, 'html[data-theme="dark"]', 'theme-text'));
+
+  const disabledMatch = toggle.match(/\.audio-switch:disabled\s*\{([^}]*)\}/);
+  assert.ok(disabledMatch, 'missing .audio-switch:disabled rule');
+  const disabled = disabledMatch[1];
+
+  // WCAG 2.x relative luminance and contrast ratio.
+  const hexToRgb = (hex) => {
+    const h = hex.replace('#', '');
+    return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  };
+  const channel = (c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  const luminance = (rgb) => 0.2126 * channel(rgb[0]) + 0.7152 * channel(rgb[1]) + 0.0722 * channel(rgb[2]);
+  const contrast = (a, b) => {
+    const la = luminance(hexToRgb(a));
+    const lb = luminance(hexToRgb(b));
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  };
+  const blend = (fg, bg, alpha) => {
+    const f = hexToRgb(fg);
+    const b = hexToRgb(bg);
+    return '#' + f.map((c, i) => Math.round(alpha * c + (1 - alpha) * b[i])
+      .toString(16).padStart(2, '0')).join('');
+  };
+
+  // The panel is rgba(var(--theme-bg-rgb), 0.92) over the page background, which
+  // resolves to the page colour itself: white in light, black in dark.
+  const panelBg = { light: '#ffffff', dark: '#000000' };
+
+  // Theme tokens are defined in theme.css (mapping onto variables.css ramps);
+  // resolve each one to hex per theme.
+  const themeHex = {
+    light: { 'theme-text-secondary': lightText, 'theme-text': lightBase },
+    dark: { 'theme-text-secondary': darkText, 'theme-text': darkBase }
+  };
+
+  // The colour the label actually paints today: an explicit colour token wins;
+  // otherwise an opacity dims the inherited --theme-text onto the panel.
+  const effective = (name) => {
+    const colorM = disabled.match(/(?:^|[\s;])color\s*:\s*([^;]+);/i);
+    if (colorM) {
+      const ref = colorM[1].trim();
+      const v = ref.match(/var\((--[a-z0-9-]+)\)/i);
+      assert.ok(v, `disabled colour is not a theme token: ${ref}`);
+      const token = v[1].slice(2);
+      if (themeHex[name][token]) return themeHex[name][token];
+      return resolveToken(ref); // a token defined straight in variables.css
+    }
+    const opM = disabled.match(/opacity\s*:\s*([0-9.]+)/i);
+    if (opM) return blend(name === 'dark' ? darkBase : lightBase, panelBg[name], parseFloat(opM[1]));
+    assert.fail('.audio-switch:disabled sets neither a colour token nor an opacity');
+  };
+
+  const light = contrast(effective('light'), panelBg.light);
+  const dark = contrast(effective('dark'), panelBg.dark);
+  assert.ok(light >= 4.5 && dark >= 4.5,
+    `disabled switch label contrast light ${light.toFixed(2)}:1 / dark ${dark.toFixed(2)}:1, both must be >= 4.5:1`);
+
+  // The read-only shape: no opacity dimming, a token colour that stays readable.
+  assert.equal(/opacity\s*:/i.test(disabled), false,
+    '.audio-switch:disabled dims the label with opacity instead of the read-only shape');
+  assert.match(disabled, /(?:^|[\s;])color\s*:/i,
+    '.audio-switch:disabled sets no explicit colour token');
+
+  // Negative control: the old shape dimmed --theme-text to 40% over the panel
+  // (light #212529 -> #a6a8a9, ~2.4:1), so the guard is shown to bite.
+  const oldLight = blend(lightBase, panelBg.light, 0.4);
+  const oldDark = blend(darkBase, panelBg.dark, 0.4);
+  assert.ok(contrast(oldLight, panelBg.light) < 4.5,
+    `negative control did not bite: old light shape measured ${contrast(oldLight, panelBg.light).toFixed(2)}:1`);
+  assert.ok(contrast(oldDark, panelBg.dark) < 4.5,
+    `negative control did not bite: old dark shape measured ${contrast(oldDark, panelBg.dark).toFixed(2)}:1`);
+});

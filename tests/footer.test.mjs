@@ -401,6 +401,20 @@ test('footer landscape: the pose cadence is one named constant the stepper share
     'poseAt steps by poseRate, never a hard-coded rate');
   // Several pose changes a second is what makes the wildlife read as moving.
   assert.ok(rate >= 4, 'poseRate ' + rate + ' is slower than several steps a second');
+  // And it is bounded above by the painter: the canvas paints at 24 fps
+  // (js/components/footer-landscape.js:728, `now-lastPaint>=1000/24`), so a pose
+  // rate at or past half of that aliases against the paint gate. Without this
+  // bound a future cadence of 24 or 60 passes the lower bound and stutters.
+  const fps = Number((ENGINE.match(/now-lastPaint>=1000\/([0-9.]+)/) || [])[1]);
+  assert.equal(fps, 24, 'the paint gate is 24 fps, read from the tick, saw ' + fps);
+  assert.ok(rate <= fps / 2, 'poseRate ' + rate + ' aliases against the ' + fps + ' fps paint gate');
+  // swimCycle itself, not only its rate: one distinct pose per step. The old
+  // 16-slot cycle repeated each of the four poses four times and passed every
+  // cadence assertion above, so the cycle's own contents are pinned here.
+  const cycle = ENGINE.match(/const swimCycle = \[([^\]]*)\];/);
+  assert.ok(cycle, 'swimCycle is declared as a literal array');
+  assert.deepEqual(cycle[1].split(',').map((n) => Number(n.trim())), [0, 1, 2, 3],
+    'swimCycle steps each of the four poses exactly once, saw [' + cycle[1] + ']');
 });
 
 test('footer landscape: the loop is 60 seconds', () => {
@@ -433,6 +447,21 @@ test('footer landscape: every oscillator period divides the 60 s loop', () => {
   }
   for (const m of ENGINE.matchAll(/(?:\btime\b|\(\s*t\s*[+\-][^()]*\))\s*%\s*([0-9]*\.?[0-9]+)/g)) {
     periods.add(Number(m[1]));
+  }
+  // Periods held in arrays are periods too, and the collector above reads only
+  // literals: the pond-drop cycle (js/components/footer-landscape.js:87, used at
+  // :673) and the roof-edge phases (:696) were both unchecked, so 7.5 -> 7.3
+  // snapped at the seam with this test green.
+  for (const m of ENGINE.matchAll(/period:\s*\[([0-9.,\s]+)\]/g)) {
+    for (const v of m[1].split(',')) if (v.trim()) periods.add(Number(v.trim()));
+  }
+  // Scalar periods on the same objects, e.g. the four pavilion drops at :90-91.
+  for (const m of ENGINE.matchAll(/period:\s*([0-9]*\.?[0-9]+)\b/g)) {
+    periods.add(Number(m[1]));
+  }
+  // A numeric array indexed in place, e.g. `[1.2,1.5,2,2.4,3][i]` at :696.
+  for (const m of ENGINE.matchAll(/\[([0-9][0-9.,\s]*)\]\s*\[/g)) {
+    for (const v of m[1].split(',')) if (v.trim()) periods.add(Number(v.trim()));
   }
   assert.ok(periods.size >= 2, 'found only ' + periods.size + ' oscillator periods');
   const snaps = [...periods].filter((p) => {

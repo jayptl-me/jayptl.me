@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const {
-  mediaBytesIn, MEDIA_CEILING, MEDIA_MEASURED
+  mediaBytesIn, MEDIA_WARN, MEDIA_CEILING, MEDIA_MEASURED
 } = require('../scripts/perf-budget.js');
 
 test('perf budget: media bytes sums only audio and video files', () => {
@@ -36,12 +36,15 @@ test('perf budget: a missing assets directory counts zero media bytes', () => {
   assert.equal(mediaBytesIn(path.join(root, 'no-such-assets-dir')), 0);
 });
 
-test('perf budget: the ceiling covers the shipped pond with stated headroom', () => {
-  // The published asset's real size must equal the recorded measurement, so a
-  // swapped or re-encoded file without a re-measured ceiling fails here.
+test('perf budget: one owner, the shipped bytes, sets both media lines', () => {
+  // The published asset's real size must equal the recorded measurement, and
+  // the gate derives its warn and fail lines from that number. So a swapped or
+  // re-encoded file fails here, and a hand-edited threshold fails here too:
+  // this test compares a fact on disk to the gate's constants, never two
+  // constants to each other.
   const size = fs.statSync(path.join(root, 'assets/audio/pond-loop.m4a')).size;
-  assert.equal(size, MEDIA_MEASURED, 're-measure and restate the ceiling when the pond file changes');
-  assert.ok(MEDIA_CEILING > size, 'the ceiling leaves headroom above the measured size');
-  assert.ok(MEDIA_CEILING - size >= Math.round(size * 0.1), 'at least 10% headroom');
-  assert.ok(MEDIA_CEILING <= Math.ceil(size * 1.5), 'the headroom is bounded, not an invented round number');
+  assert.equal(size, MEDIA_MEASURED, 're-measure and restate MEDIA_MEASURED when the pond file changes');
+  assert.equal(MEDIA_WARN, Math.round(size * 1.1), 'the warn line is 10% over the measured bytes, derived not set by hand');
+  assert.equal(MEDIA_CEILING, Math.round(size * 1.5), 'the fail line is 50% over the measured bytes, derived not set by hand');
+  assert.ok(MEDIA_WARN < MEDIA_CEILING, 'the warn line sits below the fail line');
 });

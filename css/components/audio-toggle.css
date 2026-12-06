@@ -175,14 +175,14 @@ html[data-theme="dark"] .audio-toggle.is-on {
     cursor: not-allowed;
 }
 
-html[data-theme="light"] .audio-switch.is-on {
+html[data-theme="light"] .audio-switch.is-on:not([aria-disabled="true"]) {
     background: var(--primary-500, #2196f3);
     border-color: var(--primary-600, #1976d2);
     color: #fff;
 }
 
-html[data-theme="dark"] .audio-switch.is-on,
-html:not([data-theme="light"]) .audio-switch.is-on {
+html[data-theme="dark"] .audio-switch.is-on:not([aria-disabled="true"]),
+html:not([data-theme="light"]) .audio-switch.is-on:not([aria-disabled="true"]) {
     background: rgba(0, 184, 204, 0.18);
     border-color: var(--accent-400, #26c9d8);
     color: var(--accent-300, #4dd6e2);

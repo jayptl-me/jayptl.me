@@ -44,7 +44,10 @@
     [680,1025,225,152,790,1171], [995,992,204,183,1091,1169],
   ];
   const wingCycle = [0, 1, 2, 3, 2, 1];
-  const swimCycle = [0, 0, 1, 1, 2, 2, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0];
+  // One distinct pose per step, so at poseRate (8) a duck changes pose eight
+  // times a second; the old 16-slot cycle reused poses and only moved twice a
+  // second, which read as still.
+  const swimCycle = [0, 1, 2, 3];
   const poseAt = (frames, time) => frames[Math.floor(time * poseRate) % frames.length];
   // Stem, tip, leaf radius and flexibility in the original 768 x 512 paintings.
   const pineTips = [
@@ -440,7 +443,7 @@
     }
 
     function flyingFrame(time) {
-      const beat = time % 2.1;
+      const beat = time % 2.5;
       const index = beat < .81 ? poseAt(wingCycle, beat) : 3;
       return flightFrames[index];
     }
@@ -617,7 +620,7 @@
       g.lineWidth = 1;
       g.globalAlpha = opacity * .43;
       g.strokeStyle = '#c0ccc1';
-      const paddle = wave(time, 1.9);
+      const paddle = wave(time, 2.0);
       g.beginPath();
       g.moveTo(-9, -.6);
       g.quadraticCurveTo(-23, 0, -39, 5 + paddle * 1.5);

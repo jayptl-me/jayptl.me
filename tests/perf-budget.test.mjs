@@ -48,8 +48,10 @@ test('perf budget: a short audio loop inside the ceiling passes and is counted',
   assert.match(out, /PERF_BUDGET_PASS/);
 });
 
-test('perf budget: media over the fail ceiling turns the gate red', (t) => {
-  const size = MEDIA_CEILING + 50000;
+test('perf budget: media over the derived fail line turns the gate red', (t) => {
+  // One byte over the line derived from the shipped measurement, so the gate
+  // fails on a grown file alone: no human edits either threshold.
+  const size = MEDIA_CEILING + 1;
   const dir = fakeDist(size);
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const { code, out } = run(dir);

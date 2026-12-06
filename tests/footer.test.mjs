@@ -405,7 +405,13 @@ test('footer landscape: the pose cadence is one named constant the stepper share
   // (js/components/footer-landscape.js:728, `now-lastPaint>=1000/24`), so a pose
   // rate at or past half of that aliases against the paint gate. Without this
   // bound a future cadence of 24 or 60 passes the lower bound and stutters.
-  const fps = Number((ENGINE.match(/now-lastPaint>=1000\/([0-9.]+)/) || [])[1]);
+  // Read the gate through a tolerant matcher, and fail clearly if it is gone:
+  // the old literal /\now-lastPaint>=1000\/([0-9.]+)/ turned a reformatted
+  // expression (e.g. `1000 / 24`) into NaN and a red for the wrong reason.
+  const fpsGate = ENGINE.match(/now-lastPaint\s*>=\s*1000\s*\/\s*([0-9.]+)/);
+  assert.ok(fpsGate,
+    'the paint gate (now-lastPaint >= 1000 / fps) is not found in the tick, so the 24 fps bound cannot be read');
+  const fps = Number(fpsGate[1]);
   assert.equal(fps, 24, 'the paint gate is 24 fps, read from the tick, saw ' + fps);
   assert.ok(rate <= fps / 2, 'poseRate ' + rate + ' aliases against the ' + fps + ' fps paint gate');
   // swimCycle itself, not only its rate: one distinct pose per step. The old
@@ -415,6 +421,25 @@ test('footer landscape: the pose cadence is one named constant the stepper share
   assert.ok(cycle, 'swimCycle is declared as a literal array');
   assert.deepEqual(cycle[1].split(',').map((n) => Number(n.trim())), [0, 1, 2, 3],
     'swimCycle steps each of the four poses exactly once, saw [' + cycle[1] + ']');
+});
+
+test('footer landscape: the swimming duck stepper passes swimCycle, not merely defines it', () => {
+  // The cadence test above pins swimCycle's contents and poseAt's shape, but a
+  // stepper rewritten to poseAt(wingCycle, time), or to an inline literal, keeps
+  // every one of those assertions green while the duck replays the wrong cycle
+  // (review 2026-12-06). So the call site that feeds duckFrames is read itself.
+  const call = ENGINE.match(/const index = poseAt\(([^)]*),\s*time\)[\s\S]{0,160}?paintedPose\(\s*duckFrames\[index\]/);
+  assert.ok(call,
+    'the swim stepper indexes duckFrames from a const index = poseAt(..., time) call');
+  assert.equal(call[1].trim(), 'swimCycle',
+    'the swimming duck stepper must step swimCycle, not ' + JSON.stringify(call[1].trim()));
+  // The index is poseAt's 0-3 plus a +4 foreshortened offset (:636), so the pose
+  // table must hold eight rows or a foreshortened duck indexes past the end.
+  const table = ENGINE.match(/const duckFrames = \[([\s\S]*?)\];/);
+  assert.ok(table, 'duckFrames is a declared array literal');
+  const rows = (table[1].match(/\[\s*\d/g) || []).length;
+  assert.equal(rows, 8,
+    'duckFrames holds 8 poses so 0-3 (swimCycle) and 4-7 (+4 foreshortened) both land, saw ' + rows);
 });
 
 test('footer landscape: the loop is 60 seconds', () => {

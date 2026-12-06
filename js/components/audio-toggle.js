@@ -110,7 +110,7 @@
             '<button type="button" class="audio-seg-btn" id="audioLevelMed">Med</button>' +
             '</div>' +
             '</div>' +
-            '<p class="audio-hint">Synthesized live, except the dark pond: one short file, only after you switch sound on. No tracking.</p>' +
+            '<p class="audio-hint">Synthesized live; the dark pond loads one small file when sound is on. No tracking.</p>' +
             '<span class="sr-only" id="audioLockedWhy">Turn Master on to change this.</span>';
         return panel;
     }

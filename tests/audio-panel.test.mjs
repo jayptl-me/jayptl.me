@@ -362,3 +362,142 @@ test('audio panel: a disabled switch label still reads at 4.5:1 in both themes',
   assert.ok(contrast(oldDark, panelBg.dark) < 4.5,
     `negative control did not bite: old dark shape measured ${contrast(oldDark, panelBg.dark).toFixed(2)}:1`);
 });
+
+test('audio panel, cascade: a locked row that is On still paints the read-only word', () => {
+  // The defect this guards: `.audio-switch.is-on` painted the pill at (0,3,1),
+  // so it out-ranked the read-only shape `.audio-switch[aria-disabled="true"]`
+  // at (0,2,0). A row that is On in its stored preference while Master is Off
+  // (two clicks: ambience On, then Master Off) therefore kept the accent pill
+  // and white text, the exact opposite of the file's own rule at :166-171 and
+  // of the assertion above. It was in none of the captured frames.
+  //
+  // So assert on the cascade for the real element state, not on the file's
+  // bytes: for <html data-theme> > button.audio-switch.is-on[aria-disabled=true]
+  // the winning declaration for colour, border, background and cursor must be
+  // the read-only shape, and an unlocked On row must keep the live pill.
+  const css = fs.readFileSync(path.join(root, 'css/components/audio-toggle.css'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+
+  // One rule per top-level selector; @-blocks are skipped (their inner rules
+  // are still parsed). Comments are gone, so no body text is mistaken for code.
+  const rules = [];
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const selector = m[1].trim();
+    if (!selector || selector.startsWith('@')) continue;
+    const decls = m[2].split(';').map((d) => d.trim()).filter(Boolean).map((d) => {
+      const i = d.indexOf(':');
+      return { prop: d.slice(0, i).trim().toLowerCase(), value: d.slice(i + 1).trim() };
+    });
+    rules.push({ order: rules.length, selectors: selector.split(',').map((s) => s.trim()), decls });
+  }
+
+  // Specificity as (ids, classes/attrs/pseudo-classes, types). :not() counts
+  // once as a pseudo-class; its argument here is one attribute, equal weight.
+  const specificity = (sel) => {
+    let a = 0, b = 0, c = 0;
+    const s = sel.replace(/:not\([^)]*\)/g, ':not');
+    const TOKEN = /#[\w-]+|\.[\w-]+|\[[^\]]*\]|::?[a-z-]+(?:\([^)]*\))?|[a-z][\w-]*/gi;
+    for (const token of s.match(TOKEN) || []) {
+      if (token.startsWith('#')) a++;
+      else if (token.startsWith('.') || token.startsWith('[') || token.startsWith(':')) {
+        if (token.startsWith('::')) c++; else b++;
+      } else c++;
+    }
+    return [a, b, c];
+  };
+  const cmp = (x, y) => (x[0] - y[0]) || (x[1] - y[1]) || (x[2] - y[2]);
+
+  // The synthetic state: a detail row under an <html data-theme> ancestor.
+  const html = (theme) => ({
+    tag: 'html', classes: new Set(), attrs: theme ? { 'data-theme': theme } : {}, disabled: false, parent: null
+  });
+  const row = (theme, locked) => ({
+    tag: 'button',
+    classes: new Set(['audio-switch', 'is-on']),
+    attrs: locked ? { 'aria-disabled': 'true' } : {},
+    disabled: false,
+    parent: html(theme)
+  });
+
+  const compoundMatches = (compound, el) => {
+    if (!el) return false;
+    // Plain parts first, with :not() removed so its argument attribute is not
+    // read as a requirement (it is a requirement *not* to match).
+    const base = compound.replace(/:not\([^)]*\)/g, '');
+    const type = base.match(/^([a-z][\w-]*)/i);
+    if (type && type[1].toLowerCase() !== el.tag) return false;
+    for (const cls of base.match(/\.[\w-]+/g) || []) {
+      if (!el.classes.has(cls.slice(1))) return false;
+    }
+    for (const attr of base.match(/\[[^\]]*\]/g) || []) {
+      const m = attr.match(/^\[([\w-]+)(?:=["']([^"']*)["'])?\]$/);
+      if (!m) return false;
+      if (el.attrs[m[1]] !== (m[2] === undefined ? '' : m[2])) return false;
+    }
+    for (const not of compound.match(/:not\([^)]*\)/g) || []) {
+      if (compoundMatches(not.slice(5, -1), el)) return false;
+    }
+    if (/:disabled\b/.test(base) && !el.disabled) return false;
+    return true;
+  };
+  const selectorMatches = (sel, el) => {
+    const parts = sel.trim().split(/\s+/);
+    if (!compoundMatches(parts[parts.length - 1], el)) return false;
+    let node = el.parent;
+    for (let i = parts.length - 2; i >= 0; i--) {
+      while (node && !compoundMatches(parts[i], node)) node = node.parent;
+      if (!node) return false;
+      node = node.parent;
+    }
+    return true;
+  };
+
+  // Treat `border: 1px solid <colour>` as writing border-colour, so the base
+  // rule cannot hide behind the shorthand.
+  const shorthandColour = (value) => {
+    const m = value.match(/^\s*(?:[0-9.]+[a-z]*\s+){0,3}(.+)$/i);
+    return m ? m[1].trim() : value;
+  };
+  const writes = (decl, prop) => prop === 'color' ? decl.prop === 'color'
+    : prop === 'cursor' ? decl.prop === 'cursor'
+      : prop === 'background' ? (decl.prop === 'background' || decl.prop === 'background-color')
+        : prop === 'border-color' ? (decl.prop === 'border-color' || decl.prop === 'border')
+          : false;
+  const valueFor = (decl, prop) => prop === 'border-color' && decl.prop === 'border'
+    ? shorthandColour(decl.value) : decl.value;
+
+  const winner = (el, prop) => {
+    let best = null;
+    for (const rule of rules) {
+      for (const sel of rule.selectors) {
+        if (!selectorMatches(sel, el)) continue;
+        const spec = specificity(sel);
+        for (const decl of rule.decls) {
+          if (!writes(decl, prop)) continue;
+          // File order breaks a specificity tie; later wins.
+          if (!best || cmp(spec, best.spec) >= 0) best = { spec, value: valueFor(decl, prop) };
+        }
+      }
+    }
+    return best && best.value;
+  };
+
+  for (const theme of ['light', 'dark']) {
+    const locked = row(theme, true);
+    assert.equal(winner(locked, 'color'), 'var(--theme-text-secondary)',
+      `${theme}: a locked On row does not paint the read-only word`);
+    assert.equal(winner(locked, 'border-color'), 'transparent',
+      `${theme}: a locked On row still draws the pill border, so it reads as a control`);
+    const bg = winner(locked, 'background');
+    assert.ok(!bg || /^(transparent|none)$/i.test(bg),
+      `${theme}: a locked On row keeps the accent fill (${bg})`);
+    assert.equal(winner(locked, 'cursor'), 'not-allowed',
+      `${theme}: a locked On row does not show the read-only cursor`);
+  }
+
+  // The guard must not touch the live pill: an unlocked On row keeps its paint.
+  const liveLight = winner(row('light', false), 'color');
+  const liveDark = winner(row('dark', false), 'color');
+  assert.equal(liveLight, '#fff', `the live light On pill lost its text colour (${liveLight})`);
+  assert.match(liveDark, /var\(--accent-300/, `the live dark On pill lost its text colour (${liveDark})`);
+});

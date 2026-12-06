@@ -382,3 +382,63 @@ test('footer landscape: a plate that fails on a theme change puts the photograph
   assert.equal(s.pending(), 0, 'the loop kept running over a plate that never loaded');
   assert.equal(s.host.hasAttribute('data-motion-running'), false, 'the loop kept its running flag');
 });
+
+// ---------------------------------------------------------------------------
+// Two defects a read of the engine found (review 2026-12-06), and the four
+// assertions that stop them drifting back. Each reads the engine source.
+//   poseRate           :14      one named constant the stepper shares
+//   loopSeconds        :15      60 s
+//   compose()          :200-229 ink (:226) drawn after the scene art (:208)
+//   oscillator periods :446,623 the sub-motion periods divide loopSeconds
+// ---------------------------------------------------------------------------
+test('footer landscape: the pose cadence is one named constant the stepper shares', () => {
+  const def = ENGINE.match(/const poseRate = ([0-9]*\.?[0-9]+);/);
+  assert.ok(def, 'poseRate is declared once as a constant');
+  const rate = Number(def[1]);
+  assert.ok(Number.isFinite(rate) && rate > 0, 'poseRate is a positive number, saw ' + def[1]);
+  // The stepping reads the constant, so the cadence cannot be duplicated as a literal.
+  assert.match(ENGINE, /frames\[Math\.floor\(time \* poseRate\) % frames\.length\]/,
+    'poseAt steps by poseRate, never a hard-coded rate');
+  // Several pose changes a second is what makes the wildlife read as moving.
+  assert.ok(rate >= 4, 'poseRate ' + rate + ' is slower than several steps a second');
+});
+
+test('footer landscape: the loop is 60 seconds', () => {
+  assert.match(ENGINE, /const loopSeconds = 60;/, 'loopSeconds is 60');
+});
+
+test('footer landscape: the ink is painted after the scene art in compose()', () => {
+  const start = ENGINE.indexOf('function compose(');
+  const end = ENGINE.indexOf('function makeResponsiveInk(');
+  assert.ok(start >= 0 && end > start, 'compose() sits before makeResponsiveInk()');
+  const body = ENGINE.slice(start, end);
+  const scene = body.indexOf('paint.drawImage(scene.full');
+  const ink = body.indexOf('paint.drawImage(makeResponsiveInk(');
+  assert.ok(scene >= 0, 'compose() draws the scene art');
+  assert.ok(ink >= 0, 'compose() draws the ink');
+  assert.ok(ink > scene, 'the ink is drawn after the scene art; drawn under it, it vanishes');
+});
+
+test('footer landscape: every oscillator period divides the 60 s loop', () => {
+  const loop = Number((ENGINE.match(/const loopSeconds = ([0-9]+);/) || [])[1]);
+  assert.equal(loop, 60, 'loopSeconds is 60, saw ' + loop);
+  // Periods measured on the loop clock: numeric periods handed to wave() when
+  // its argument rides the loop clock, plus time modulos like `time % 2.5`.
+  // A wave whose argument is a derived window (flight, swim) is off the seam,
+  // so its inner period need not divide the loop; the window's own period does.
+  const periods = new Set();
+  const loopClock = /\btime\b|\bt\b|waterPhase/;
+  for (const m of ENGINE.matchAll(/\bwave\(\s*([^,]+?)\s*,\s*([0-9]*\.?[0-9]+)\s*\)/g)) {
+    if (loopClock.test(m[1])) periods.add(Number(m[2]));
+  }
+  for (const m of ENGINE.matchAll(/(?:\btime\b|\(\s*t\s*[+\-][^()]*\))\s*%\s*([0-9]*\.?[0-9]+)/g)) {
+    periods.add(Number(m[1]));
+  }
+  assert.ok(periods.size >= 2, 'found only ' + periods.size + ' oscillator periods');
+  const snaps = [...periods].filter((p) => {
+    const cycles = loop / p;
+    return Math.abs(cycles - Math.round(cycles)) > 1e-9;
+  });
+  assert.deepEqual(snaps, [],
+    'these periods do not divide the ' + loop + ' s loop, so they snap at the seam: ' + snaps.join(', '));
+});

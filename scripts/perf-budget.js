@@ -37,9 +37,15 @@ const pages = [
 // number (tests/perf-budget-media.test.mjs pins the shipped file to it).
 const MEDIA_MEASURED = 146695;
 // Derived, never hand-tuned: warn at 10% over the recorded measurement, fail
-// at 50% over, which is the headroom the tests state.
-const MEDIA_WARN = Math.round(MEDIA_MEASURED * 1.1);
-const MEDIA_CEILING = Math.round(MEDIA_MEASURED * 1.5);
+// at 50% over, which is the headroom the tests state. Neither may rise past the
+// hand-set pair this file shipped before it learned to derive (180,000 and
+// 217,000): that pair is the absolute floor now, so a re-measure that grows the
+// file cannot lift the gate along with it, and growth between two runs is still
+// caught at the old line.
+const MEDIA_FLOOR_WARN = 180000;
+const MEDIA_FLOOR_CEILING = 217000;
+const MEDIA_WARN = Math.min(MEDIA_FLOOR_WARN, Math.round(MEDIA_MEASURED * 1.1));
+const MEDIA_CEILING = Math.min(MEDIA_FLOOR_CEILING, Math.round(MEDIA_MEASURED * 1.5));
 
 const WARN = { requests: 65, cssBytes: 450000, jsBytes: 300000, mediaBytes: MEDIA_WARN };
 const FAIL = { requests: 80, cssBytes: 550000, jsBytes: 400000, fontsBytes: 300000, mediaBytes: MEDIA_CEILING };
@@ -237,4 +243,7 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { mediaBytesIn, MEDIA_MEASURED, MEDIA_WARN, MEDIA_CEILING };
+module.exports = {
+  mediaBytesIn, MEDIA_MEASURED, MEDIA_WARN, MEDIA_CEILING,
+  MEDIA_FLOOR_WARN, MEDIA_FLOOR_CEILING
+};

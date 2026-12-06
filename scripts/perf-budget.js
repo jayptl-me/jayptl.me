@@ -26,18 +26,19 @@ const pages = [
 ];
 
 // The pond loop is the only media the site publishes: 145,119 bytes encoded on
-// 5 Dec 2026 from the approved 14.00 s WAV. The ceiling keeps at least 10%
-// headroom and stays inside 1.5x the measured size, so a swapped or re-encoded
-// file has to come with a re-measured number instead of sliding under an
-// invented one (tests/perf-budget-media.test.mjs holds both ends).
+// 5 Dec 2026 from the approved 14.00 s WAV. This measurement is the single
+// owner of both media lines below: they are derived from it, and the gate
+// weighs the bytes it measures in dist/ against them, so a file that grows
+// fails by itself without anyone editing a number. The old hand-set pair was
+// 180,000 and 217,000, and the test then compared the two constants to each
+// other, which is the half that could never fail; the gate's measured side is
+// the half that can. A swapped or re-encoded file comes with a re-measured
+// number (tests/perf-budget-media.test.mjs pins the shipped file to it).
 const MEDIA_MEASURED = 145119;
-// Absolute floors, not a percentage of the measurement. A ceiling derived from
-// the same number it gates is a tautology: measure twice, and 10% over can
-// never fail. A re-encode that grows the file has to come here and argue for
-// the number; tests/perf-budget-media.test.mjs pins the shipped bytes to
-// MEDIA_MEASURED, so a swapped file fails there first.
-const MEDIA_WARN = 180000;
-const MEDIA_CEILING = 217000;
+// Derived, never hand-tuned: warn at 10% over the recorded measurement, fail
+// at 50% over, which is the headroom the tests state.
+const MEDIA_WARN = Math.round(MEDIA_MEASURED * 1.1);
+const MEDIA_CEILING = Math.round(MEDIA_MEASURED * 1.5);
 
 const WARN = { requests: 65, cssBytes: 450000, jsBytes: 300000, mediaBytes: MEDIA_WARN };
 const FAIL = { requests: 80, cssBytes: 550000, jsBytes: 400000, fontsBytes: 300000, mediaBytes: MEDIA_CEILING };
@@ -218,7 +219,7 @@ function main() {
   const audio = audioFiles();
   const audioBytes = mediaBytesIn(audioDir);
   if (audio.length) {
-    console.log(`audio in dist: ${audio.length} file(s), ${audioBytes} bytes`);
+    console.log(`audio in dist: ${audio.length} file(s), ${audioBytes} bytes (recorded ${MEDIA_MEASURED})`);
     if (audioBytes > FAIL.mediaBytes) fail(`media ${audioBytes} bytes over ${FAIL.mediaBytes}`);
     else if (audioBytes > WARN.mediaBytes) warn(`media ${audioBytes} bytes over ${WARN.mediaBytes}`);
   }

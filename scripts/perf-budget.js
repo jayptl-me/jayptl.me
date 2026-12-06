@@ -25,20 +25,27 @@ const pages = [
   { name: 'case study', file: 'projects/aviz-health/index.html' }
 ];
 
-// The pond loop is the only media the site publishes: 145,119 bytes encoded on
-// 5 Dec 2026 from the approved 14.00 s WAV. This measurement is the single
-// owner of both media lines below: they are derived from it, and the gate
-// weighs the bytes it measures in dist/ against them, so a file that grows
+// The pond loop is the only media the site publishes: 146,695 bytes encoded on
+// 6 Dec 2026, a 14.00 s re-cut of the approved bed with the wind band removed
+// (high-pass at 700 Hz) so the rain drops carry the loop. This measurement is
+// the single owner of both media lines below: they are derived from it, and the
+// gate weighs the bytes it measures in dist/ against them, so a file that grows
 // fails by itself without anyone editing a number. The old hand-set pair was
 // 180,000 and 217,000, and the test then compared the two constants to each
 // other, which is the half that could never fail; the gate's measured side is
 // the half that can. A swapped or re-encoded file comes with a re-measured
 // number (tests/perf-budget-media.test.mjs pins the shipped file to it).
-const MEDIA_MEASURED = 145119;
+const MEDIA_MEASURED = 146695;
 // Derived, never hand-tuned: warn at 10% over the recorded measurement, fail
-// at 50% over, which is the headroom the tests state.
-const MEDIA_WARN = Math.round(MEDIA_MEASURED * 1.1);
-const MEDIA_CEILING = Math.round(MEDIA_MEASURED * 1.5);
+// at 50% over, which is the headroom the tests state. Neither may rise past the
+// hand-set pair this file shipped before it learned to derive (180,000 and
+// 217,000): that pair is the absolute floor now, so a re-measure that grows the
+// file cannot lift the gate along with it, and growth between two runs is still
+// caught at the old line.
+const MEDIA_FLOOR_WARN = 180000;
+const MEDIA_FLOOR_CEILING = 217000;
+const MEDIA_WARN = Math.min(MEDIA_FLOOR_WARN, Math.round(MEDIA_MEASURED * 1.1));
+const MEDIA_CEILING = Math.min(MEDIA_FLOOR_CEILING, Math.round(MEDIA_MEASURED * 1.5));
 
 const WARN = { requests: 65, cssBytes: 450000, jsBytes: 300000, mediaBytes: MEDIA_WARN };
 const FAIL = { requests: 80, cssBytes: 550000, jsBytes: 400000, fontsBytes: 300000, mediaBytes: MEDIA_CEILING };
@@ -236,4 +243,7 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { mediaBytesIn, MEDIA_MEASURED, MEDIA_WARN, MEDIA_CEILING };
+module.exports = {
+  mediaBytesIn, MEDIA_MEASURED, MEDIA_WARN, MEDIA_CEILING,
+  MEDIA_FLOOR_WARN, MEDIA_FLOOR_CEILING
+};

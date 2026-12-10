@@ -26,6 +26,12 @@ const MAX_BACKOFF_MS = 10000;
 // fail fast instead of holding memory for a queue that may never drain.
 const MAX_WAITING = 500;
 
+const CRLF = Buffer.from('\r\n');
+const CR_BUF = Buffer.from('\r');
+const STATE_TYPE = 0;
+const STATE_LINE = 1;
+const STATE_BULK = 2;
+
 class RedisError extends Error {
   constructor(message) {
     super(message);
@@ -35,74 +41,227 @@ class RedisError extends Error {
 
 /** Encode one command as a RESP array of bulk strings. */
 function encode(args) {
-  let out = `*${args.length}\r\n`;
+  const parts = [Buffer.from(`*${args.length}\r\n`, 'ascii')];
+  let total = parts[0].length;
   for (const a of args) {
-    const s = Buffer.isBuffer(a) ? a : Buffer.from(String(a), 'utf8');
-    out += `$${s.length}\r\n`;
-    out += s.toString('binary') + '\r\n';
+    const body = Buffer.isBuffer(a) ? a : Buffer.from(String(a), 'utf8');
+    const head = Buffer.from(`$${body.length}\r\n`, 'ascii');
+    parts.push(head, body, CRLF);
+    total += head.length + body.length + 2;
   }
-  return Buffer.from(out, 'binary');
+  return Buffer.concat(parts, total);
 }
 
 /**
- * Streaming RESP parser. feed() appends bytes; next() returns one parsed
- * reply, or undefined if the buffer does not hold a complete one yet.
+ * Streaming RESP parser. feed() queues chunks without copying; next()
+ * resumes incrementally from the last unread byte and returns one parsed
+ * reply, or undefined if the queued bytes do not hold a complete one yet.
  */
 class Parser {
   constructor() {
-    this.buf = Buffer.alloc(0);
+    this.reset();
+  }
+
+  reset() {
+    this.chunks = [];
+    this.head = 0;
+    this.offset = 0;
+    this.length = 0;
+    this.state = STATE_TYPE;
+    this.type = 0;
+    this.lineChunks = [];
+    this.sawCR = false;
+    this.bulkLen = 0;
+    this.stack = [];
   }
 
   feed(chunk) {
-    this.buf = this.buf.length ? Buffer.concat([this.buf, chunk]) : chunk;
+    if (!chunk || !chunk.length) return;
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+    this.chunks.push(buf);
+    this.length += buf.length;
+  }
+
+  advance(n) {
+    this.length -= n;
+    let rem = n;
+    while (rem > 0) {
+      const chunk = this.chunks[this.head];
+      const avail = chunk.length - this.offset;
+      if (rem < avail) {
+        this.offset += rem;
+        return;
+      }
+      rem -= avail;
+      this.head++;
+      this.offset = 0;
+    }
+    if (this.head === this.chunks.length) {
+      this.chunks.length = 0;
+      this.head = 0;
+    } else if (this.head > 64) {
+      this.chunks = this.chunks.slice(this.head);
+      this.head = 0;
+    }
+  }
+
+  readUtf8(n) {
+    if (n === 0) return '';
+    const first = this.chunks[this.head];
+    if (this.offset + n <= first.length) {
+      const str = first.toString('utf8', this.offset, this.offset + n);
+      this.advance(n);
+      return str;
+    }
+    const out = Buffer.allocUnsafe(n);
+    let written = 0;
+    while (written < n) {
+      const chunk = this.chunks[this.head];
+      const take = Math.min(n - written, chunk.length - this.offset);
+      chunk.copy(out, written, this.offset, this.offset + take);
+      written += take;
+      this.advance(take);
+    }
+    return out.toString('utf8');
+  }
+
+  readLine() {
+    while (this.length > 0) {
+      const chunk = this.chunks[this.head];
+      if (this.sawCR) {
+        this.sawCR = false;
+        if (chunk[this.offset] === 0x0a) {
+          this.advance(1);
+          const text = this.lineChunks.length === 0
+            ? ''
+            : this.lineChunks.length === 1
+              ? this.lineChunks[0].toString('utf8')
+              : Buffer.concat(this.lineChunks).toString('utf8');
+          this.lineChunks.length = 0;
+          return text;
+        }
+        this.lineChunks.push(CR_BUF);
+      }
+
+      let searchFrom = this.offset;
+      while (searchFrom < chunk.length) {
+        const idx = chunk.indexOf(0x0d, searchFrom);
+        if (idx === -1) {
+          this.lineChunks.push(chunk.subarray(this.offset));
+          this.advance(chunk.length - this.offset);
+          break;
+        }
+        if (idx + 1 === chunk.length) {
+          if (idx > this.offset) this.lineChunks.push(chunk.subarray(this.offset, idx));
+          this.sawCR = true;
+          this.advance(chunk.length - this.offset);
+          break;
+        }
+        if (chunk[idx + 1] === 0x0a) {
+          let text;
+          if (this.lineChunks.length === 0) {
+            text = chunk.toString('utf8', this.offset, idx);
+          } else {
+            if (idx > this.offset) this.lineChunks.push(chunk.subarray(this.offset, idx));
+            text = Buffer.concat(this.lineChunks).toString('utf8');
+            this.lineChunks.length = 0;
+          }
+          this.advance(idx - this.offset + 2);
+          return text;
+        }
+        searchFrom = idx + 1;
+      }
+    }
+    return null;
   }
 
   next() {
-    const res = this.read(0);
-    if (!res) return undefined;
-    this.buf = this.buf.subarray(res.end);
-    return { value: res.value };
-  }
+    for (;;) {
+      let hasValue = false;
+      let val;
 
-  line(pos) {
-    const i = this.buf.indexOf('\r\n', pos, 'binary');
-    if (i === -1) return null;
-    return { text: this.buf.toString('utf8', pos, i), end: i + 2 };
-  }
-
-  read(pos) {
-    if (pos >= this.buf.length) return null;
-    const type = String.fromCharCode(this.buf[pos]);
-    const ln = this.line(pos + 1);
-    if (!ln) return null;
-    switch (type) {
-      case '+':
-        return { value: ln.text, end: ln.end };
-      case '-':
-        return { value: new RedisError(ln.text), end: ln.end };
-      case ':':
-        return { value: Number(ln.text), end: ln.end };
-      case '$': {
-        const len = Number(ln.text);
-        if (len === -1) return { value: null, end: ln.end };
-        if (this.buf.length < ln.end + len + 2) return null;
-        return { value: this.buf.toString('utf8', ln.end, ln.end + len), end: ln.end + len + 2 };
-      }
-      case '*': {
-        const count = Number(ln.text);
-        if (count === -1) return { value: null, end: ln.end };
-        const items = [];
-        let at = ln.end;
-        for (let i = 0; i < count; i++) {
-          const item = this.read(at);
-          if (!item) return null;
-          items.push(item.value);
-          at = item.end;
+      if (this.state === STATE_TYPE) {
+        if (this.length === 0) return undefined;
+        const b = this.chunks[this.head][this.offset];
+        this.advance(1);
+        if (b !== 0x2b && b !== 0x2d && b !== 0x3a && b !== 0x24 && b !== 0x2a) {
+          throw new RedisError(`Unknown RESP type byte ${String.fromCharCode(b)}`);
         }
-        return { value: items, end: at };
+        this.type = b;
+        this.state = STATE_LINE;
       }
-      default:
-        throw new RedisError(`Unknown RESP type byte ${type}`);
+
+      if (this.state === STATE_LINE) {
+        const text = this.readLine();
+        if (text === null) return undefined;
+        switch (this.type) {
+          case 0x2b: // +
+            val = text;
+            hasValue = true;
+            this.state = STATE_TYPE;
+            break;
+          case 0x2d: // -
+            val = new RedisError(text);
+            hasValue = true;
+            this.state = STATE_TYPE;
+            break;
+          case 0x3a: // :
+            val = Number(text);
+            hasValue = true;
+            this.state = STATE_TYPE;
+            break;
+          case 0x24: { // $
+            const len = Number(text);
+            if (len === -1) {
+              val = null;
+              hasValue = true;
+              this.state = STATE_TYPE;
+            } else {
+              this.bulkLen = len;
+              this.state = STATE_BULK;
+            }
+            break;
+          }
+          case 0x2a: { // *
+            const count = Number(text);
+            if (count === -1) {
+              val = null;
+              hasValue = true;
+              this.state = STATE_TYPE;
+            } else if (count === 0) {
+              val = [];
+              hasValue = true;
+              this.state = STATE_TYPE;
+            } else {
+              this.stack.push({ items: new Array(count), index: 0, count });
+              this.state = STATE_TYPE;
+            }
+            break;
+          }
+        }
+      }
+
+      if (this.state === STATE_BULK) {
+        if (this.length < this.bulkLen + 2) return undefined;
+        val = this.readUtf8(this.bulkLen);
+        this.advance(2);
+        hasValue = true;
+        this.state = STATE_TYPE;
+      }
+
+      if (hasValue) {
+        while (this.stack.length > 0) {
+          const frame = this.stack[this.stack.length - 1];
+          frame.items[frame.index++] = val;
+          if (frame.index < frame.count) {
+            hasValue = false;
+            break;
+          }
+          this.stack.pop();
+          val = frame.items;
+        }
+        if (hasValue) return { value: val };
+      }
     }
   }
 }
@@ -160,32 +319,39 @@ function createRedis(url, { log = () => {}, timeoutMs = COMMAND_TIMEOUT_MS } = {
     }
   }
 
-  function send(args, { raw = false } = {}) {
-    if (!ready && !raw && waiting.length >= MAX_WAITING) {
-      return Promise.reject(new RedisError('Redis unavailable'));
-    }
-    return new Promise((resolve, reject) => {
+  function createEntry(cmdName) {
+    let entry;
+    const promise = new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         // The caller is told this failed, so it must never be sent later:
         // take it out of the queue that a reconnect would replay.
         const queued = waiting.findIndex((w) => w.entry === entry);
         if (queued !== -1) waiting.splice(queued, 1);
-        reject(new RedisError(`Redis timeout on ${args[0]}`));
+        reject(new RedisError(`Redis timeout on ${cmdName}`));
         // A lost reply desynchronizes the stream: start over cleanly. A
         // command that was only queued was never sent, so the connection
         // (or a reconnect still in progress) is left alone.
         if (queued === -1 && socket) socket.destroy();
       }, timeoutMs);
-      const entry = { resolve, reject, timer };
-      const bytes = encode(args);
-      if (ready || raw) {
-        pending.push(entry);
-        socket.write(bytes);
-      } else {
-        waiting.push({ entry, bytes });
-        connect();
-      }
+      entry = { resolve, reject, timer };
     });
+    return { entry, promise };
+  }
+
+  function send(args, { raw = false } = {}) {
+    if (!ready && !raw && waiting.length >= MAX_WAITING) {
+      return Promise.reject(new RedisError('Redis unavailable'));
+    }
+    const { entry, promise } = createEntry(args[0]);
+    const bytes = encode(args);
+    if (ready || raw) {
+      pending.push(entry);
+      socket.write(bytes);
+    } else {
+      waiting.push({ entry, bytes });
+      connect();
+    }
+    return promise;
   }
 
   function connect() {
@@ -200,10 +366,16 @@ function createRedis(url, { log = () => {}, timeoutMs = COMMAND_TIMEOUT_MS } = {
           if (opts.db) await send(['SELECT', opts.db], { raw: true });
           ready = true;
           backoff = 250;
-          while (waiting.length) {
-            const w = waiting.shift();
-            pending.push(w.entry);
-            socket.write(w.bytes);
+          if (waiting.length) {
+            const frames = [];
+            let total = 0;
+            while (waiting.length) {
+              const w = waiting.shift();
+              pending.push(w.entry);
+              frames.push(w.bytes);
+              total += w.bytes.length;
+            }
+            socket.write(frames.length === 1 ? frames[0] : Buffer.concat(frames, total));
           }
         } catch (e) {
           log('redis auth failed', e.message);
@@ -222,7 +394,7 @@ function createRedis(url, { log = () => {}, timeoutMs = COMMAND_TIMEOUT_MS } = {
       socket.on('close', () => {
         ready = false;
         connecting = null;
-        parser.buf = Buffer.alloc(0);
+        parser.reset();
         failAll(new RedisError('Redis connection closed'));
         if (closed) return;
         if (waiting.length) {
@@ -240,7 +412,31 @@ function createRedis(url, { log = () => {}, timeoutMs = COMMAND_TIMEOUT_MS } = {
       return send(args);
     },
     async pipeline(list) {
-      return Promise.all(list.map((args) => send(args)));
+      if (!list.length) return [];
+      if (!ready && waiting.length + list.length > MAX_WAITING) {
+        throw new RedisError('Redis unavailable');
+      }
+      const frames = new Array(list.length);
+      const entries = new Array(list.length);
+      const promises = new Array(list.length);
+      let total = 0;
+      for (let i = 0; i < list.length; i++) {
+        const args = list[i];
+        const bytes = encode(args);
+        const { entry, promise } = createEntry(args[0]);
+        frames[i] = bytes;
+        entries[i] = entry;
+        promises[i] = promise;
+        total += bytes.length;
+      }
+      if (ready) {
+        for (let i = 0; i < entries.length; i++) pending.push(entries[i]);
+        socket.write(frames.length === 1 ? frames[0] : Buffer.concat(frames, total));
+      } else {
+        for (let i = 0; i < entries.length; i++) waiting.push({ entry: entries[i], bytes: frames[i] });
+        connect();
+      }
+      return Promise.all(promises);
     },
     async quit() {
       closed = true;

@@ -24,11 +24,16 @@ function createAdmin(ctx) {
         need('admin', 'Export');
         secret(req, config.adminSecret);
         const t = now();
+        const [views, bookings, playing] = await Promise.all([
+          store.allViews(config.hitSites),
+          store.bookingsBetween(t - config.booking.keepDays * 86400000, '+inf'),
+          store.manualPlaying()
+        ]);
         return {
           exportedAt: new Date(t).toISOString(),
-          views: await store.allViews(config.hitSites),
-          bookings: await store.bookingsBetween(t - config.booking.keepDays * 86400000, '+inf'),
-          playing: await store.manualPlaying()
+          views,
+          bookings,
+          playing
         };
       },
 

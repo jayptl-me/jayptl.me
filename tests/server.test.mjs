@@ -255,10 +255,94 @@ test('directory traversal outside dist/ is rejected', async () => {
   assert.equal(status, 404);
 });
 
+function rawRequest(reqPath, headers = {}, method = 'GET') {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      { host: '127.0.0.1', port: server.address().port, path: reqPath, method, headers },
+      (res) => {
+        res.resume();
+        resolve({ status: res.statusCode, headers: res.headers });
+      }
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 test('www host redirects 301 to apex canonical', async () => {
   const res = await get('/about', { 'X-Forwarded-Host': 'www.jayptl.me' });
   assert.equal(res.status, 301);
   assert.equal(res.headers.get('location'), 'https://jayptl.me/about');
+});
+
+test('www.jayptl.me redirect includes Vary, security headers, and HSTS over HTTPS', async () => {
+  const { SECURITY_HEADERS } = require('../scripts/security-headers.js');
+  const httpsRes = await get('/about', {
+    'X-Forwarded-Host': 'www.jayptl.me',
+    'X-Forwarded-Proto': 'https'
+  });
+  assert.equal(httpsRes.status, 301);
+  assert.equal(httpsRes.headers.get('location'), 'https://jayptl.me/about');
+  assert.equal(httpsRes.headers.get('vary'), 'Host, X-Forwarded-Host');
+  assert.equal(httpsRes.headers.get('cache-control'), 'public, max-age=31536000');
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    assert.equal(httpsRes.headers.get(name), value, name);
+  }
+
+  const httpRes = await get('/about', { 'X-Forwarded-Host': 'www.jayptl.me' });
+  assert.equal(httpRes.status, 301);
+  assert.equal(httpRes.headers.get('strict-transport-security'), null);
+});
+
+test('www.jayptl.me handles uppercase, port-suffixed, comma-separated, and Host header values', async () => {
+  const cases = [
+    { 'X-Forwarded-Host': 'WWW.JAYPTL.ME:443' },
+    { 'X-Forwarded-Host': 'www.jayptl.me:443, proxy.internal' },
+    { Host: 'www.jayptl.me' },
+    { Host: 'WWW.JAYPTL.ME:80' }
+  ];
+  for (const headers of cases) {
+    const res = await rawRequest('/about?ref=check', headers);
+    assert.equal(res.status, 301, JSON.stringify(headers));
+    assert.equal(res.headers.location, 'https://jayptl.me/about?ref=check', JSON.stringify(headers));
+    assert.equal(res.headers.vary, 'Host, X-Forwarded-Host', JSON.stringify(headers));
+  }
+});
+
+test('untrusted www.* Host and X-Forwarded-Host headers do not trigger open redirects', async () => {
+  const untrustedCases = [
+    { Host: 'jayptl.me', 'X-Forwarded-Host': 'www.example.invalid' },
+    { Host: 'www.example.invalid' },
+    { Host: 'jayptl.me', 'X-Forwarded-Host': 'www.jayptl.me.example.invalid' },
+    { Host: 'jayptl.me', 'X-Forwarded-Host': 'www.example.invalid, www.jayptl.me' }
+  ];
+  for (const headers of untrustedCases) {
+    const res = await rawRequest('/about?ref=canary', headers);
+    assert.equal(res.status, 200, `unexpected redirect for ${JSON.stringify(headers)}`);
+    assert.equal(res.headers.location, undefined, `location must be absent for ${JSON.stringify(headers)}`);
+  }
+});
+
+test('X-Forwarded-Host cannot poison apex cache without Vary separation', async () => {
+  const res = await rawRequest('/about', {
+    Host: 'jayptl.me',
+    'X-Forwarded-Host': 'www.jayptl.me'
+  });
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.location, 'https://jayptl.me/about');
+  const vary = (res.headers.vary || '').toLowerCase();
+  assert.ok(vary.includes('host'), 'Vary must include Host');
+  assert.ok(vary.includes('x-forwarded-host'), 'Vary must include X-Forwarded-Host');
+});
+
+test('legacy path 301 redirects include security headers and HSTS over HTTPS', async () => {
+  const { SECURITY_HEADERS } = require('../scripts/security-headers.js');
+  const res = await get('/about.html', { 'X-Forwarded-Proto': 'https' });
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get('location'), '/about');
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    assert.equal(res.headers.get(name), value, name);
+  }
 });
 
 test('legacy .html and direct /pages/ paths 301-redirect to clean canonical URLs', async () => {
@@ -306,6 +390,71 @@ test('www host with legacy path redirects directly to apex canonical path', asyn
   assert.equal(res.headers.get('location'), 'https://jayptl.me/about?ref=twitter');
 });
 
+test('www host redirect encodes non-ASCII percent-encoded paths and keeps server healthy', async () => {
+  for (const headers of [
+    { 'X-Forwarded-Host': 'www.jayptl.me' },
+    { Host: 'www.jayptl.me' }
+  ]) {
+    const res = await rawRequest('/%e2%9c%93', headers);
+    assert.equal(res.status, 301);
+    assert.equal(res.headers.location, 'https://jayptl.me/%E2%9C%93');
+
+    const health = await get('/api/health');
+    assert.equal(health.status, 200);
+  }
+});
+
+test('www host redirect normalizes trailing slash on non-ASCII paths', async () => {
+  const res = await rawRequest('/%e2%9c%93/', { 'X-Forwarded-Host': 'www.jayptl.me' });
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.location, 'https://jayptl.me/%E2%9C%93');
+});
+
+test('redirects preserve percent-encoded query strings without double-encoding', async () => {
+  const wwwRes = await rawRequest('/about.html?q=%E2%9C%93&ref=google', {
+    'X-Forwarded-Host': 'www.jayptl.me'
+  });
+  assert.equal(wwwRes.status, 301);
+  assert.equal(wwwRes.headers.location, 'https://jayptl.me/about?q=%E2%9C%93&ref=google');
+
+  const pathRes = await rawRequest('/about.html?q=%E2%9C%93&ref=google');
+  assert.equal(pathRes.status, 301);
+  assert.equal(pathRes.headers.location, '/about?q=%E2%9C%93&ref=google');
+});
+
+test('www host redirect rejects control characters in paths with 400 and stays healthy', async () => {
+  for (const badPath of ['/%0d%0aSet-Cookie:%20x=1', '/%00']) {
+    const res = await rawRequest(badPath, { 'X-Forwarded-Host': 'www.jayptl.me' });
+    assert.equal(res.status, 400, `${badPath} should return 400`);
+    assert.equal(res.headers.location, undefined);
+  }
+  const health = await get('/api/health');
+  assert.equal(health.status, 200);
+});
+
+test('www host redirect blocks spoofed and malformed www hosts', async () => {
+  const spoofed = await rawRequest('/about', { 'X-Forwarded-Host': 'www.evil.com' });
+  assert.equal(spoofed.status, 200);
+  assert.equal(spoofed.headers.location, undefined);
+
+  const malformed = await rawRequest('/about', { 'X-Forwarded-Host': 'www.bad host' });
+  assert.equal(malformed.status, 200);
+  assert.equal(malformed.headers.location, undefined);
+});
+
+test('buildRedirectLocation validates host, path, and query safely', () => {
+  const { buildRedirectLocation } = require('../scripts/server.js');
+  assert.equal(
+    buildRedirectLocation({ host: 'jayptl.me', pathname: '/✓', query: '?q=%E2%9C%93' }),
+    'https://jayptl.me/%E2%9C%93?q=%E2%9C%93'
+  );
+  assert.equal(buildRedirectLocation({ host: 'evil.com', pathname: '/about' }), null);
+  assert.equal(buildRedirectLocation({ host: 'jayptl.me\r\n', pathname: '/about' }), null);
+  assert.equal(buildRedirectLocation({ host: 'jayptl.me', pathname: '/a\r\nb' }), null);
+  assert.equal(buildRedirectLocation({ pathname: '/about', query: '?a=1\nX:2' }), null);
+  assert.equal(buildRedirectLocation({ pathname: '/about', query: '?a=\0' }), null);
+});
+
 test('server returns image/avif for .avif assets and image/webp for .webp assets', async () => {
   const avif = await get('/assets/case-studies/aviz-health/deck/emergency-dispatch-640.avif');
   assert.equal(avif.status, 200);
@@ -315,4 +464,3 @@ test('server returns image/avif for .avif assets and image/webp for .webp assets
   assert.equal(webp.status, 200);
   assert.equal(webp.headers.get('content-type'), 'image/webp');
 });
-

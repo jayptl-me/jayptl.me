@@ -96,6 +96,19 @@ function createBookingStore(redis, { keepDays = 30 } = {}) {
         ['ZREM', 'bk:start', b.id],
         ['SREM', 'bk:email:' + emailHash, b.id]
       ]);
+    },
+
+    async deleteBookings(entries) {
+      if (!entries || !entries.length) return;
+      const cmds = [];
+      for (const { booking: b, emailHash } of entries) {
+        cmds.push(
+          ['DEL', 'bk:' + b.id],
+          ['ZREM', 'bk:start', b.id],
+          ['SREM', 'bk:email:' + emailHash, b.id]
+        );
+      }
+      await redis.pipeline(cmds);
     }
   };
 }

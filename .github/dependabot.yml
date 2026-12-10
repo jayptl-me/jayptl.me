@@ -1,4 +1,4 @@
-# Weekly check of the build-time packages, grouped into one PR.
+# Weekly check of the build-time packages and GitHub Actions, grouped into one PR per ecosystem.
 version: 2
 updates:
   - package-ecosystem: "bun"
@@ -7,5 +7,13 @@ updates:
       interval: "weekly"
     groups:
       build-tools:
+        patterns:
+          - "*"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
         patterns:
           - "*"

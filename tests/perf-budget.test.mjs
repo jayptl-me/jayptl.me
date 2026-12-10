@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const { MEDIA_CEILING, MEDIA_WARN } = require('../scripts/perf-budget.js');
+const { MEDIA_CEILING, MEDIA_WARN, IMG_CEILING, IMG_WARN } = require('../scripts/perf-budget.js');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const script = path.join(root, 'scripts/perf-budget.js');
@@ -76,5 +76,42 @@ test('perf budget, negative control: with no media folder the same dist is silen
   const { code, out } = run(dir);
   assert.equal(code, 0, out);
   assert.doesNotMatch(out, /audio in dist/);
+  assert.match(out, /PERF_BUDGET_PASS/);
+});
+
+test('perf budget: imgBytes over the fail ceiling causes exit code 1', (t) => {
+  const dir = fakeDist(0);
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const size = IMG_CEILING.home + 1;
+  fs.mkdirSync(path.join(dir, 'dist/assets/img'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'dist/assets/img/hero.avif'), Buffer.alloc(size));
+  fs.writeFileSync(
+    path.join(dir, 'dist/index.html'),
+    '<link rel="stylesheet" href="/css/a.css"><script src="/js/a.js"></script><img src="/assets/img/hero.avif">'
+  );
+  const { code, out } = run(dir);
+  assert.equal(code, 1, 'an oversized image payload did not fail the gate');
+  assert.match(out, new RegExp(`\\[FAIL\\] home: images ${size} bytes over ${IMG_CEILING.home}`));
+  assert.match(out, /PERF_BUDGET_FAIL/);
+});
+
+test('perf budget: picture elements measure preferred AVIF source bytes alongside fallback img bytes', (t) => {
+  const dir = fakeDist(0);
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const avifSize = Math.floor(IMG_WARN.home * 0.5);
+  const jpgSize = IMG_CEILING.home + 50000;
+  fs.mkdirSync(path.join(dir, 'dist/assets/img'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'dist/assets/img/deck-640.avif'), Buffer.alloc(Math.floor(avifSize / 2)));
+  fs.writeFileSync(path.join(dir, 'dist/assets/img/deck-1600.avif'), Buffer.alloc(avifSize));
+  fs.writeFileSync(path.join(dir, 'dist/assets/img/deck-1040.jpg'), Buffer.alloc(jpgSize));
+  fs.writeFileSync(
+    path.join(dir, 'dist/index.html'),
+    '<link rel="stylesheet" href="/css/a.css"><script src="/js/a.js"></script>'
+    + '<picture><source type="image/avif" srcset="/assets/img/deck-640.avif 640w, /assets/img/deck-1600.avif 1600w">'
+    + '<img src="/assets/img/deck-1040.jpg"></picture>'
+  );
+  const { code, out } = run(dir);
+  assert.equal(code, 0, out);
+  assert.match(out, new RegExp(`home\\s+\\d+\\s+\\d+\\s+\\d+\\s+${avifSize}\\s+${jpgSize}`));
   assert.match(out, /PERF_BUDGET_PASS/);
 });

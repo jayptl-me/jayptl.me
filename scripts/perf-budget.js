@@ -47,8 +47,44 @@ const MEDIA_FLOOR_CEILING = 217000;
 const MEDIA_WARN = Math.min(MEDIA_FLOOR_WARN, Math.round(MEDIA_MEASURED * 1.1));
 const MEDIA_CEILING = Math.min(MEDIA_FLOOR_CEILING, Math.round(MEDIA_MEASURED * 1.5));
 
-const WARN = { requests: 65, cssBytes: 450000, jsBytes: 300000, mediaBytes: MEDIA_WARN };
-const FAIL = { requests: 80, cssBytes: 550000, jsBytes: 400000, fontsBytes: 300000, mediaBytes: MEDIA_CEILING };
+// Preferred-format image bytes per page (AVIF inside <picture> plus shared
+// non-picture image assets). Derived using the same floor-capped pattern as
+// mediaBytes above so ceilings cannot ratchet up across re-measures.
+const IMG_MEASURED = {
+  home: 294368,
+  projects: 390629,
+  about: 102290,
+  'case study': 205528
+};
+const IMG_FLOOR_WARN = {
+  home: 350000,
+  projects: 450000,
+  about: 120000,
+  'case study': 240000
+};
+const IMG_FLOOR_CEILING = {
+  home: 450000,
+  projects: 600000,
+  about: 160000,
+  'case study': 320000
+};
+const IMG_WARN = Object.fromEntries(
+  Object.entries(IMG_MEASURED).map(([name, measured]) => [
+    name,
+    Math.min(IMG_FLOOR_WARN[name], Math.round(measured * 1.1))
+  ])
+);
+const IMG_CEILING = Object.fromEntries(
+  Object.entries(IMG_MEASURED).map(([name, measured]) => [
+    name,
+    Math.min(IMG_FLOOR_CEILING[name], Math.round(measured * 1.5))
+  ])
+);
+
+const WARN = { requests: 65, cssBytes: 450000, jsBytes: 300000, imgBytes: IMG_WARN, mediaBytes: MEDIA_WARN };
+const FAIL = { requests: 80, cssBytes: 550000, jsBytes: 400000, fontsBytes: 300000, imgBytes: IMG_CEILING, mediaBytes: MEDIA_CEILING };
+
+const IMAGE = /\.(?:png|jpe?g|svg|webp|avif)$/i;
 
 // Media a page can ask for. The dark theme's pond loop is the only audio the
 // site ships; it is fetched from script, not named in the HTML, so its bytes
@@ -73,12 +109,72 @@ function bytes(rel) {
 
 function localRefs(html) {
   const refs = new Set();
-  const attr = /(?:href|src)="(\/[^"]+\.(?:css|js|png|jpe?g|svg|webp|woff2?|m4a|mp3|ogg|opus|wav|aac|flac))"/g;
+  const attr = /(?:href|src)="(\/[^"]+\.(?:css|js|png|jpe?g|svg|webp|avif|woff2?|m4a|mp3|ogg|opus|wav|aac|flac))"/g;
   let match;
   while ((match = attr.exec(html))) refs.add(match[1]);
   // One browser request per declared src. srcset variants are alternatives,
   // not extra requests, so they are not counted here.
   return Array.from(refs);
+}
+
+function pickSrcsetCandidate(srcset) {
+  let bestUrl = null;
+  let bestWidth = -1;
+  for (const part of srcset.split(',')) {
+    const tokens = part.trim().split(/\s+/).filter(Boolean);
+    if (!tokens.length) continue;
+    const url = tokens[0];
+    if (!url.startsWith('/')) continue;
+    const desc = tokens[1] || '';
+    const wMatch = desc.match(/^(\d+)w$/i);
+    const width = wMatch ? Number(wMatch[1]) : 0;
+    if (bestUrl === null || width >= bestWidth) {
+      bestUrl = url;
+      bestWidth = width;
+    }
+  }
+  return bestUrl;
+}
+
+function pageImageRefs(html) {
+  const pictureRe = /<picture\b[^>]*>([\s\S]*?)<\/picture>/gi;
+  const preferredInPictures = [];
+  const fallbackInPictures = [];
+
+  for (const match of html.matchAll(pictureRe)) {
+    const inner = match[1];
+    const sources = [];
+    for (const sm of inner.matchAll(/<source\b([^>]*)>/gi)) {
+      const attrs = sm[1];
+      const typeMatch = attrs.match(/\btype="([^"]+)"/i);
+      const srcsetMatch = attrs.match(/\bsrcset="([^"]+)"/i);
+      if (srcsetMatch) {
+        sources.push({
+          type: typeMatch ? typeMatch[1].toLowerCase() : '',
+          srcset: srcsetMatch[1]
+        });
+      }
+    }
+    const preferredSource = sources.find((s) => s.type === 'image/avif')
+      || sources.find((s) => s.type === 'image/webp')
+      || sources[0]
+      || null;
+    const imgMatch = inner.match(/<img\b[^>]*\bsrc="(\/[^"]+)"/i);
+    const fallbackUrl = imgMatch && IMAGE.test(imgMatch[1]) ? imgMatch[1] : null;
+    const preferredUrl = preferredSource ? pickSrcsetCandidate(preferredSource.srcset) : null;
+
+    if (fallbackUrl) fallbackInPictures.push(fallbackUrl);
+    if (preferredUrl && IMAGE.test(preferredUrl)) preferredInPictures.push(preferredUrl);
+    else if (fallbackUrl) preferredInPictures.push(fallbackUrl);
+  }
+
+  const outsideHtml = html.replace(pictureRe, '');
+  const outsideImages = localRefs(outsideHtml).filter((ref) => IMAGE.test(ref));
+
+  return {
+    preferred: Array.from(new Set([...outsideImages, ...preferredInPictures])),
+    fallback: Array.from(new Set([...outsideImages, ...fallbackInPictures]))
+  };
 }
 
 // Every audio file in the built output, whether a page names it or a script
@@ -178,7 +274,7 @@ function main() {
   const fontBytes = fonts.reduce((sum, url) => sum + bytes(url.slice(1)), 0);
   if (fontBytes > FAIL.fontsBytes) fail(`fonts ${fontBytes} bytes over ${FAIL.fontsBytes}`);
 
-  console.log('page          requests  cssBytes  jsBytes  imgBytes  mediaBytes');
+  console.log('page          requests  cssBytes  jsBytes  imgBytes  fallbackImg mediaBytes');
   for (const page of pages) {
     let html;
     try {
@@ -190,16 +286,17 @@ function main() {
     const refs = localRefs(html);
     const css = refs.filter((ref) => ref.endsWith('.css'));
     const js = refs.filter((ref) => ref.endsWith('.js'));
-    const img = refs.filter((ref) => /\.(png|jpe?g|svg|webp)$/.test(ref));
+    const imgRefs = pageImageRefs(html);
     const media = refs.filter((ref) => MEDIA.test(ref));
     const all = Array.from(new Set([...refs, ...fonts]));
     const cssBytes = css.reduce((sum, ref) => sum + bytes(ref.slice(1)), 0);
     const jsBytes = js.reduce((sum, ref) => sum + bytes(ref.slice(1)), 0);
-    const imgBytes = img.reduce((sum, ref) => sum + bytes(ref.slice(1)), 0);
+    const imgBytes = imgRefs.preferred.reduce((sum, ref) => sum + bytes(ref.slice(1)), 0);
+    const fallbackImgBytes = imgRefs.fallback.reduce((sum, ref) => sum + bytes(ref.slice(1)), 0);
     const pageMediaBytes = media.reduce((sum, ref) => sum + bytes(ref.slice(1)), 0);
     console.log(
       `${page.name.padEnd(13)} ${String(all.length).padEnd(9)} ${String(cssBytes).padEnd(9)} ` +
-      `${String(jsBytes).padEnd(8)} ${String(imgBytes).padEnd(8)} ${pageMediaBytes}`
+      `${String(jsBytes).padEnd(8)} ${String(imgBytes).padEnd(9)} ${String(fallbackImgBytes).padEnd(11)} ${pageMediaBytes}`
     );
 
     if (all.length > FAIL.requests) fail(`${page.name}: ${all.length} requests over ${FAIL.requests}`);
@@ -208,6 +305,10 @@ function main() {
     else if (cssBytes > WARN.cssBytes) warn(`${page.name}: CSS ${cssBytes} bytes over ${WARN.cssBytes}`);
     if (jsBytes > FAIL.jsBytes) fail(`${page.name}: JS ${jsBytes} bytes over ${FAIL.jsBytes}`);
     else if (jsBytes > WARN.jsBytes) warn(`${page.name}: JS ${jsBytes} bytes over ${WARN.jsBytes}`);
+    const imgFail = FAIL.imgBytes[page.name];
+    const imgWarn = WARN.imgBytes[page.name];
+    if (imgFail && imgBytes > imgFail) fail(`${page.name}: images ${imgBytes} bytes over ${imgFail}`);
+    else if (imgWarn && imgBytes > imgWarn) warn(`${page.name}: images ${imgBytes} bytes over ${imgWarn}`);
     if (pageMediaBytes > FAIL.mediaBytes) fail(`${page.name}: media ${pageMediaBytes} bytes over ${FAIL.mediaBytes}`);
     else if (pageMediaBytes > WARN.mediaBytes) warn(`${page.name}: media ${pageMediaBytes} bytes over ${WARN.mediaBytes}`);
 
@@ -244,6 +345,9 @@ function main() {
 if (require.main === module) main();
 
 module.exports = {
-  mediaBytesIn, MEDIA_MEASURED, MEDIA_WARN, MEDIA_CEILING,
-  MEDIA_FLOOR_WARN, MEDIA_FLOOR_CEILING
+  mediaBytesIn, pageImageRefs,
+  MEDIA_MEASURED, MEDIA_WARN, MEDIA_CEILING,
+  MEDIA_FLOOR_WARN, MEDIA_FLOOR_CEILING,
+  IMG_MEASURED, IMG_WARN, IMG_CEILING,
+  IMG_FLOOR_WARN, IMG_FLOOR_CEILING
 };

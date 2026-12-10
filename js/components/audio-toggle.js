@@ -106,8 +106,8 @@
             '<div class="audio-row">' +
             '<span id="audioLevelLabel">Volume</span>' +
             '<div class="audio-seg" role="group" aria-labelledby="audioLevelLabel">' +
-            '<button type="button" class="audio-seg-btn" id="audioLevelLow">Low</button>' +
-            '<button type="button" class="audio-seg-btn" id="audioLevelMed">Med</button>' +
+            '<button type="button" class="audio-seg-btn" id="audioLevelLow" aria-pressed="true">Low</button>' +
+            '<button type="button" class="audio-seg-btn" id="audioLevelMed" aria-pressed="false">Med</button>' +
             '</div>' +
             '</div>' +
             '<p class="audio-hint">Synthesized live; the dark pond loads one small file when sound is on. No tracking.</p>' +
@@ -118,8 +118,7 @@
     function sync(btn, panel) {
         var p = prefs();
         try {
-            btn.setAttribute('aria-pressed', p.master ? 'true' : 'false');
-            btn.setAttribute('aria-label', p.master ? 'Turn sound off' : 'Turn sound on');
+            btn.setAttribute('aria-label', p.master ? 'Sound options (on)' : 'Sound options (off)');
             btn.classList.toggle('is-on', p.master);
         } catch { /* noop */ }
         if (!panel) return;
@@ -154,8 +153,11 @@
                 lock(motif, !p.master);
             }
             if (low && med) {
-                low.classList.toggle('is-on', p.level !== 'med');
-                med.classList.toggle('is-on', p.level === 'med');
+                var isMed = p.level === 'med';
+                low.classList.toggle('is-on', !isMed);
+                low.setAttribute('aria-pressed', isMed ? 'false' : 'true');
+                med.classList.toggle('is-on', isMed);
+                med.setAttribute('aria-pressed', isMed ? 'true' : 'false');
             }
         } catch { /* noop */ }
     }
@@ -173,8 +175,7 @@
         btn.type = 'button';
         btn.className = 'audio-toggle';
         btn.id = 'audioToggle';
-        btn.setAttribute('aria-pressed', 'false');
-        btn.setAttribute('aria-label', 'Turn sound on');
+        btn.setAttribute('aria-label', 'Sound options (off)');
         btn.setAttribute('aria-haspopup', 'dialog');
         btn.setAttribute('aria-expanded', 'false');
         btn.setAttribute('aria-controls', 'audioPanel');

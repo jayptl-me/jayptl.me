@@ -15,7 +15,7 @@ const component = fs.readFileSync(path.join(root, 'js/components/audio-toggle.js
 
 const DEFAULT_PREFS = { master: true, ambience: false, bed: false, motifs: false, level: 'low' };
 
-function setup({ theme = 'light', prefs = {}, source = component } = {}) {
+function setup({ theme = 'light', prefs = {}, source = component, withSoundManager = true } = {}) {
   const window = new Window({ url: 'https://jayptl.me/' });
   const document = window.document;
   // The shipped script takes its immediate init path, as it does when deferred.
@@ -29,14 +29,16 @@ function setup({ theme = 'light', prefs = {}, source = component } = {}) {
 
   const state = Object.assign({}, DEFAULT_PREFS, prefs);
   const calls = [];
-  window.SoundManager = {
-    getPrefs: () => Object.assign({}, state),
-    setMasterEnabled(on) { calls.push(['master', on]); state.master = on; return on; },
-    setBedEnabled(on) { calls.push(['bed', on]); state.bed = on; return on; },
-    setAmbienceEnabled(on) { calls.push(['ambience', on]); state.ambience = on; return on; },
-    setMotifsEnabled(on) { calls.push(['motifs', on]); state.motifs = on; return on; },
-    setVolumeLevel(level) { calls.push(['level', level]); state.level = level; return level; }
-  };
+  if (withSoundManager) {
+    window.SoundManager = {
+      getPrefs: () => Object.assign({}, state),
+      setMasterEnabled(on) { calls.push(['master', on]); state.master = on; return on; },
+      setBedEnabled(on) { calls.push(['bed', on]); state.bed = on; return on; },
+      setAmbienceEnabled(on) { calls.push(['ambience', on]); state.ambience = on; return on; },
+      setMotifsEnabled(on) { calls.push(['motifs', on]); state.motifs = on; return on; },
+      setVolumeLevel(level) { calls.push(['level', level]); state.level = level; return level; }
+    };
+  }
 
   new Function('window', 'document', 'CustomEvent', 'setInterval', 'clearInterval', source)(
     window, document, window.CustomEvent, setInterval, clearInterval);
@@ -52,7 +54,9 @@ function setup({ theme = 'light', prefs = {}, source = component } = {}) {
     master: byId('audioMasterSwitch'),
     ambience: byId('audioAmbienceSwitch'),
     bed: byId('audioBedSwitch'),
-    motif: byId('audioMotifSwitch')
+    motif: byId('audioMotifSwitch'),
+    low: byId('audioLevelLow'),
+    med: byId('audioLevelMed')
   };
 }
 
@@ -501,3 +505,101 @@ test('audio panel, cascade: a locked row that is On still paints the read-only w
   assert.equal(liveLight, '#fff', `the live light On pill lost its text colour (${liveLight})`);
   assert.match(liveDark, /var\(--accent-300/, `the live dark On pill lost its text colour (${liveDark})`);
 });
+
+test('audio toggle: acts as a dialog trigger without aria-pressed and reflects master state in aria-label', (t) => {
+  const env = setup({ prefs: { master: false } });
+  t.after(() => env.window.close());
+
+  assert.equal(env.btn.hasAttribute('aria-pressed'), false, 'dialog trigger must not carry aria-pressed');
+  assert.equal(env.btn.getAttribute('aria-haspopup'), 'dialog');
+  assert.equal(env.btn.getAttribute('aria-controls'), 'audioPanel');
+  assert.equal(env.btn.getAttribute('aria-expanded'), 'false');
+  assert.equal(env.btn.getAttribute('aria-label'), 'Sound options (off)');
+  assert.equal(env.btn.classList.contains('is-on'), false);
+
+  // Clicking #audioToggle opens the dialog and updates aria-expanded without toggling master.
+  env.btn.click();
+  assert.equal(env.panel.hidden, false);
+  assert.equal(env.btn.getAttribute('aria-expanded'), 'true');
+  assert.equal(env.btn.hasAttribute('aria-pressed'), false);
+  assert.equal(env.btn.getAttribute('aria-label'), 'Sound options (off)');
+
+  // Turning master on inside the panel updates aria-label and .is-on, still without aria-pressed.
+  env.master.click();
+  assert.equal(env.btn.getAttribute('aria-label'), 'Sound options (on)');
+  assert.equal(env.btn.classList.contains('is-on'), true);
+  assert.equal(env.btn.hasAttribute('aria-pressed'), false);
+
+  // External soundchange updates aria-label as well.
+  env.state.master = false;
+  env.window.dispatchEvent(new env.window.CustomEvent('soundchange'));
+  assert.equal(env.btn.getAttribute('aria-label'), 'Sound options (off)');
+  assert.equal(env.btn.classList.contains('is-on'), false);
+  assert.equal(env.btn.hasAttribute('aria-pressed'), false);
+
+  // Clicking #audioToggle again closes the dialog and resets aria-expanded.
+  env.btn.click();
+  assert.equal(env.panel.hidden, true);
+  assert.equal(env.btn.getAttribute('aria-expanded'), 'false');
+});
+
+test('audio panel: volume buttons keep mutually exclusive aria-pressed on mount, click, locked master, and soundchange', (t) => {
+  const env = setup({ prefs: { master: true, level: 'low' } });
+  t.after(() => env.window.close());
+
+  // Initial mount (default low).
+  assert.equal(env.low.getAttribute('aria-pressed'), 'true');
+  assert.equal(env.med.getAttribute('aria-pressed'), 'false');
+  assert.equal(env.low.classList.contains('is-on'), true);
+  assert.equal(env.med.classList.contains('is-on'), false);
+
+  // Click Med -> Med pressed, Low unpressed.
+  env.panel.hidden = false;
+  env.med.click();
+  assert.equal(env.low.getAttribute('aria-pressed'), 'false');
+  assert.equal(env.med.getAttribute('aria-pressed'), 'true');
+  assert.equal(env.low.classList.contains('is-on'), false);
+  assert.equal(env.med.classList.contains('is-on'), true);
+
+  // Click Low -> Low pressed, Med unpressed.
+  env.low.click();
+  assert.equal(env.low.getAttribute('aria-pressed'), 'true');
+  assert.equal(env.med.getAttribute('aria-pressed'), 'false');
+
+  // External soundchange to med updates aria-pressed on both buttons.
+  env.state.level = 'med';
+  env.window.dispatchEvent(new env.window.CustomEvent('soundchange'));
+  assert.equal(env.low.getAttribute('aria-pressed'), 'false');
+  assert.equal(env.med.getAttribute('aria-pressed'), 'true');
+
+  // Unknown level falls back to Low pressed.
+  env.state.level = 'unknown';
+  env.window.dispatchEvent(new env.window.CustomEvent('soundchange'));
+  assert.equal(env.low.getAttribute('aria-pressed'), 'true');
+  assert.equal(env.med.getAttribute('aria-pressed'), 'false');
+});
+
+test('audio panel: volume buttons update aria-pressed when master is off and default safely without SoundManager', (t) => {
+  const locked = setup({ prefs: { master: false, level: 'low' } });
+  t.after(() => locked.window.close());
+  locked.panel.hidden = false;
+
+  assert.equal(locked.low.getAttribute('aria-pressed'), 'true');
+  assert.equal(locked.med.getAttribute('aria-pressed'), 'false');
+
+  locked.med.click();
+  assert.equal(locked.low.getAttribute('aria-pressed'), 'false');
+  assert.equal(locked.med.getAttribute('aria-pressed'), 'true');
+
+  locked.low.click();
+  assert.equal(locked.low.getAttribute('aria-pressed'), 'true');
+  assert.equal(locked.med.getAttribute('aria-pressed'), 'false');
+
+  const noManager = setup({ withSoundManager: false });
+  t.after(() => noManager.window.close());
+  assert.equal(noManager.low.getAttribute('aria-pressed'), 'true');
+  assert.equal(noManager.med.getAttribute('aria-pressed'), 'false');
+  assert.equal(noManager.btn.hasAttribute('aria-pressed'), false);
+  assert.equal(noManager.btn.getAttribute('aria-label'), 'Sound options (off)');
+});
+

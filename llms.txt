@@ -48,3 +48,11 @@ Every page is also available as Markdown by sending `Accept: text/markdown` (e.g
 - [robots.txt](https://jayptl.me/robots.txt): Crawler directives, AI agents explicitly allowed.
 - [GitHub](https://github.com/jayptl-me): Source code for this site and other projects.
 - [HuggingFace](https://huggingface.co/jayptl-rq): Published models (Vini model card).
+- [LinkedIn](https://www.linkedin.com/in/jayptl-rq): Professional profile.
+- [Instagram](https://instagram.com/jayptl.me): Photos and short updates.
+- [dev.to](https://dev.to/jayptl_rq): Technical writing.
+- [Hashnode](https://hashnode.com/@jayptl-rq): Technical writing from the blog.
+- [daily.dev](https://app.daily.dev/jayptl_rq): Reading list and community activity.
+- [X](https://x.com/jayptl_rq): Short updates and links.
+- [Reddit](https://www.reddit.com/user/ReadyAd1016/): Community posts.
+- [Medium](https://medium.com/@jayptl-rq): Articles.

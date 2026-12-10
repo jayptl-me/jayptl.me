@@ -23,8 +23,9 @@ html[data-theme="light"] {
   --sf-row-hover: rgba(33, 150, 243, 0.10);
   --sf-row-active: rgba(33, 150, 243, 0.16);
   --sf-text: var(--neutral-900);
-  --sf-text-dim: var(--neutral-600);
-  --sf-accent: var(--primary-600);
+  --sf-text-dim: var(--theme-text-muted);
+  --sf-accent: var(--primary-800);
+  --sf-accent-ink: var(--white);
   --sf-accent-rgb: var(--primary-500-rgb);
   --sf-scrim: rgba(15, 30, 50, 0.28);
   --sf-glow: 0 0 0 transparent;

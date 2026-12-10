@@ -9,7 +9,7 @@ const crypto = require('node:crypto');
 const { HttpError } = require('../../core/errors');
 const { readJson } = require('../../core/http');
 const { sign, verify, keyedHash } = require('../../core/auth');
-const { openSlots } = require('./slots');
+const { openSlots, candidates } = require('./slots');
 
 const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]{2,}$/;
 const MIN_FILL_MS = 3000;
@@ -69,7 +69,10 @@ function createBooking(ctx) {
   /** A slot start that the rules could ever offer right now. */
   function bookable(slotMs) {
     const t = now();
-    return slotMs >= t + config.booking.minNoticeMinutes * 60000 && slotMs <= t + config.booking.horizonDays * DAY_MS;
+    const earliest = t + config.booking.minNoticeMinutes * 60000;
+    const latest = t + config.booking.horizonDays * DAY_MS;
+    if (slotMs < earliest || slotMs >= latest) return false;
+    return candidates(config.booking, slotMs, slotMs + 1).includes(slotMs);
   }
 
   async function computeSlots(fromMs, toMs) {
@@ -170,17 +173,17 @@ function createBooking(ctx) {
         if (!name) throw new HttpError(400, 'name_required', 'Name is required');
         if (email.length > MAX_EMAIL || !EMAIL_RE.test(email)) throw new HttpError(400, 'email_invalid', 'That email does not look right');
         if (!Number.isFinite(slotMs)) throw new HttpError(400, 'slot_invalid', 'Pick a time first');
-        // Outside the window nothing could be free: answer before any lock
-        // or calendar call.
+        // Outside the window or not a working-hours slot: answer before any
+        // rate limit, lock, or calendar call.
         if (!bookable(slotMs)) throw new HttpError(409, 'slot_taken', 'That time is no longer free');
         if (!allow('book-day', ipOf(req), 5, 86400000)) throw new HttpError(429, 'rate_limited', 'Too many bookings from here today');
         const emailHash = emailKey(email);
         if ((await store.upcomingForEmail(emailHash, now())) >= 2) {
           throw new HttpError(429, 'too_many_upcoming', 'You already have two upcoming calls');
         }
-        // Everyone together: each booking makes the calendar email someone.
-        // Cancelling does not give the allowance back.
-        if (!allow('book-global', 'all', config.booking.maxNewPerDay, DAY_MS)) {
+        // Fail fast when the daily global cap is already full, without
+        // taking a lock or querying the calendar.
+        if (allow.blocked('book-global', 'all', config.booking.maxNewPerDay)) {
           throw new HttpError(429, 'busy_today', 'Booking is paused for today, please email instead');
         }
         const len = config.booking.slotMinutes * 60000;
@@ -190,6 +193,12 @@ function createBooking(ctx) {
           // Re-check the calendar right now; the slot may have gone.
           const open = await computeSlots(slotMs - 3600000, slotMs + 3600000);
           if (!open.includes(slotMs)) throw new HttpError(409, 'slot_taken', 'That time is no longer free');
+          // Everyone together: each booking makes the calendar email someone.
+          // Cancelling does not give the allowance back. Count only once the
+          // slot is claimed and confirmed open.
+          if (!allow('book-global', 'all', config.booking.maxNewPerDay, DAY_MS)) {
+            throw new HttpError(429, 'busy_today', 'Booking is paused for today, please email instead');
+          }
           const cancelToken = sign(id, config.tokenSecret);
           const event = await google.createEvent({
             start: slotMs, end: slotMs + len, name, email, note, timeZone: config.booking.timeZone,

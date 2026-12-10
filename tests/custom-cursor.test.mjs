@@ -60,14 +60,27 @@ test('main.css wires the cursor sheet and the built css carries its rules', () =
   assert.match(built, /\.custom-cursor\b/, 'built css/main.css must contain the cursor rules');
 });
 
-test('every page loads custom-cursor.js', () => {
+test('every page wires custom-cursor.js and loads it through the built shell bundle', () => {
+  // Wiring is a source fact: built HTML pages replace the 28 shared deferred
+  // shell scripts with /js/shell.bundle.js, which carries custom-cursor.js.
   assert.ok(PAGES.length >= 12, 'page list must stay comprehensive');
+  const bundlePath = path.join(dist, 'js/shell.bundle.js');
+  assert.ok(fs.existsSync(bundlePath), 'dist/js/shell.bundle.js must exist');
+  const bundle = read('js/shell.bundle.js');
+  assert.match(bundle, /\bcustomCursor\b/, 'built dist/js/shell.bundle.js must contain custom-cursor.js');
+  assert.match(bundle, /\bsetCursorState\b/, 'built dist/js/shell.bundle.js must expose setCursorState');
+
   for (const page of PAGES) {
-    assert.ok(fs.existsSync(path.join(dist, page)), `${page} must be shipped in dist/`);
-    const html = read(page);
+    const sourceHtml = fs.readFileSync(path.join(root, page), 'utf8');
     assert.ok(
-      html.includes('/js/components/custom-cursor.js'),
-      `${page} must include /js/components/custom-cursor.js`
+      sourceHtml.includes('/js/components/custom-cursor.js'),
+      `source ${page} must include /js/components/custom-cursor.js`
+    );
+    assert.ok(fs.existsSync(path.join(dist, page)), `${page} must be shipped in dist/`);
+    const builtHtml = read(page);
+    assert.ok(
+      builtHtml.includes('/js/shell.bundle.js'),
+      `built ${page} must load /js/shell.bundle.js`
     );
   }
 });

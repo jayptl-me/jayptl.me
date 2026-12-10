@@ -264,12 +264,14 @@
   font-size: var(--text-base);
   margin: var(--space-4) 0 0;
 }
-.work-all-link a {
+.work-all-link a,
+a.work-all-link {
   color: var(--theme-primary);
   font-weight: 600;
   text-decoration: none;
 }
-.work-all-link a:hover {
+.work-all-link a:hover,
+a.work-all-link:hover {
   text-decoration: underline;
 }
 

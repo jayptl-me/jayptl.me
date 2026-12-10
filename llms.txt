@@ -56,3 +56,4 @@ Every page is also available as Markdown by sending `Accept: text/markdown` (e.g
 - [X](https://x.com/jayptl_rq): Short updates and links.
 - [Reddit](https://www.reddit.com/user/ReadyAd1016/): Community posts.
 - [Medium](https://medium.com/@jayptl-rq): Articles.
+- [Devfolio](https://devfolio.co/@jayptl_rq): Hackathon projects and proofs.

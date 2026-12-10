@@ -51,14 +51,14 @@
           <nav class="glass-nav-inner" role="navigation" aria-label="Primary">
             
             <!-- Left Pod: Identity & Live Status -->
-            <a href="${homeHref}" id="glassNavBrand" class="nav-identity" aria-label="Jay Patel - Home" tabindex="0">
+            <a href="${homeHref}" id="glassNavBrand" class="nav-identity" tabindex="0">
               <div class="nav-avatar-wrap">
-                <img src="${avatarSrc}" alt="Jay Patel" class="nav-avatar" width="34" height="34" loading="eager" />
-                <span class="nav-status-dot" title="Available for work" aria-label="Available for work"></span>
+                <img src="${avatarSrc}" alt="" class="nav-avatar" width="34" height="34" loading="eager" />
+                <span class="nav-status-dot" title="Available for work" aria-hidden="true"></span>
               </div>
               <div class="nav-identity-copy">
                 <span class="nav-brand-name">Jay Patel</span>
-                <span class="nav-brand-role">Software Engineer</span>
+                <span class="nav-brand-role">Software Engineer</span><span class="sr-only">, Home</span>
               </div>
             </a>
 
@@ -196,14 +196,15 @@
 
             <!-- Right Pod: Quick Actions & Controls -->
             <div class="nav-controls">
-              <button class="nav-deck-chip" type="button" data-deck-open aria-haspopup="dialog" aria-expanded="false" aria-controls="commandDeck" aria-label="Open command deck">
+              <button class="nav-deck-chip" type="button" data-deck-open aria-haspopup="dialog" aria-expanded="false" aria-controls="commandDeck">
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                <span class="kbd nav-deck-keys"></span>
+                <span class="sr-only">Open command deck</span>
+                <span class="kbd nav-deck-keys" aria-hidden="true"></span>
               </button>
 
               <div class="talk-chip talk-chip--nav">
-                <a href="${bookHref}" class="nav-cta-btn talk-chip-book-nav" aria-label="Book a 15 minute call with Jay">
-                  <span>Book 15 min</span>
+                <a href="${bookHref}" class="nav-cta-btn talk-chip-book-nav">
+                  <span>Book 15 min</span><span class="sr-only"> call with Jay</span>
                 </a>
                 <button class="talk-chip-copy" type="button" data-copy="${email}" aria-label="Copy email ${email}">
                   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.5" y="5" width="19" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 7l9 6 9-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -420,10 +421,12 @@
     insertSkipLink();
 
     // Command Deck chip shows the platform's shortcut.
+    const deckChip = nav.querySelector('.nav-deck-chip');
     const deckKeys = nav.querySelector('.nav-deck-keys');
-    if (deckKeys) {
+    if (deckKeys || deckChip) {
       const mac = /mac|iphone|ipad/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '');
-      deckKeys.textContent = mac ? '\u2318K' : 'Ctrl K';
+      if (deckKeys) deckKeys.textContent = mac ? '\u2318K' : 'Ctrl K';
+      if (deckChip) deckChip.setAttribute('aria-keyshortcuts', mac ? 'Meta+K' : 'Control+K');
     }
 
     // 1. Setup Dynamic Island mobile toggle

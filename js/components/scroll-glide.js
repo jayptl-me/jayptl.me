@@ -39,6 +39,19 @@
     var gestureKind = null;   // 'mouse' | 'native'
     var gestureAt = 0;
     var reduced = false;
+    var cachedMaxScroll = -1;
+    var stepperEl = null;
+    var stepperQueried = false;
+    var gestureComputedLocked = null;
+    var cachedTarget = null;
+    var cachedScrollers = null;
+
+    function clearGestureCaches() {
+        stepperQueried = false;
+        gestureComputedLocked = null;
+        cachedTarget = null;
+        cachedScrollers = null;
+    }
 
     function motionQuery() {
         try {
@@ -48,13 +61,15 @@
         }
     }
 
-    function maxScroll() {
+    function refreshMaxScroll() {
         var doc = document.documentElement;
-        return Math.max(0, doc.scrollHeight - window.innerHeight);
+        cachedMaxScroll = doc ? Math.max(0, doc.scrollHeight - window.innerHeight) : 0;
+        return cachedMaxScroll;
     }
 
     function clamp(v) {
-        return Math.min(maxScroll(), Math.max(0, v));
+        var max = cachedMaxScroll >= 0 ? cachedMaxScroll : refreshMaxScroll();
+        return Math.min(max, Math.max(0, v));
     }
 
     function setScroll(y) {
@@ -97,6 +112,7 @@
 
     function glideBy(dy) {
         if (!gliding) {
+            refreshMaxScroll();
             current = window.scrollY;
             target = current;
         }
@@ -114,6 +130,7 @@
             y = dest.getBoundingClientRect().top + window.scrollY - pad;
         }
         if (typeof y !== 'number' || isNaN(y)) return;
+        refreshMaxScroll();
         if (reduced) {
             setScroll(clamp(y));
             return;
@@ -126,21 +143,33 @@
     /* ---- When the glide must stay out ---------------------------------- */
 
     function stepperHolds() {
-        var overlay = document.querySelector('.text-reveal-container');
-        return Boolean(overlay && !overlay.classList.contains('released'));
+        if (stepperEl && !stepperEl.isConnected) {
+            stepperEl = null;
+            stepperQueried = false;
+        }
+        if (!stepperEl && !stepperQueried) {
+            stepperEl = document.querySelector('.text-reveal-container');
+            stepperQueried = true;
+        }
+        return Boolean(stepperEl && !stepperEl.classList.contains('released'));
     }
 
-    function pageLocked() {
+    function pageLocked(useGestureCache) {
         var body = document.body;
         var html = document.documentElement;
         if (!body) return true;
         if (body.classList.contains('no-scroll') || body.classList.contains('nav-open') ||
             body.classList.contains('preloading') || html.classList.contains('no-scroll') ||
             html.classList.contains('deck-open')) return true;
+        if (body.style.overflow === 'hidden' || body.style.overflowY === 'hidden' ||
+            html.style.overflow === 'hidden' || html.style.overflowY === 'hidden') return true;
+        if (useGestureCache && gestureComputedLocked !== null) return gestureComputedLocked;
+        var locked = false;
         try {
-            if (getComputedStyle(body).overflowY === 'hidden' || getComputedStyle(html).overflowY === 'hidden') return true;
+            locked = getComputedStyle(body).overflowY === 'hidden' || getComputedStyle(html).overflowY === 'hidden';
         } catch { /* noop */ }
-        return false;
+        if (useGestureCache) gestureComputedLocked = locked;
+        return locked;
     }
 
     function insideScrollStack() {
@@ -150,16 +179,45 @@
         return r.top <= 1 && r.bottom >= window.innerHeight - 1;
     }
 
-    function nestedScroller(node, dy) {
-        var el = node && node.nodeType === 1 ? node : node && node.parentElement;
+    function findScrollableAncestors(startEl) {
+        var list = [];
+        var el = startEl;
         while (el && el !== document.body && el !== document.documentElement) {
             var style;
             try { style = getComputedStyle(el); } catch { style = null; }
             if (style && /(auto|scroll|overlay)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1) {
+                list.push(el);
+            }
+            el = el.parentElement;
+        }
+        return list;
+    }
+
+    function nestedScroller(node, dy) {
+        var startEl = node && node.nodeType === 1 ? node : node && node.parentElement;
+        if (!startEl) return false;
+        var scrollers = (cachedTarget === startEl && cachedScrollers !== null && startEl.isConnected)
+            ? cachedScrollers
+            : null;
+        if (scrollers !== null) {
+            for (var i = 0; i < scrollers.length; i++) {
+                if (!scrollers[i].isConnected) {
+                    scrollers = null;
+                    break;
+                }
+            }
+        }
+        if (scrollers === null) {
+            scrollers = findScrollableAncestors(startEl);
+            cachedTarget = startEl;
+            cachedScrollers = scrollers;
+        }
+        for (var j = 0; j < scrollers.length; j++) {
+            var el = scrollers[j];
+            if (el.scrollHeight > el.clientHeight + 1) {
                 if (dy > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1) return true;
                 if (dy < 0 && el.scrollTop > 0) return true;
             }
-            el = el.parentElement;
         }
         return false;
     }
@@ -183,10 +241,13 @@
             return;
         }
         var now = performance.now();
+        var stepperHolding = null;
         if (!gestureKind || now - gestureAt > GESTURE_GAP) {
+            clearGestureCaches();
             // A gesture that starts while the stepper holds the page stays
             // native to its end, so the release scroll is never cut short.
-            gestureKind = stepperHolds() ? 'native' : classify(e);
+            stepperHolding = stepperHolds();
+            gestureKind = stepperHolding ? 'native' : classify(e);
         }
         else if (gestureKind === 'mouse' && classify(e) === 'native' && e.deltaX !== 0) gestureKind = 'native';
         gestureAt = now;
@@ -196,7 +257,8 @@
             return;
         }
         var dy = e.deltaY * (e.deltaMode === 1 ? LINE_PX : e.deltaMode === 2 ? window.innerHeight : 1);
-        if (stepperHolds() || pageLocked() || insideScrollStack() || nestedScroller(e.target, dy)) {
+        if (stepperHolding === null) stepperHolding = stepperHolds();
+        if (stepperHolding || pageLocked(true) || insideScrollStack() || nestedScroller(e.target, dy)) {
             if (gliding) stop();
             return;
         }
@@ -258,8 +320,26 @@
         window.addEventListener('pointerdown', onNativeInput, { passive: true });
         window.addEventListener('keydown', onKey);
         window.addEventListener('scroll', onScroll, { passive: true });
-        window.addEventListener('resize', function () { if (gliding) target = clamp(target); }, { passive: true });
-        window.addEventListener('page:ready', stop);
+        window.addEventListener('resize', function () {
+            refreshMaxScroll();
+            clearGestureCaches();
+            if (gliding) target = clamp(target);
+        }, { passive: true });
+        window.addEventListener('page:ready', function () {
+            stop();
+            stepperEl = null;
+            clearGestureCaches();
+            refreshMaxScroll();
+        });
+        if (typeof window.ResizeObserver === 'function' && document.documentElement) {
+            try {
+                var ro = new window.ResizeObserver(function () {
+                    refreshMaxScroll();
+                    if (gliding) target = clamp(target);
+                });
+                ro.observe(document.documentElement);
+            } catch { /* noop */ }
+        }
         document.addEventListener('click', onClick);
     }
 

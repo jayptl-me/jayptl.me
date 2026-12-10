@@ -214,6 +214,202 @@ test('glide wheel: off with reduced motion', () => {
   assert.equal(window.ScrollGlide.isGliding(), false);
 });
 
+test('glide wheel: stepper release hands off on the next gesture and resets on page:ready', () => {
+  const { window, document, wheel, flush } = glideEnv();
+  const overlay = document.createElement('div');
+  overlay.className = 'text-reveal-container';
+  document.body.appendChild(overlay);
+  assert.equal(wheel({ deltaY: 100 }).defaultPrevented, false);
+  overlay.classList.add('released');
+  flush(200, 1); // exceed GESTURE_GAP (180ms)
+  assert.equal(wheel({ deltaY: 100 }).defaultPrevented, true, 'next gesture glides after stepper release');
+  assert.equal(window.ScrollGlide.isGliding(), true);
+  window.dispatchEvent(new window.CustomEvent('page:ready'));
+  assert.equal(window.ScrollGlide.isGliding(), false);
+  overlay.remove();
+  const nextOverlay = document.createElement('div');
+  nextOverlay.className = 'text-reveal-container';
+  document.body.appendChild(nextOverlay);
+  flush(200, 1);
+  assert.equal(wheel({ deltaY: 100 }).defaultPrevented, false, 'new stepper after page:ready holds again');
+});
+
+test('glide wheel: lock classes stop gliding immediately even mid-gesture', () => {
+  const lockCases = [
+    ['body', 'no-scroll'],
+    ['body', 'nav-open'],
+    ['body', 'preloading'],
+    ['html', 'no-scroll'],
+    ['html', 'deck-open']
+  ];
+  for (const [host, cls] of lockCases) {
+    const { window, document, wheel, flush } = glideEnv();
+    assert.equal(wheel({ deltaY: 100 }).defaultPrevented, true);
+    assert.equal(window.ScrollGlide.isGliding(), true);
+    const el = host === 'body' ? document.body : document.documentElement;
+    el.classList.add(cls);
+    flush(16, 1);
+    assert.equal(wheel({ deltaY: 100 }).defaultPrevented, false, `${host}.${cls} blocks mid-gesture`);
+    assert.equal(window.ScrollGlide.isGliding(), false, `${host}.${cls} stops active glide`);
+  }
+});
+
+test('glide wheel: inline overflow hidden locks immediately without getComputedStyle', () => {
+  const { window, document, wheel, flush } = glideEnv();
+  let computedCalls = 0;
+  const origGetComputedStyle = window.getComputedStyle.bind(window);
+  window.getComputedStyle = (el) => {
+    computedCalls++;
+    return origGetComputedStyle(el);
+  };
+  document.body.style.overflow = 'hidden';
+  assert.equal(wheel({ deltaY: 100 }).defaultPrevented, false);
+  assert.equal(window.ScrollGlide.isGliding(), false);
+  assert.equal(computedCalls, 0, 'inline body.style.overflow avoids getComputedStyle');
+
+  document.body.style.overflow = '';
+  flush(200, 1);
+  assert.equal(wheel({ deltaY: 100 }).defaultPrevented, true);
+  assert.equal(window.ScrollGlide.isGliding(), true);
+
+  computedCalls = 0;
+  document.body.style.overflow = 'hidden';
+  flush(16, 1);
+  assert.equal(wheel({ deltaY: 100 }).defaultPrevented, false, 'mid-gesture inline lock stops glide');
+  assert.equal(window.ScrollGlide.isGliding(), false);
+  assert.equal(computedCalls, 0, 'mid-gesture inline lock avoids getComputedStyle');
+});
+
+test('glide wheel: nested scrollable containers stay native until boundary and refresh on disconnect', () => {
+  const { window, document, flush } = glideEnv();
+  document.body.innerHTML = '<main style="height:5000px"><div id="box" style="overflow-y:auto"><p id="inner">x</p></div></main>';
+  const box = document.getElementById('box');
+  const inner = document.getElementById('inner');
+  let scrollTop = 0;
+  Object.defineProperty(box, 'scrollHeight', { value: 600, configurable: true });
+  Object.defineProperty(box, 'clientHeight', { value: 200, configurable: true });
+  Object.defineProperty(box, 'scrollTop', { get: () => scrollTop, set: (v) => { scrollTop = v; }, configurable: true });
+
+  const dispatchWheel = (target, deltaY) => {
+    const e = new window.WheelEvent('wheel', { bubbles: true, cancelable: true, deltaMode: 0, deltaY });
+    for (const key of ['ctrlKey', 'metaKey', 'shiftKey']) Object.defineProperty(e, key, { value: false });
+    target.dispatchEvent(e);
+    return e;
+  };
+
+  assert.equal(dispatchWheel(inner, 100).defaultPrevented, false, 'scrolls natively while box has room below');
+  assert.equal(window.ScrollGlide.isGliding(), false);
+
+  scrollTop = 400; // at bottom boundary
+  flush(16, 1);
+  assert.equal(dispatchWheel(inner, 100).defaultPrevented, true, 'hands off to page glide at bottom boundary');
+  assert.equal(window.ScrollGlide.isGliding(), true);
+
+  // Scrolling back up while box has room above stops glide and stays native
+  flush(16, 1);
+  assert.equal(dispatchWheel(inner, -100).defaultPrevented, false, 'scrolls natively upward while box has room above');
+  assert.equal(window.ScrollGlide.isGliding(), false);
+
+  // Disconnecting the cached scroller triggers a fresh lookup
+  const main = document.querySelector('main');
+  main.appendChild(inner);
+  box.remove();
+  flush(16, 1);
+  assert.equal(dispatchWheel(inner, -100).defaultPrevented, true, 'disconnected scroller refreshes ancestor cache');
+});
+
+test('glide wheel: ResizeObserver updates cached max scroll and re-clamps active glide target', () => {
+  const env = makeWindow();
+  const { window, document, flush } = env;
+  let observerCb = null;
+  window.ResizeObserver = class {
+    constructor(cb) { observerCb = cb; }
+    observe() {}
+    disconnect() {}
+  };
+  let docHeight = 5000;
+  document.body.innerHTML = '<main style="height:5000px"><p id="t">x</p></main>';
+  Object.defineProperty(document.documentElement, 'scrollHeight', { get: () => docHeight, configurable: true });
+  run(window, 'js/components/scroll-glide.js');
+
+  window.ScrollGlide.to(3000);
+  assert.equal(window.ScrollGlide.isGliding(), true);
+  assert.ok(observerCb, 'ResizeObserver registered on documentElement');
+
+  docHeight = 1400; // maxScroll becomes 1400 - 800 = 600
+  observerCb();
+  flush(16, 90);
+  assert.equal(window.scrollY, 600, 'target re-clamped to updated maxScroll');
+  assert.equal(window.ScrollGlide.isGliding(), false);
+});
+
+test('glide wheel: 5-tick wheel burst over 10-level DOM makes zero getComputedStyle calls on steady-state ticks', () => {
+  const env = makeWindow();
+  const { window, document, flush } = env;
+  let html = '<main style="height:5000px">';
+  for (let i = 0; i < 10; i++) html += `<div data-depth="${i}">`;
+  html += '<p id="deep">x</p>';
+  for (let i = 0; i < 10; i++) html += '</div>';
+  html += '</main>';
+  document.body.innerHTML = html;
+  Object.defineProperty(document.documentElement, 'scrollHeight', { value: 5000, configurable: true });
+
+  let computedCalls = 0;
+  const origGetComputedStyle = window.getComputedStyle.bind(window);
+  window.getComputedStyle = (el) => {
+    computedCalls++;
+    return origGetComputedStyle(el);
+  };
+  run(window, 'js/components/scroll-glide.js');
+
+  const deep = document.getElementById('deep');
+  const tick = () => {
+    const e = new window.WheelEvent('wheel', { bubbles: true, cancelable: true, deltaMode: 0, deltaY: 100 });
+    for (const key of ['ctrlKey', 'metaKey', 'shiftKey']) Object.defineProperty(e, key, { value: false });
+    deep.dispatchEvent(e);
+    return e;
+  };
+
+  // First tick populates per-gesture caches
+  assert.equal(tick().defaultPrevented, true);
+  assert.ok(computedCalls > 0, 'first tick inspects computed styles once');
+
+  // Steady-state ticks 2..5 must make zero getComputedStyle calls
+  computedCalls = 0;
+  for (let i = 0; i < 4; i++) {
+    flush(16, 1);
+    assert.equal(tick().defaultPrevented, true);
+  }
+  assert.equal(computedCalls, 0, 'steady-state wheel ticks make zero getComputedStyle calls');
+});
+
+test('glide wheel: 60-frame glide makes zero documentElement.scrollHeight reads inside animation frames', () => {
+  const env = makeWindow();
+  const { window, document, flush } = env;
+  document.body.innerHTML = '<main style="height:5000px"><p id="t">x</p></main>';
+  let scrollHeightReads = 0;
+  Object.defineProperty(document.documentElement, 'scrollHeight', {
+    get() {
+      scrollHeightReads++;
+      return 5000;
+    },
+    configurable: true
+  });
+  run(window, 'js/components/scroll-glide.js');
+
+  const e = new window.WheelEvent('wheel', { bubbles: true, cancelable: true, deltaMode: 0, deltaY: 600 });
+  for (const key of ['ctrlKey', 'metaKey', 'shiftKey']) Object.defineProperty(e, key, { value: false });
+  document.getElementById('t').dispatchEvent(e);
+  assert.equal(e.defaultPrevented, true);
+  assert.equal(window.ScrollGlide.isGliding(), true);
+
+  // Reset counter after glide start; all 60 animation frames should read scrollHeight 0 times
+  scrollHeightReads = 0;
+  flush(16, 60);
+  assert.equal(scrollHeightReads, 0, 'no scrollHeight reads during 60-frame glide');
+  assert.ok(window.scrollY > 550, `glided smoothly to ${window.scrollY}`);
+});
+
 /* ---- Command Deck ----------------------------------------------------- */
 
 function deckEnv() {

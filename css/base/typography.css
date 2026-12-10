@@ -134,12 +134,19 @@ pre code {
 
 a {
   color: var(--theme-primary);
-  text-decoration: none;
-  transition: color var(--duration-fast) var(--ease-out);
+  text-decoration-line: underline;
+  text-decoration-style: solid;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.22em;
+  text-decoration-skip-ink: auto;
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    text-decoration-thickness var(--duration-fast) var(--ease-out);
 }
 
 a:hover {
   color: var(--theme-primary-hover);
+  text-decoration-thickness: 2px;
 }
 
 a:active {
@@ -147,6 +154,7 @@ a:active {
 }
 
 a:focus-visible {
+  color: var(--theme-primary-hover);
   outline: 2px solid var(--theme-primary);
   outline-offset: 2px;
   border-radius: var(--rounded-sm);

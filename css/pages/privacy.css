@@ -133,17 +133,6 @@
     color: var(--theme-primary);
 }
 
-.privacy-section a {
-    text-decoration: underline;
-    color: var(--theme-primary);
-    transition: color var(--duration-200) var(--ease-out);
-}
-
-.privacy-section a:hover,
-.privacy-section a:focus {
-    color: var(--theme-primary-hover);
-}
-
 /* Quick Summary Grid */
 .privacy-summary {
     display: grid;

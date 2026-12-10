@@ -39,3 +39,48 @@ test('ip-check shows the owner what each address header says, behind the admin k
   });
   await t.close();
 });
+
+test('export reads views, bookings and playing concurrently', async () => {
+  const t = await boot();
+  await t.call('POST', '/v1/hit', { body: { path: '/about' } });
+  const delayMs = 80;
+  let inFlight = 0;
+  let maxInFlight = 0;
+
+  const track = async (fn) => {
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    try {
+      await new Promise((r) => setTimeout(r, delayMs));
+      return await fn();
+    } finally {
+      inFlight--;
+    }
+  };
+
+  const origPipeline = t.redis.pipeline;
+  t.redis.pipeline = async (list) => {
+    if (list[0]?.[0] === 'HGETALL' && list[0]?.[1] === 'v:paths') return track(() => origPipeline(list));
+    return origPipeline(list);
+  };
+
+  const origCommand = t.redis.command;
+  t.redis.command = async (args) => {
+    if (args[0] === 'ZRANGEBYSCORE' || (args[0] === 'GET' && args[1] === 'play:manual')) {
+      return track(() => origCommand(args));
+    }
+    return origCommand(args);
+  };
+
+  const started = performance.now();
+  const r = await t.call('GET', '/v1/export', { token: 'admin-secret' });
+  const elapsed = performance.now() - started;
+
+  assert.equal(r.status, 200);
+  assert.equal(r.body.views.paths['/about'], 1);
+  assert.ok(Array.isArray(r.body.bookings));
+  assert.equal(r.body.playing, null);
+  assert.equal(maxInFlight, 3, 'all three export store reads overlap in flight');
+  assert.ok(elapsed < delayMs * 2.5, `expected parallel latency < ${delayMs * 2.5}ms, got ${elapsed.toFixed(1)}ms`);
+  await t.close();
+});

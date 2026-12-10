@@ -17,7 +17,7 @@ const GLOBALS = [
   'window', 'document', 'navigator', 'location', 'history', 'performance',
   'requestAnimationFrame', 'cancelAnimationFrame', 'getComputedStyle',
   'IntersectionObserver', 'MutationObserver', 'DOMParser', 'CustomEvent',
-  'fetch', 'setTimeout', 'clearTimeout'
+  'NodeFilter', 'fetch', 'setTimeout', 'clearTimeout'
 ];
 
 function makeWindow({ reduced = true } = {}) {
@@ -128,6 +128,42 @@ test('digit odometer: builds one reel per digit and labels the number', async ()
   await tick(0);
   await tick(0);
   assert.equal(el.querySelectorAll('.odo-reel')[1].style.transform, 'translateY(-20%)');
+});
+
+/* ---- SplitText -------------------------------------------------------- */
+
+test('split text: exposes plain text via .sr-only, hides .split-word spans, removes aria-label, and preserves .word-jay', () => {
+  const { window, document } = makeWindow();
+  document.body.innerHTML =
+    '<p id="h" class="split-host" data-split="chars" data-split-manual aria-label="Ahhhh, Just Jay!">Ahhhh, Just <span class="word-jay">Jay!</span></p>';
+  run(window, 'js/components/split-text.js');
+  const host = document.getElementById('h');
+  assert.equal(host.hasAttribute('aria-label'), false, 'removes prohibited aria-label from <p> host');
+  const srNodes = host.querySelectorAll(':scope > .sr-only');
+  assert.equal(srNodes.length, 1, 'injects exactly one .sr-only span');
+  assert.equal(srNodes[0].textContent, 'Ahhhh, Just Jay!');
+  assert.equal(host.firstElementChild, srNodes[0], '.sr-only span is prepended first');
+  const words = host.querySelectorAll('.split-word');
+  assert.equal(words.length, 3, 'splits all three words');
+  for (const w of words) {
+    assert.equal(w.getAttribute('aria-hidden'), 'true', 'hides each .split-word span');
+  }
+  const jay = host.querySelector('.word-jay');
+  assert.ok(jay !== null, 'preserves .word-jay wrapper');
+  assert.equal(jay.textContent, 'Jay!');
+  assert.equal(jay.querySelectorAll('.split-word').length, 1);
+
+  // Re-splitting after destroy() must not duplicate .sr-only or re-split hidden/already-split text.
+  window.SplitText.destroy(host);
+  window.SplitText.split(host);
+  assert.equal(host.querySelectorAll(':scope > .sr-only').length, 1, 'no duplicate .sr-only after destroy/split');
+  assert.equal(host.querySelector(':scope > .sr-only').textContent, 'Ahhhh, Just Jay!');
+  assert.equal(host.querySelectorAll('.split-word').length, 3, 'no nested .split-word spans after destroy/split');
+  assert.equal(host.hasAttribute('aria-label'), false);
+
+  // Hero <p class="split-host"> elements in index.html must not carry aria-label.
+  const home = src('index.html');
+  assert.doesNotMatch(home, /<p[^>]*class="split-host"[^>]*aria-label=/, 'index.html split-host paragraphs omit aria-label');
 });
 
 /* ---- Commit Field ----------------------------------------------------- */

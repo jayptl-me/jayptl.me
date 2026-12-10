@@ -8,7 +8,7 @@
  * Host markup (written as plain text; JS does the splitting):
  *   <p class="split-host" data-split="chars" data-split-delay="55"
  *      data-split-duration="600" data-split-threshold="0.1"
- *      data-split-root-margin="0px" aria-label="Cross platform dev">
+ *      data-split-root-margin="0px">
  *     CROSS PLATFORM DEV
  *   </p>
  *
@@ -17,7 +17,8 @@
  * Completion: host gets [data-split-done] + a `splittext:done` CustomEvent
  * (mirrors onLetterAnimationComplete).
  *
- * Chars are aria-hidden; the host keeps the accessible name. Reduced motion
+ * Word spans are aria-hidden; a visually hidden .sr-only span exposes the
+ * plain text to assistive tech (no aria-label on host). Reduced motion
  * (or no IntersectionObserver): hosts render fully shown immediately.
  *
  * @file components/split-text.js
@@ -64,6 +65,17 @@
         return word;
     }
 
+    function isInsideSplitOrSr(node, host) {
+        var el = node.parentNode;
+        while (el && el !== host) {
+            if (el.classList && (el.classList.contains('sr-only') || el.classList.contains('split-word'))) {
+                return true;
+            }
+            el = el.parentNode;
+        }
+        return false;
+    }
+
     /* Split every text node under host into word/char spans (keeps
        wrapper elements such as .word-jay intact). */
     function split(host) {
@@ -72,9 +84,15 @@
         }
         var opts = readOpts(host);
         var doc = host.ownerDocument;
+        var existingSr = host.querySelector(':scope > .sr-only');
+        var srText = existingSr ? existingSr.textContent : host.textContent.replace(/\s+/g, ' ').trim();
         var walker = doc.createTreeWalker(host, NodeFilter.SHOW_TEXT, null);
         var nodes = [];
-        while (walker.nextNode()) nodes.push(walker.currentNode);
+        while (walker.nextNode()) {
+            if (!isInsideSplitOrSr(walker.currentNode, host)) {
+                nodes.push(walker.currentNode);
+            }
+        }
 
         var units = [];
         nodes.forEach(function (node) {
@@ -103,9 +121,19 @@
             node.parentNode.replaceChild(frag, node);
         });
 
-        if (!host.hasAttribute('aria-label')) {
-            host.setAttribute('aria-label', host.textContent.replace(/\s+/g, ' ').trim());
+        if (units.length === 0) {
+            units = Array.prototype.slice.call(
+                host.querySelectorAll(opts.type === 'words' ? '.split-word' : '.split-char')
+            );
         }
+
+        if (!existingSr && srText) {
+            var sr = doc.createElement('span');
+            sr.className = 'sr-only';
+            sr.textContent = srText;
+            host.insertBefore(sr, host.firstChild);
+        }
+        host.removeAttribute('aria-label');
 
         var state = {
             host: host,

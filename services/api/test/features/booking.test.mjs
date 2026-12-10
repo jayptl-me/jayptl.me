@@ -323,3 +323,49 @@ test('a lost concurrency race does not consume the global daily quota', async ()
   assert.equal(t.google.busyCalls.length, busyBefore, 'early blocked check avoids querying calendar');
   await t.close();
 });
+
+test('slots fetches calendar busy time and stored bookings concurrently', async () => {
+  const t = await boot();
+  // Warm up Intl/slot formatting before timing.
+  await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28');
+  const delayMs = 100;
+  let inFlight = 0;
+  let maxInFlight = 0;
+
+  const origBusy = t.google.busy;
+  t.google.busy = async (...args) => {
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    try {
+      await new Promise((r) => setTimeout(r, delayMs));
+      return await origBusy(...args);
+    } finally {
+      inFlight--;
+    }
+  };
+
+  const origCommand = t.redis.command;
+  t.redis.command = async (args) => {
+    if (args[0] === 'ZRANGEBYSCORE') {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      try {
+        await new Promise((r) => setTimeout(r, delayMs));
+        return await origCommand(args);
+      } finally {
+        inFlight--;
+      }
+    }
+    return origCommand(args);
+  };
+
+  const started = performance.now();
+  const r = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28');
+  const elapsed = performance.now() - started;
+
+  assert.equal(r.status, 200);
+  assert.ok(r.body.slots.length > 0);
+  assert.equal(maxInFlight, 2, 'google.busy and store.bookingsBetween overlap in flight');
+  assert.ok(elapsed < delayMs * 1.85, `expected parallel latency < ${delayMs * 1.85}ms, got ${elapsed.toFixed(1)}ms`);
+  await t.close();
+});

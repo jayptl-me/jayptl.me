@@ -43,6 +43,19 @@ function parseDay(text, suffix) {
 // How often the tick asks the calendar about upcoming calls (declines,
 // events deleted by hand). Cheap: one read per upcoming call.
 const SYNC_EVERY_MS = 10 * 60000;
+const JOB_CONCURRENCY = 5;
+
+async function runConcurrent(items, limit, fn) {
+  if (!items.length) return;
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const item = items[next++];
+      await fn(item);
+    }
+  });
+  await Promise.all(workers);
+}
 
 function createBooking(ctx) {
   const { config, store, google, now, log, need, limit, allow, ipOf } = ctx;
@@ -77,8 +90,10 @@ function createBooking(ctx) {
 
   async function computeSlots(fromMs, toMs) {
     const rules = config.booking;
-    const busy = await google.busy(fromMs, toMs, rules.timeZone);
-    const ours = await store.bookingsBetween(fromMs - 86400000, toMs + 86400000);
+    const [busy, ours] = await Promise.all([
+      google.busy(fromMs, toMs, rules.timeZone),
+      store.bookingsBetween(fromMs - 86400000, toMs + 86400000)
+    ]);
     // Our own bookings block their slots at once, even before the
     // calendar's free/busy reflects the new event.
     return openSlots(rules, {
@@ -93,10 +108,10 @@ function createBooking(ctx) {
     if (t - lastSync < SYNC_EVERY_MS) return;
     lastSync = t;
     const upcoming = await store.bookingsBetween(t, t + config.booking.horizonDays * 86400000);
-    for (const b of upcoming) {
+    await runConcurrent(upcoming, JOB_CONCURRENCY, async (b) => {
       try {
         const state = await google.attendance(b.eventId, b.email);
-        if (state === 'ok') continue;
+        if (state === 'ok') return;
         if (state === 'declined') await google.deleteEvent(b.eventId, { notify: false });
         await store.deleteBooking(b, emailKey(b.email));
         result.released++;
@@ -104,7 +119,7 @@ function createBooking(ctx) {
         log('calendar sync failed', b.id, e.message);
         result.errors++;
       }
-    }
+    });
   }
 
   /**
@@ -116,8 +131,8 @@ function createBooking(ctx) {
     const lead = config.booking.meetLeadMinutes * 60000;
     const len = config.booking.slotMinutes * 60000;
     const soon = await store.bookingsBetween(t - len + 1, t + lead);
-    for (const b of soon) {
-      if (b.meet) continue;
+    const pending = soon.filter((b) => !b.meet);
+    await runConcurrent(pending, JOB_CONCURRENCY, async (b) => {
       try {
         const link = await google.addMeet(b.eventId, 'jayptl-' + b.id);
         await store.setMeet(b, link);
@@ -126,16 +141,16 @@ function createBooking(ctx) {
         log('meet link failed', b.id, e.message);
         result.errors++;
       }
-    }
+    });
   }
 
   /** Guest data is deleted keepDays after the call. */
   async function cleanup(t, result) {
     const cutoff = t - config.booking.keepDays * DAY_MS;
     const old = await store.bookingsBetween(0, cutoff);
-    for (const b of old) {
-      await store.deleteBooking(b, emailKey(b.email));
-      result.cleaned++;
+    if (old.length) {
+      await store.deleteBookings(old.map((b) => ({ booking: b, emailHash: emailKey(b.email) })));
+      result.cleaned += old.length;
     }
     // Bookings the store already expired on its own leave only their id
     // in the start index; drop those too.

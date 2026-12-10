@@ -49,3 +49,29 @@ test('a Meet link written after a cancel cannot leave a record without an expiry
   await store.setMeet(b, 'https://meet.example/x');
   assert.equal(redis.expiresAt.get('bk:b1'), b.end + 30 * DAY);
 });
+
+test('deleteBookings removes many bookings in one Redis pipeline and skips empty lists', async () => {
+  const redis = fakeRedis();
+  const store = createStore(redis, { keepDays: 30 });
+  const entries = [];
+  for (let i = 0; i < 5; i++) {
+    const b = booking(i);
+    const emailHash = 'hash-' + i;
+    await store.saveBooking(b, emailHash);
+    entries.push({ booking: b, emailHash });
+  }
+
+  const beforeEmpty = redis.calls;
+  await store.deleteBookings([]);
+  assert.equal(redis.calls, beforeEmpty, 'empty list makes no Redis calls');
+
+  const before = redis.calls;
+  await store.deleteBookings(entries);
+  assert.equal(redis.calls - before, 1, 'all deletes sent in a single pipeline');
+  assert.equal((await store.bookingsBetween(0, '+inf')).length, 0);
+  assert.equal([...redis.hashes.keys()].filter((k) => k.startsWith('bk:')).length, 0);
+  assert.equal((redis.zsets.get('bk:start') || new Map()).size, 0);
+  for (const { emailHash } of entries) {
+    assert.equal((redis.sets.get('bk:email:' + emailHash) || new Set()).size, 0);
+  }
+});

@@ -859,7 +859,7 @@ html[data-theme="dark"] .reveal-stepper.progress-100::after {
 .stepper-dots {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 16px;
 }
 
 .stepper-dot {
@@ -880,11 +880,11 @@ html[data-theme="dark"] .reveal-stepper.progress-100::after {
     transform 200ms var(--ease-snap);
 }
 
-/* Hit area: 24px, and 44px tall on phones (see below). */
+/* Hit area: 24x24px (6px padding box + 9px inset on each side), and 44px tall on phones (see below). */
 .stepper-dot::after {
   content: '';
   position: absolute;
-  inset: -8px;
+  inset: -9px;
   border-radius: 9999px;
 }
 
@@ -1503,15 +1503,11 @@ html[data-theme="light"] .stepper-dot.active:focus-visible {
     0 4px 12px rgba(var(--primary-500-rgb, 33, 150, 243), 0.35) !important;
 }
 
-/* Phones: thumb-sized step dots (UI system round 2026-09-30). The dots
-   spread to a 24px pitch and each hit area is 44px tall and as wide as the
-   pitch, so neighbouring targets never overlap. */
+/* Phones: thumb-sized step dots (UI system round 2026-09-30). The base 24px
+   pitch is inherited; each hit area expands vertically to 44px tall while
+   staying 24px wide so neighbouring targets never overlap. */
 @media (max-width: 599.98px) {
-  .stepper-dots {
-    gap: 16px;
-  }
-
   .stepper-dot::after {
-    inset: -18px -8px;
+    inset: -19px -9px;
   }
 }

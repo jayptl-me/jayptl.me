@@ -161,9 +161,27 @@ test('js bundle: bundleJsInDist writes bundle and skips HTML files without share
 });
 
 test('js bundle: real SHELL_SCRIPTS list keeps mount.js before footer-landscape.js and all mounted components', () => {
-  assert.equal(SHELL_SCRIPTS.length, 27);
+  assert.equal(SHELL_SCRIPTS.length, 28);
   const mountIdx = SHELL_SCRIPTS.indexOf('/js/components/mount.js');
   assert.ok(mountIdx >= 0, 'mount.js must be in SHELL_SCRIPTS');
+
+  const dialogFocusIdx = SHELL_SCRIPTS.indexOf('/js/components/dialog-focus.js');
+  assert.ok(dialogFocusIdx >= 0, 'dialog-focus.js must be in SHELL_SCRIPTS');
+  assert.ok(
+    dialogFocusIdx < SHELL_SCRIPTS.indexOf('/js/components/consent-banner.js'),
+    'dialog-focus.js must come before consent-banner.js in SHELL_SCRIPTS'
+  );
+
+  const cursorIdx = SHELL_SCRIPTS.indexOf('/js/components/custom-cursor.js');
+  assert.ok(cursorIdx >= 0, 'custom-cursor.js must be in SHELL_SCRIPTS');
+  assert.ok(
+    cursorIdx > SHELL_SCRIPTS.indexOf('/js/components/audio-score.js'),
+    'custom-cursor.js must come after audio-score.js in SHELL_SCRIPTS'
+  );
+  assert.ok(
+    cursorIdx < SHELL_SCRIPTS.indexOf('/js/components/doodle.js'),
+    'custom-cursor.js must come before doodle.js in SHELL_SCRIPTS'
+  );
 
   const mounted = [
     '/js/components/footer-landscape.js',
@@ -195,7 +213,7 @@ test('js bundle: built dist/js/shell.bundle.js exists and preserves dependency o
   const bundlePath = path.join(dist, 'js/shell.bundle.js');
   assert.ok(fs.existsSync(bundlePath), 'dist/js/shell.bundle.js must exist after build');
   const built = fs.readFileSync(bundlePath, 'utf8');
-  assert.ok(built.length > 50000, 'shell.bundle.js should contain all 27 shell scripts');
+  assert.ok(built.length > 50000, 'shell.bundle.js should contain all 28 shell scripts');
 
   // Verify Mount is defined before footer-landscape registers with it (survives Terser minification).
   const mountDef = built.indexOf('window.Mount=');

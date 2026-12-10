@@ -26,10 +26,18 @@ test('asset policy: named root files ship, unnamed ones do not', () => {
 test('asset policy: project imagery is per filename, not per folder', () => {
   assert.ok(ships('case-studies/aviz-health/hero.jpg'));
   assert.ok(ships('case-studies/aviz-health/cover-desktop-480.jpg'));
+  assert.ok(ships('case-studies/aviz-health/cover-desktop-480.avif'));
+  assert.ok(ships('case-studies/aviz-health/cover-desktop-960.webp'));
   assert.ok(ships('projects/thhiya/cover-phone.jpg'));
+  assert.ok(ships('projects/thhiya/cover-phone-150.avif'));
+  assert.ok(ships('projects/thhiya/cover-phone-300.webp'));
+  assert.ok(ships('projects/whyknot/card-cover-360.avif'));
+  assert.ok(ships('projects/whyknot/card-cover-720.webp'));
   // The same folders hold review screenshots that no page links.
   assert.equal(ships('case-studies/aviz-health/gallery/desktop-01.jpg'), false);
   assert.equal(ships('case-studies/aviz-health/08-admin-verify-partners.png'), false);
+  assert.equal(ships('case-studies/swalook-crm/05-crm-billing-demo.webp'), false);
+  assert.equal(ships('case-studies/aviz-health/cover-desktop.png'), false);
   assert.equal(ships('projects/whyknot/notes.txt'), false);
 });
 

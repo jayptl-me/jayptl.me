@@ -306,3 +306,13 @@ test('www host with legacy path redirects directly to apex canonical path', asyn
   assert.equal(res.headers.get('location'), 'https://jayptl.me/about?ref=twitter');
 });
 
+test('server returns image/avif for .avif assets and image/webp for .webp assets', async () => {
+  const avif = await get('/assets/case-studies/aviz-health/deck/emergency-dispatch-640.avif');
+  assert.equal(avif.status, 200);
+  assert.equal(avif.headers.get('content-type'), 'image/avif');
+
+  const webp = await get('/assets/case-studies/aviz-health/deck/emergency-dispatch-640.webp');
+  assert.equal(webp.status, 200);
+  assert.equal(webp.headers.get('content-type'), 'image/webp');
+});
+

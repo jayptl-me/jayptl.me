@@ -7,16 +7,55 @@
  */
 
 const DAY_MS = 86400000;
+const MAX_FORMATTERS = 64;
+const WEEKDAYS = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+const offsetFormatters = new Map();
+const dateFormatters = new Map();
+
+function offsetFormatter(timeZone) {
+  let fmt = offsetFormatters.get(timeZone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat('en-US', {
+      timeZone, hourCycle: 'h23',
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit'
+    });
+    if (offsetFormatters.size >= MAX_FORMATTERS) {
+      offsetFormatters.delete(offsetFormatters.keys().next().value);
+    }
+    offsetFormatters.set(timeZone, fmt);
+  }
+  return fmt;
+}
+
+function dateFormatter(timeZone) {
+  let fmt = dateFormatters.get(timeZone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat('en-US', {
+      timeZone, year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short'
+    });
+    if (dateFormatters.size >= MAX_FORMATTERS) {
+      dateFormatters.delete(dateFormatters.keys().next().value);
+    }
+    dateFormatters.set(timeZone, fmt);
+  }
+  return fmt;
+}
 
 /** Offset of a time zone from UTC at a given instant, in minutes. */
 function zoneOffset(timeZone, atMs) {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone, hourCycle: 'h23',
-    year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', second: '2-digit'
-  }).formatToParts(new Date(atMs));
-  const get = (t) => Number(parts.find((p) => p.type === t).value);
-  const asUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
+  let year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0;
+  for (const p of offsetFormatter(timeZone).formatToParts(atMs)) {
+    switch (p.type) {
+      case 'year': year = Number(p.value); break;
+      case 'month': month = Number(p.value); break;
+      case 'day': day = Number(p.value); break;
+      case 'hour': hour = Number(p.value); break;
+      case 'minute': minute = Number(p.value); break;
+      case 'second': second = Number(p.value); break;
+    }
+  }
+  const asUtc = Date.UTC(year, month - 1, day, hour, minute, second);
   return Math.round((asUtc - atMs) / 60000);
 }
 
@@ -30,12 +69,21 @@ function zonedToUtc(timeZone, y, m, d, hh, mm) {
 
 /** Wall-clock calendar date { y, m, d, weekday } of an instant in a zone. */
 function zonedDate(timeZone, atMs) {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone, year: 'numeric', month: 'numeric', day: 'numeric', weekday: 'short'
-  }).formatToParts(new Date(atMs));
-  const get = (t) => parts.find((p) => p.type === t).value;
-  const days = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-  return { y: Number(get('year')), m: Number(get('month')), d: Number(get('day')), weekday: days[get('weekday')] };
+  let y = 0, m = 0, d = 0, weekday = 0;
+  for (const p of dateFormatter(timeZone).formatToParts(atMs)) {
+    switch (p.type) {
+      case 'year': y = Number(p.value); break;
+      case 'month': m = Number(p.value); break;
+      case 'day': d = Number(p.value); break;
+      case 'weekday': weekday = WEEKDAYS[p.value]; break;
+    }
+  }
+  return { y, m, d, weekday };
+}
+
+function dayKey(timeZone, atMs) {
+  const { y, m, d } = zonedDate(timeZone, atMs);
+  return `${y}-${m}-${d}`;
 }
 
 function parseWindow(text) {
@@ -44,25 +92,61 @@ function parseWindow(text) {
   return { from: Number(m[1]) * 60 + Number(m[2]), to: Number(m[3]) * 60 + Number(m[4]) };
 }
 
+function collectCandidates(rules, fromMs, toMs, dayKeys) {
+  const windows = rules.hours.map(parseWindow);
+  const seen = new Set();
+  const step = rules.slotMinutes;
+  for (let t = fromMs - DAY_MS; t <= toMs + DAY_MS; t += DAY_MS) {
+    const { y, m, d, weekday } = zonedDate(rules.timeZone, t);
+    if (!rules.days.includes(weekday)) continue;
+    const dateStr = dayKeys ? `${y}-${m}-${d}` : '';
+    for (const w of windows) {
+      for (let min = w.from; min + step <= w.to; min += step) {
+        const hh = Math.floor(min / 60);
+        const mm = min % 60;
+        if (dayKeys) {
+          const guess = Date.UTC(y, m - 1, d, hh, mm);
+          const off1 = zoneOffset(rules.timeZone, guess);
+          const first = guess - off1 * 60000;
+          const off2 = zoneOffset(rules.timeZone, first);
+          const start = guess - off2 * 60000;
+          if (start >= fromMs && start < toMs && !seen.has(start)) {
+            seen.add(start);
+            dayKeys.set(start, (off1 === off2 && hh >= 0 && hh < 24) ? dateStr : dayKey(rules.timeZone, start));
+          }
+        } else {
+          const start = zonedToUtc(rules.timeZone, y, m, d, hh, mm);
+          if (start >= fromMs && start < toMs) seen.add(start);
+        }
+      }
+    }
+  }
+  return [...seen].sort((a, b) => a - b);
+}
+
 /**
  * Every candidate slot start (ms) between fromMs and toMs, before any
  * calendar check.
  */
 function candidates(rules, fromMs, toMs) {
-  const windows = rules.hours.map(parseWindow);
-  const out = [];
-  const step = rules.slotMinutes;
-  for (let t = fromMs - DAY_MS; t <= toMs + DAY_MS; t += DAY_MS) {
-    const { y, m, d, weekday } = zonedDate(rules.timeZone, t);
-    if (!rules.days.includes(weekday)) continue;
-    for (const w of windows) {
-      for (let min = w.from; min + step <= w.to; min += step) {
-        const start = zonedToUtc(rules.timeZone, y, m, d, Math.floor(min / 60), min % 60);
-        if (start >= fromMs && start < toMs && !out.includes(start)) out.push(start);
-      }
+  return collectCandidates(rules, fromMs, toMs, null);
+}
+
+function mergeBusy(busy, buf) {
+  if (busy.length === 0) return [];
+  const expanded = busy.map((b) => ({ start: b.start - buf, end: b.end + buf }));
+  expanded.sort((a, b) => a.start - b.start || a.end - b.end);
+  const merged = [expanded[0]];
+  for (let i = 1; i < expanded.length; i++) {
+    const cur = expanded[i];
+    const last = merged[merged.length - 1];
+    if (cur.start <= last.end) {
+      if (cur.end > last.end) last.end = cur.end;
+    } else {
+      merged.push(cur);
     }
   }
-  return out.sort((a, b) => a - b);
+  return merged;
 }
 
 /**
@@ -75,20 +159,27 @@ function openSlots(rules, { nowMs, fromMs, toMs, busy = [], taken = [] }) {
   const latest = nowMs + rules.horizonDays * DAY_MS;
   const from = Math.max(fromMs, earliest);
   const to = Math.min(toMs, latest);
-  if (to <= from) return [];
+  if (to <= from || rules.maxPerDay <= 0) return [];
   const len = rules.slotMinutes * 60000;
   const buf = rules.bufferMinutes * 60000;
-  const perDay = {};
+  const perDay = new Map();
   for (const t of taken) {
-    const key = JSON.stringify(zonedDate(rules.timeZone, t));
-    perDay[key] = (perDay[key] || 0) + 1;
+    const key = dayKey(rules.timeZone, t);
+    perDay.set(key, (perDay.get(key) || 0) + 1);
   }
-  return candidates(rules, from, to).filter((start) => {
+  const dayKeys = perDay.size > 0 ? new Map() : null;
+  const slots = collectCandidates(rules, from, to, dayKeys);
+  const merged = mergeBusy(busy, buf);
+  const out = [];
+  let bi = 0;
+  for (const start of slots) {
     const end = start + len;
-    if (busy.some((b) => start < b.end + buf && end > b.start - buf)) return false;
-    const key = JSON.stringify(zonedDate(rules.timeZone, start));
-    return (perDay[key] || 0) < rules.maxPerDay;
-  });
+    while (bi < merged.length && merged[bi].end <= start) bi++;
+    if (bi < merged.length && merged[bi].start < end) continue;
+    if (dayKeys && (perDay.get(dayKeys.get(start)) || 0) >= rules.maxPerDay) continue;
+    out.push(start);
+  }
+  return out;
 }
 
 module.exports = { zoneOffset, zonedToUtc, zonedDate, candidates, openSlots, DAY_MS };

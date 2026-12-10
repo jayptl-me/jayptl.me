@@ -39,6 +39,7 @@
 
 /* ---- Marker-highlight text band (flat fill, hard edges) ------------- */
 .marker-highlight {
+  color: var(--theme-text);
   background: var(--marker-band);
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;

@@ -92,7 +92,6 @@
     font-family: var(--font-mono);
     font-size: 0.75rem;
     font-variant-numeric: tabular-nums;
-    opacity: 0.75;
 }
 
 @media (hover: hover) and (pointer: fine) {

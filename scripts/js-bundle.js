@@ -1,0 +1,165 @@
+'use strict';
+
+/**
+ * Build-time shared shell JavaScript bundler.
+ *
+ * Concatenates the site's 27 shared deferred shell scripts in deterministic
+ * dependency order into dist/js/shell.bundle.js and rewrites built HTML pages
+ * to load that single bundle instead of 27 separate requests. Source files in
+ * js/ and source HTML templates stay split for local development and testing.
+ */
+
+const fs = require('fs');
+const path = require('path');
+
+const SHELL_BUNDLE_URL = '/js/shell.bundle.js';
+
+// Deterministic dependency order for the 27 deferred shell scripts loaded by
+// every page. Notably, mount.js precedes footer-landscape.js and all other
+// Mount-registered components; sound-manager.js precedes audio-toggle.js,
+// audio-score.js, doodle.js, command-deck.js, talk-chip.js, and control-dock.js;
+// site-api.js and digit-odometer.js precede view-counter.js.
+const SHELL_SCRIPTS = [
+  '/js/components/navbar.js',
+  '/js/components/console-hello.js',
+  '/js/components/custom-cursor.js',
+  '/js/components/pixel-swap.js',
+  '/js/components/page-transition.js',
+  '/js/components/page-router.js',
+  '/js/components/theme-toggle.js',
+  '/js/components/consent-banner.js',
+  '/js/components/analytics.js',
+  '/js/components/sound-manager.js',
+  '/js/components/audio-toggle.js',
+  '/js/components/audio-score.js',
+  '/js/components/doodle.js',
+  '/js/components/mount.js',
+  '/js/components/footer-landscape.js',
+  '/js/components/arrive.js',
+  '/js/components/ink-status.js',
+  '/js/components/press-state.js',
+  '/js/components/site-api.js',
+  '/js/components/ink-mark.js',
+  '/js/components/scroll-glide.js',
+  '/js/components/command-deck.js',
+  '/js/components/talk-chip.js',
+  '/js/components/edge-blur.js',
+  '/js/components/control-dock.js',
+  '/js/components/digit-odometer.js',
+  '/js/components/view-counter.js'
+];
+
+const SCRIPT_TAG_PATTERN = /([ \t]*)<script\b([^>]*)><\/script>([ \t]*\r?\n)?/gi;
+
+function fail(message) {
+  throw new Error(`JS bundle: ${message}`);
+}
+
+function walkHtml(dir, out) {
+  for (const name of fs.readdirSync(dir)) {
+    const full = path.join(dir, name);
+    const stat = fs.statSync(full);
+    if (stat.isDirectory()) {
+      walkHtml(full, out);
+    } else if (name.endsWith('.html')) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+function bundleShellJs(root, scripts = SHELL_SCRIPTS) {
+  const parts = [];
+  const included = [];
+  for (const url of scripts) {
+    const rel = url.replace(/^\//, '');
+    const source = path.join(root, rel);
+    let body;
+    try {
+      body = fs.readFileSync(source, 'utf8');
+    } catch (error) {
+      fail(`cannot read ${source}: ${error.message}`);
+    }
+    const trimmed = body.trim();
+    const safeBody = trimmed.endsWith(';') ? trimmed : `${trimmed};`;
+    parts.push(`/* bundled from ${rel} */\n${safeBody}`);
+    included.push(source);
+  }
+  return {
+    js: `${parts.join('\n')}\n`,
+    included
+  };
+}
+
+function parseDeferredLocalSrc(attrs) {
+  if (!/\bdefer\b/i.test(attrs)) return null;
+  const srcMatch = attrs.match(/\bsrc=(["'])(\/js\/[^"']+)\1/i);
+  return srcMatch ? srcMatch[2] : null;
+}
+
+function rewriteHtmlScripts(html, options = {}) {
+  const scripts = options.scripts || SHELL_SCRIPTS;
+  const bundleUrl = options.bundleUrl || SHELL_BUNDLE_URL;
+  const scriptSet = new Set(scripts);
+
+  let replacedFirst = false;
+  let matched = 0;
+
+  const next = html.replace(SCRIPT_TAG_PATTERN, (full, indent, attrs, newline) => {
+    const src = parseDeferredLocalSrc(attrs);
+    if (!src || !scriptSet.has(src)) return full;
+    matched += 1;
+    if (!replacedFirst) {
+      replacedFirst = true;
+      return `${indent}<script defer src="${bundleUrl}"></script>${newline || ''}`;
+    }
+    return '';
+  });
+
+  return {
+    html: next,
+    matched,
+    removed: matched > 0 ? matched - 1 : 0
+  };
+}
+
+function bundleJsInDist(options) {
+  const distDir = options.distDir;
+  const root = options.root;
+  const scripts = options.scripts || SHELL_SCRIPTS;
+  const bundleUrl = options.bundleUrl || SHELL_BUNDLE_URL;
+
+  const { js, included } = bundleShellJs(root, scripts);
+  const bundleTarget = path.join(distDir, bundleUrl.replace(/^\//, ''));
+  fs.mkdirSync(path.dirname(bundleTarget), { recursive: true });
+  fs.writeFileSync(bundleTarget, js);
+
+  const htmlFiles = walkHtml(distDir, []);
+  let pages = 0;
+  let removedTags = 0;
+
+  for (const file of htmlFiles) {
+    const original = fs.readFileSync(file, 'utf8');
+    const result = rewriteHtmlScripts(original, { scripts, bundleUrl });
+    if (result.matched > 0) {
+      fs.writeFileSync(file, result.html);
+      pages += 1;
+      removedTags += result.removed;
+    }
+  }
+
+  return {
+    bundle: bundleUrl,
+    scripts: included.length,
+    pages,
+    removedTags
+  };
+}
+
+module.exports = {
+  SHELL_BUNDLE_URL,
+  SHELL_SCRIPTS,
+  bundleShellJs,
+  rewriteHtmlScripts,
+  bundleJsInDist
+};

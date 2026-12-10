@@ -68,9 +68,9 @@
 /* ---- Looks ------------------------------------------------------------ */
 
 .pill-btn.pill-btn--filled {
-    --pill-ink: var(--sf-panel);
+    --pill-ink: var(--sf-accent-ink);
     background: var(--sf-accent);
-    color: var(--sf-panel);
+    color: var(--sf-accent-ink);
     box-shadow: var(--sf-pill-shadow);
 }
 
@@ -111,7 +111,7 @@ html[data-theme="dark"] .pill-btn.pill-btn--filled {
    the look selectors carry two classes, and link states one more. */
 a.pill-btn.pill-btn--filled:hover,
 a.pill-btn.pill-btn--filled:focus-visible {
-    color: var(--sf-panel);
+    color: var(--sf-accent-ink);
 }
 
 html[data-theme="dark"] a.pill-btn.pill-btn--filled:hover,

@@ -32,16 +32,17 @@ html {
   --text-primary: var(--neutral-900);
 
   /* Primary stays blue, accent turquoise adds energy */
-  --theme-primary: var(--primary-500);
-  --theme-primary-hover: var(--primary-600);
-  --theme-primary-active: var(--primary-700);
+  --theme-primary: var(--primary-800);
+  --theme-primary-hover: var(--primary-900);
+  --theme-primary-active: var(--primary-900);
   --theme-primary-light: var(--primary-100);
 
   /* Accent tokens for light mode stay aligned with blue primary */
-  --theme-accent: var(--primary-600);
-  --theme-accent-hover: var(--primary-700);
-  --theme-accent-active: var(--primary-800);
+  --theme-accent: var(--primary-800);
+  --theme-accent-hover: var(--primary-900);
+  --theme-accent-active: var(--primary-900);
   --theme-accent-soft: var(--primary-50);
+  --hud-label: var(--primary-800);
 
   --theme-border: var(--neutral-200);
   --theme-border-strong: var(--neutral-300);
@@ -122,9 +123,9 @@ html[data-theme="light"] {
   --theme-text-muted: #595959;
   --text-primary: var(--neutral-900);
 
-  --theme-primary: var(--primary-500);
-  --theme-primary-hover: var(--primary-600);
-  --theme-primary-active: var(--primary-700);
+  --theme-primary: var(--primary-800);
+  --theme-primary-hover: var(--primary-900);
+  --theme-primary-active: var(--primary-900);
   --theme-primary-light: var(--primary-100);
 
   --theme-border: var(--neutral-200);
@@ -139,9 +140,9 @@ html[data-theme="light"] {
   --theme-shadow: var(--shadow);
   --theme-shadow-elevated: var(--shadow-lg);
 
-  --theme-accent: var(--primary-600);
-  --theme-accent-hover: var(--primary-700);
-  --theme-accent-active: var(--primary-800);
+  --theme-accent: var(--primary-800);
+  --theme-accent-hover: var(--primary-900);
+  --theme-accent-active: var(--primary-900);
   --theme-accent-soft: var(--primary-50);
 
   --theme-gradient-primary: linear-gradient(135deg, var(--primary-600), var(--primary-400));
@@ -160,7 +161,7 @@ html[data-theme="light"] {
   --theme-icon-glow-rgb: var(--primary-500-rgb);
 
   /* HUD mono labels + readouts (Light Mode: brand blue & neutral) */
-  --hud-label: var(--primary-600);
+  --hud-label: var(--primary-800);
   --hud-label-dim: var(--neutral-500);
   --hud-readout: var(--neutral-800);
   --hud-bracket: var(--primary-500);
@@ -393,7 +394,7 @@ html[data-theme="light"] {
   --ink-hand: var(--neutral-700);
   --doodle-line: rgba(var(--primary-500-rgb), 0.55);
   --marker-band: rgba(var(--primary-500-rgb), 0.16);
-  --hud-label: var(--primary-600);
+  --hud-label: var(--primary-800);
   --hud-label-dim: var(--neutral-500);
   --hud-readout: var(--neutral-800);
   --hud-bracket: var(--primary-500);

@@ -3,9 +3,9 @@
 /**
  * Build-time shared shell JavaScript bundler.
  *
- * Concatenates the site's 27 shared deferred shell scripts in deterministic
+ * Concatenates the site's 28 shared deferred shell scripts in deterministic
  * dependency order into dist/js/shell.bundle.js and rewrites built HTML pages
- * to load that single bundle instead of 27 separate requests. Source files in
+ * to load that single bundle instead of 28 separate requests. Source files in
  * js/ and source HTML templates stay split for local development and testing.
  */
 
@@ -14,7 +14,7 @@ const path = require('path');
 
 const SHELL_BUNDLE_URL = '/js/shell.bundle.js';
 
-// Deterministic dependency order for the 27 deferred shell scripts loaded by
+// Deterministic dependency order for the 28 deferred shell scripts loaded by
 // every page. Notably, mount.js precedes footer-landscape.js and all other
 // Mount-registered components; sound-manager.js precedes audio-toggle.js,
 // audio-score.js, doodle.js, command-deck.js, talk-chip.js, and control-dock.js;
@@ -22,16 +22,17 @@ const SHELL_BUNDLE_URL = '/js/shell.bundle.js';
 const SHELL_SCRIPTS = [
   '/js/components/navbar.js',
   '/js/components/console-hello.js',
-  '/js/components/custom-cursor.js',
   '/js/components/pixel-swap.js',
   '/js/components/page-transition.js',
   '/js/components/page-router.js',
   '/js/components/theme-toggle.js',
+  '/js/components/dialog-focus.js',
   '/js/components/consent-banner.js',
   '/js/components/analytics.js',
   '/js/components/sound-manager.js',
   '/js/components/audio-toggle.js',
   '/js/components/audio-score.js',
+  '/js/components/custom-cursor.js',
   '/js/components/doodle.js',
   '/js/components/mount.js',
   '/js/components/footer-landscape.js',

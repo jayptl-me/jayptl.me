@@ -459,8 +459,10 @@
 
     function onKeydown(e) {
         if (e.key === 'Escape') {
-            e.preventDefault();
-            close(false);
+            if (!window.DialogFocus) {
+                e.preventDefault();
+                close(false);
+            }
         } else if (e.key === 'ArrowDown') {
             e.preventDefault();
             setActive(active + 1, true);
@@ -473,14 +475,9 @@
         } else if (e.key === 'End' && e.ctrlKey) {
             e.preventDefault();
             setActive(items.length - 1, true);
-        } else if (e.key === 'Enter') {
+        } else if (e.key === 'Enter' && document.activeElement === input) {
             e.preventDefault();
             run(active);
-        } else if (e.key === 'Tab') {
-            // Two stops inside: the field and the Esc cap.
-            var esc = root.querySelector('.deck-esc');
-            e.preventDefault();
-            (document.activeElement === input ? esc : input).focus();
         }
     }
 
@@ -502,7 +499,13 @@
             return;
         }
         isOpen = true;
-        opener = document.activeElement;
+        if (window.DialogFocus) {
+            window.DialogFocus.activate(root.querySelector('.deck-panel') || root, {
+                onClose: function () { close(false); }
+            });
+        } else {
+            opener = document.activeElement;
+        }
         try {
             if (window.ScrollGlide) window.ScrollGlide.stop();
         } catch { /* noop */ }
@@ -536,7 +539,9 @@
             root.classList.remove('is-closing');
             closeTimer = null;
         }, reduced() ? 0 : CLOSE_MS);
-        if (!keepFocus && opener && typeof opener.focus === 'function' && opener.isConnected) {
+        if (window.DialogFocus) {
+            window.DialogFocus.deactivate(!keepFocus, root.querySelector('.deck-panel') || root);
+        } else if (!keepFocus && opener && typeof opener.focus === 'function' && opener.isConnected) {
             try { opener.focus({ preventScroll: true }); } catch { /* noop */ }
         }
         opener = null;

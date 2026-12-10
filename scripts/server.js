@@ -269,7 +269,18 @@ const MD_ROUTES = {
   '/ai.md': '/pages/ai.md'
 };
 
+const WWW_CANONICAL_HOST = `www.${CANONICAL_HOST}`;
 const AGENT_DOCS_URL = 'https://jayptl.me/llms.txt';
+
+function parseHostHeader(value) {
+  if (!value || typeof value !== 'string') return '';
+  const first = value.split(',')[0].trim();
+  return first.toLowerCase().replace(/:\d+$/, '');
+}
+
+function parseRequestHost(req) {
+  return parseHostHeader(req.headers['x-forwarded-host']) || parseHostHeader(req.headers.host);
+}
 
 /* ------------------------------------------------------------------------ */
 /* Accept header parsing (RFC 9110 sections 12.5.1 / 12.5.2)                 */
@@ -418,7 +429,7 @@ function createApp(options = {}) {
   function baseHeaders(requestPath, extra = {}) {
     const headers = { ...SECURITY_HEADERS, ...extra };
     const cache = cacheControlFor(requestPath);
-    if (cache) headers['Cache-Control'] = cache;
+    if (cache && !headers['Cache-Control']) headers['Cache-Control'] = cache;
     return headers;
   }
 
@@ -478,26 +489,6 @@ function createApp(options = {}) {
       'Content-Type': 'text/plain; charset=utf-8'
     });
     res.end('400 Bad Request');
-  }
-
-  function sendRedirect(req, res, location) {
-    if (!location) {
-      sendBadRequest(req, res);
-      return;
-    }
-    try {
-      res.writeHead(301, {
-        'Location': location,
-        'Cache-Control': 'public, max-age=31536000'
-      });
-      res.end();
-    } catch {
-      if (!res.headersSent) {
-        sendBadRequest(req, res);
-      } else {
-        res.end();
-      }
-    }
   }
 
   function serve404(req, res, requestPath) {
@@ -630,26 +621,33 @@ function createApp(options = {}) {
       requestPath = requestPath.slice(0, -1);
     }
 
-    // Canonical host defense: 301 redirect www.jayptl.me to apex https://jayptl.me
-    const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '');
-    const host = rawHost.split(',')[0].replace(/^ +| +$/g, '').split(':')[0].toLowerCase();
-    if (host.startsWith('www.')) {
-      const canonicalHost = host.replace(/^www\./, '');
-      if (canonicalHost === CANONICAL_HOST) {
-        const redirectPath = getCanonicalRedirect(requestPath) || requestPath;
-        const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-        const location = buildRedirectLocation({
-          host: canonicalHost,
-          pathname: redirectPath,
-          query
-        });
-        sendRedirect(req, res, location);
+    // HSTS only makes sense over TLS; edge proxy terminates TLS in front of us.
+    // Set before any writeHead so it lands on every response (including redirects).
+    if (isHttps(req)) {
+      res.setHeader('Strict-Transport-Security', HSTS);
+    }
+
+    // Canonical host defense: 301 redirect only www.jayptl.me to apex https://jayptl.me
+    const host = parseRequestHost(req);
+    if (host === WWW_CANONICAL_HOST) {
+      const redirectPath = getCanonicalRedirect(requestPath) || requestPath;
+      const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+      const location = buildRedirectLocation({
+        host: CANONICAL_HOST,
+        pathname: redirectPath,
+        query
+      });
+      if (!location) {
+        sendBadRequest(req, res);
         return;
       }
-      if (hasControlChars(rawHost) || !STRICT_HOSTNAME_RE.test(canonicalHost)) {
-        sendBadRequest(req, res, 'Invalid Host header.');
-        return;
-      }
+      res.writeHead(301, baseHeaders(requestPath, {
+        'Location': location,
+        'Cache-Control': 'public, max-age=31536000',
+        'Vary': 'Host, X-Forwarded-Host'
+      }));
+      res.end();
+      return;
     }
 
     // Canonical path defense: 301 redirect legacy .html and direct /pages/ paths to clean URLs
@@ -660,19 +658,21 @@ function createApp(options = {}) {
         pathname: targetRedirect,
         query
       });
-      sendRedirect(req, res, location);
+      if (!location) {
+        sendBadRequest(req, res);
+        return;
+      }
+      res.writeHead(301, baseHeaders(requestPath, {
+        'Location': location,
+        'Cache-Control': 'public, max-age=31536000'
+      }));
+      res.end();
       return;
     }
 
 
     if (!quiet) {
       console.log(`${new Date().toISOString()} - ${req.method} ${requestPath}`);
-    }
-
-    // HSTS only makes sense over TLS; edge proxy terminates TLS in front of us.
-    // Set before any writeHead so it lands on every response.
-    if (isHttps(req)) {
-      res.setHeader('Strict-Transport-Security', HSTS);
     }
 
     // Content negotiation and JSON errors are GET/HEAD semantics; other

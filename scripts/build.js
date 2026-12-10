@@ -237,7 +237,7 @@ async function createHtaccess() {
 
     # Force HTTPS
     RewriteCond %{HTTPS} off
-    RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+    RewriteRule ^(.*)$ https://jayptl.me%{REQUEST_URI} [L,R=301]
 
     # Markdown content negotiation (acceptmarkdown.com), serve the .md
     # companion when the client's Accept header prefers text/markdown.

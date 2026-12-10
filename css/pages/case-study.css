@@ -197,6 +197,9 @@
 }
 
 /* ---- Numbered side-rail (wide screens only) ---------------------------------------- */
+.case-body .case-rail a {
+    text-decoration: none;
+}
 @media (min-width: 1024px) {
     .case-body {
         padding-left: 64px;

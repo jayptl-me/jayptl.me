@@ -20,6 +20,7 @@ const {
   inlineScriptViolations
 } = require('./security-headers');
 const { bundleCssInDist } = require('./css-bundle');
+const { bundleJsInDist } = require('./js-bundle');
 const { ships: assetShips } = require('./asset-policy');
 
 // ANSI color codes for terminal output
@@ -634,6 +635,11 @@ async function build() {
     // stylesheet per entry instead of a request per partial.
     const cssBundles = bundleCssInDist({ distDir: config.distDir, root: process.cwd() });
     log.success(`Bundled ${cssBundles.entries} CSS entries (${cssBundles.included} imports inlined)`);
+
+    // Bundle the shared deferred shell scripts into one file and rewrite built
+    // HTML pages to load it instead of individual shell script requests.
+    const jsBundle = bundleJsInDist({ distDir: config.distDir, root: process.cwd() });
+    log.success(`Bundled ${jsBundle.scripts} shared JS scripts into ${jsBundle.bundle} (${jsBundle.pages} HTML files rewritten)`);
 
     // Stamp the shared CSP into every page
     await applyCspMeta();

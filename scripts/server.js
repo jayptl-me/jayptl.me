@@ -157,6 +157,25 @@ const PERMANENT_REDIRECTS = {
   '/pages/ai.md': '/ai.md'
 };
 
+const CANONICAL_HOST = 'jayptl.me';
+const STRICT_HOSTNAME_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
+function hasControlChars(value) {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function isValidLocationAscii(value) {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code < 0x21 || code > 0x7e) return false;
+  }
+  return true;
+}
+
 function getCanonicalRedirect(pathname) {
   if (PERMANENT_REDIRECTS[pathname]) {
     return PERMANENT_REDIRECTS[pathname];
@@ -170,6 +189,63 @@ function getCanonicalRedirect(pathname) {
     }
   }
   return null;
+}
+
+/**
+ * Build a safe ASCII Location header value for canonical redirects.
+ * Percent-encodes the pathname with encodeURI, preserves already-encoded
+ * ASCII query strings without double-encoding, validates optional host
+ * against a strict hostname pattern and the canonical apex domain, and
+ * rejects control characters (\r, \n, \0, etc.). Returns null if unsafe.
+ */
+function buildRedirectLocation({ host = null, pathname, query = '' }) {
+  if (typeof pathname !== 'string' || !pathname.startsWith('/') || hasControlChars(pathname)) {
+    return null;
+  }
+
+  let encodedPath;
+  try {
+    encodedPath = encodeURI(pathname);
+  } catch {
+    return null;
+  }
+
+  if (typeof query !== 'string' || hasControlChars(query)) {
+    return null;
+  }
+
+  let safeQuery = query;
+  if (safeQuery) {
+    if (!safeQuery.startsWith('?')) {
+      return null;
+    }
+    if (!isValidLocationAscii(safeQuery)) {
+      try {
+        safeQuery = safeQuery.replace(/[^\x21-\x7e]/g, (ch) => encodeURIComponent(ch));
+      } catch {
+        return null;
+      }
+    }
+  }
+
+  let prefix = '';
+  if (host !== null && host !== undefined) {
+    if (
+      typeof host !== 'string' ||
+      hasControlChars(host) ||
+      !STRICT_HOSTNAME_RE.test(host) ||
+      host !== CANONICAL_HOST
+    ) {
+      return null;
+    }
+    prefix = `https://${host}`;
+  }
+
+  const location = `${prefix}${encodedPath}${safeQuery}`;
+  if (hasControlChars(location) || !isValidLocationAscii(location)) {
+    return null;
+  }
+  return location;
 }
 
 
@@ -388,6 +464,42 @@ function createApp(options = {}) {
     });
   }
 
+  function sendBadRequest(req, res, message = 'Malformed request URL.') {
+    if (prefersJson(req.headers.accept)) {
+      sendJsonError(
+        req, res, 400, 'BAD_REQUEST',
+        message,
+        'Ensure the request URL and headers contain valid characters.'
+      );
+      return;
+    }
+    res.writeHead(400, {
+      ...SECURITY_HEADERS,
+      'Content-Type': 'text/plain; charset=utf-8'
+    });
+    res.end('400 Bad Request');
+  }
+
+  function sendRedirect(req, res, location) {
+    if (!location) {
+      sendBadRequest(req, res);
+      return;
+    }
+    try {
+      res.writeHead(301, {
+        'Location': location,
+        'Cache-Control': 'public, max-age=31536000'
+      });
+      res.end();
+    } catch {
+      if (!res.headersSent) {
+        sendBadRequest(req, res);
+      } else {
+        res.end();
+      }
+    }
+  }
+
   function serve404(req, res, requestPath) {
     if (requestPath.startsWith('/api/') || prefersJson(req.headers.accept)) {
       sendJsonError(
@@ -518,29 +630,37 @@ function createApp(options = {}) {
       requestPath = requestPath.slice(0, -1);
     }
 
-    // Canonical host defense: 301 redirect any www.* host to apex https://jayptl.me
-    const host = (req.headers['x-forwarded-host'] || req.headers.host || '').split(':')[0].toLowerCase();
+    // Canonical host defense: 301 redirect www.jayptl.me to apex https://jayptl.me
+    const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+    const host = rawHost.split(',')[0].replace(/^ +| +$/g, '').split(':')[0].toLowerCase();
     if (host.startsWith('www.')) {
       const canonicalHost = host.replace(/^www\./, '');
-      const redirectPath = getCanonicalRedirect(requestPath) || requestPath;
-      const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-      res.writeHead(301, {
-        'Location': `https://${canonicalHost}${redirectPath}${query}`,
-        'Cache-Control': 'public, max-age=31536000'
-      });
-      res.end();
-      return;
+      if (canonicalHost === CANONICAL_HOST) {
+        const redirectPath = getCanonicalRedirect(requestPath) || requestPath;
+        const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+        const location = buildRedirectLocation({
+          host: canonicalHost,
+          pathname: redirectPath,
+          query
+        });
+        sendRedirect(req, res, location);
+        return;
+      }
+      if (hasControlChars(rawHost) || !STRICT_HOSTNAME_RE.test(canonicalHost)) {
+        sendBadRequest(req, res, 'Invalid Host header.');
+        return;
+      }
     }
 
     // Canonical path defense: 301 redirect legacy .html and direct /pages/ paths to clean URLs
     const targetRedirect = getCanonicalRedirect(requestPath);
     if (targetRedirect && targetRedirect !== requestPath) {
       const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-      res.writeHead(301, {
-        'Location': `${targetRedirect}${query}`,
-        'Cache-Control': 'public, max-age=31536000'
+      const location = buildRedirectLocation({
+        pathname: targetRedirect,
+        query
       });
-      res.end();
+      sendRedirect(req, res, location);
       return;
     }
 
@@ -669,4 +789,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createApp, parseAccept, negotiate, prefersJson, ROUTES, MD_ROUTES };
+module.exports = { createApp, parseAccept, negotiate, prefersJson, buildRedirectLocation, ROUTES, MD_ROUTES };

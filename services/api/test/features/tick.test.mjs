@@ -1,7 +1,24 @@
 // The booking jobs the tick runs: Meet links, cleanup, calendar sync.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { boot, firstSlot } from '../helpers/boot.mjs';
+import { createRequire } from 'node:module';
+import { boot, firstSlot, MON_0830_IST } from '../helpers/boot.mjs';
+
+const require = createRequire(import.meta.url);
+const { createStore } = require('../../src/core/store.js');
+const { keyedHash } = require('../../src/core/auth.js');
+
+const DAY = 86400000;
+
+async function seedBooking(t, { id, start, meet = '', declined = false, onCalendar = true }) {
+  const store = createStore(t.redis, { keepDays: 30 });
+  const email = `${id}@example.com`;
+  const eventId = 'evt-' + id;
+  const b = { id, eventId, name: 'Guest ' + id, email, note: '', start, end: start + 15 * 60000, meet };
+  await store.saveBooking(b, keyedHash(email, 'token-secret'));
+  if (onCalendar) t.google.events.set(eventId, { ...b, id: eventId, declined });
+  return b;
+}
 
 test('tick adds the Meet link 15 minutes before start, once, and cleans up after 30 days', async () => {
   const t = await boot();
@@ -64,5 +81,161 @@ test('a call that started while ticks were stopped still gets its Meet link', as
   // Negative control: after the call has ended, nothing is added.
   t.setNow(Date.parse(slot) + 20 * 60000);
   assert.equal((await t.call('POST', '/v1/tick', { token: 'tick-secret' })).body.meetLinks, 0);
+  await t.close();
+});
+
+test('sync bounds Google Calendar concurrency at 5, isolates per-booking errors, and lowers latency', async () => {
+  const t = await boot();
+  for (let i = 0; i < 8; i++) {
+    await seedBooking(t, {
+      id: 'sync-' + i,
+      start: MON_0830_IST + (i + 2) * 3600000,
+      declined: i === 1 || i === 2,
+      onCalendar: i !== 3
+    });
+  }
+
+  const delayMs = 40;
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const origAttendance = t.google.attendance;
+  t.google.attendance = async (id, email) => {
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    try {
+      await new Promise((r) => setTimeout(r, delayMs));
+      if (id === 'evt-sync-4') throw new Error('calendar 503');
+      return await origAttendance(id, email);
+    } finally {
+      inFlight--;
+    }
+  };
+
+  const started = performance.now();
+  const tick = await t.call('POST', '/v1/tick', { token: 'tick-secret' });
+  const elapsed = performance.now() - started;
+
+  assert.equal(tick.status, 200);
+  assert.equal(tick.body.released, 3, '2 declined + 1 deleted released');
+  assert.equal(tick.body.errors, 1, 'one failing booking isolated');
+  assert.equal(maxInFlight, 5, 'concurrency capped at 5 workers');
+  assert.ok(elapsed < delayMs * 6, `expected bounded parallel latency < ${delayMs * 6}ms, got ${elapsed.toFixed(1)}ms`);
+  await t.close();
+});
+
+test('addMeetLinks skips existing links, bounds concurrency at 5, isolates errors, and lowers latency', async () => {
+  const t = await boot();
+  for (let i = 0; i < 9; i++) {
+    await seedBooking(t, {
+      id: 'meet-' + i,
+      start: MON_0830_IST + 5 * 60000 + i * 1000,
+      meet: i === 0 ? 'https://meet.google.com/already-set' : ''
+    });
+  }
+
+  const delayMs = 40;
+  let inFlight = 0;
+  let maxInFlight = 0;
+  let addMeetCalls = 0;
+  const origAddMeet = t.google.addMeet;
+  t.google.addMeet = async (id, reqId) => {
+    addMeetCalls++;
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    try {
+      await new Promise((r) => setTimeout(r, delayMs));
+      if (id === 'evt-meet-3') throw new Error('meet api error');
+      return await origAddMeet(id, reqId);
+    } finally {
+      inFlight--;
+    }
+  };
+
+  const started = performance.now();
+  const tick = await t.call('POST', '/v1/tick', { token: 'tick-secret' });
+  const elapsed = performance.now() - started;
+
+  assert.equal(tick.status, 200);
+  assert.equal(addMeetCalls, 8, 'booking that already has a Meet link is skipped');
+  assert.equal(tick.body.meetLinks, 7);
+  assert.equal(tick.body.errors, 1);
+  assert.equal(maxInFlight, 5, 'concurrency capped at 5 workers');
+  assert.ok(elapsed < delayMs * 6, `expected bounded parallel latency < ${delayMs * 6}ms, got ${elapsed.toFixed(1)}ms`);
+  await t.close();
+});
+
+test('tick runs cleanup concurrently with sync->addMeetLinks, keeps sync before addMeetLinks, and batches cleanup deletes', async () => {
+  const t = await boot();
+  // Upcoming bookings starting within meetLeadMinutes: one declined (must be
+  // removed by sync before addMeetLinks), one ok (must get a Meet link).
+  await seedBooking(t, { id: 'declined-soon', start: MON_0830_IST + 5 * 60000, declined: true });
+  await seedBooking(t, { id: 'ok-soon', start: MON_0830_IST + 6 * 60000 });
+  // Four expired bookings older than keepDays (30d).
+  for (let i = 0; i < 4; i++) {
+    await seedBooking(t, { id: 'old-' + i, start: MON_0830_IST - (31 + i) * DAY, onCalendar: false });
+  }
+
+  const delayMs = 50;
+  let syncInFlight = 0;
+  let syncFinishedAt = 0;
+  let addMeetStartedAt = Infinity;
+  let cleanupOverlappedSync = false;
+  let deletePipelines = 0;
+  let maxDeletesInOnePipeline = 0;
+
+  const origAttendance = t.google.attendance;
+  t.google.attendance = async (id, email) => {
+    syncInFlight++;
+    try {
+      await new Promise((r) => setTimeout(r, delayMs));
+      return await origAttendance(id, email);
+    } finally {
+      syncInFlight--;
+      syncFinishedAt = performance.now();
+    }
+  };
+
+  const origAddMeet = t.google.addMeet;
+  t.google.addMeet = async (id, reqId) => {
+    addMeetStartedAt = Math.min(addMeetStartedAt, performance.now());
+    await new Promise((r) => setTimeout(r, delayMs));
+    return origAddMeet(id, reqId);
+  };
+
+  const origCommand = t.redis.command;
+  t.redis.command = async (args) => {
+    if (args[0] === 'ZRANGEBYSCORE' && args[2] === 0) {
+      await new Promise((r) => setTimeout(r, delayMs / 2));
+      if (syncInFlight > 0) cleanupOverlappedSync = true;
+      await new Promise((r) => setTimeout(r, delayMs / 2));
+    }
+    return origCommand(args);
+  };
+
+  const origPipeline = t.redis.pipeline;
+  t.redis.pipeline = async (list) => {
+    const delOld = list.filter((c) => c[0] === 'DEL' && String(c[1]).startsWith('bk:old-')).length;
+    if (delOld > 0) {
+      deletePipelines++;
+      maxDeletesInOnePipeline = Math.max(maxDeletesInOnePipeline, delOld);
+    }
+    return origPipeline(list);
+  };
+
+  const started = performance.now();
+  const tick = await t.call('POST', '/v1/tick', { token: 'tick-secret' });
+  const elapsed = performance.now() - started;
+
+  assert.equal(tick.status, 200);
+  assert.equal(tick.body.released, 1);
+  assert.equal(tick.body.meetLinks, 1, 'declined booking never gets a Meet link');
+  assert.equal(tick.body.cleaned, 4);
+  assert.equal(tick.body.errors, 0);
+  assert.equal(cleanupOverlappedSync, true, 'cleanup ran concurrently with sync');
+  assert.ok(addMeetStartedAt >= syncFinishedAt, 'addMeetLinks started only after sync finished');
+  assert.equal(deletePipelines, 1, 'all expired bookings deleted in one Redis pipeline');
+  assert.equal(maxDeletesInOnePipeline, 4);
+  // Sequential would be ~150ms (50ms sync + 50ms addMeet + 50ms cleanup); parallel is ~100ms.
+  assert.ok(elapsed < delayMs * 2.8, `expected parallel tick latency < ${delayMs * 2.8}ms, got ${elapsed.toFixed(1)}ms`);
   await t.close();
 });

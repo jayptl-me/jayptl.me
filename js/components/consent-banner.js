@@ -27,6 +27,7 @@ class ConsentBanner {
         this.consentBannerKey = 'consent-banner-shown';
         this.consentData = this.getStoredConsent();
         this.banner = null;
+        this._focusTimer = null;
 
         this.init();
     }
@@ -76,9 +77,19 @@ class ConsentBanner {
     }
 
     createSettingsDialog() {
-        // Remove existing dialog if any
+        // Cancel any pending focus timer from a prior open
+        if (this._focusTimer) {
+            clearTimeout(this._focusTimer);
+            this._focusTimer = null;
+        }
+
+        // Remove existing dialog if any, releasing its focus trap first so
+        // no disconnected entry lingers under the new top.
         const existingDialog = document.getElementById('consent-settings-dialog');
         if (existingDialog) {
+            if (window.DialogFocus) {
+                window.DialogFocus.deactivate(false, existingDialog);
+            }
             existingDialog.remove();
         }
         const dialog = document.createElement('div');
@@ -116,6 +127,7 @@ class ConsentBanner {
         titlewrap.appendChild(pdesc);
 
         const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
         closeBtn.className = 'consent-settings-dialog-close';
         closeBtn.setAttribute('aria-label', 'Close dialog');
         // Use inline SVG icon
@@ -262,37 +274,36 @@ class ConsentBanner {
         document.body.appendChild(dialog);
         // lock body scroll while dialog is open
         // Always capture the current overflow so we restore the exact value on close
-        this._prevOverflow = document.body.style.overflow;
+        if (typeof this._prevOverflow === 'undefined') {
+            this._prevOverflow = document.body.style.overflow;
+        }
         document.body.style.overflow = 'hidden';
 
-        // Focus the dialog
-        setTimeout(() => {
+        if (window.DialogFocus) {
+            window.DialogFocus.activate(dialog, {
+                onClose: () => this.closeSettingsDialog()
+            });
+        } else {
+            // Degraded fallback (helper absent): Escape still dismisses.
+            this._fallbackKeydown = (e) => {
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    this.closeSettingsDialog();
+                }
+            };
+            document.addEventListener('keydown', this._fallbackKeydown);
+        }
+
+        // Focus the dialog, unless focus has since moved into another dialog
+        // (e.g. the command deck opened inside the 100ms window).
+        this._focusTimer = setTimeout(() => {
+            this._focusTimer = null;
+            if (!dialog.isConnected) return;
+            if (window.DialogFocus && !window.DialogFocus.isActive(dialog)) return;
+            const active = document.activeElement;
+            if (active && active !== document.body && !dialog.contains(active)) return;
             dialog.querySelector('.consent-switch')?.focus();
         }, 100);
-
-        // Add handlers: Escape, focus trap, and switch init
-        const handleKeydown = (e) => {
-            if (e.key === 'Escape') {
-                this.closeSettingsDialog();
-                return;
-            }
-            if (e.key === 'Tab') {
-                // Basic focus trap inside dialog content
-                const focusable = dialog.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
-                const focusables = Array.from(focusable).filter(el => !el.hasAttribute('disabled'));
-                if (focusables.length === 0) return;
-                const first = focusables[0];
-                const last = focusables[focusables.length - 1];
-                if (e.shiftKey && document.activeElement === first) {
-                    last.focus();
-                    e.preventDefault();
-                } else if (!e.shiftKey && document.activeElement === last) {
-                    first.focus();
-                    e.preventDefault();
-                }
-            }
-        };
-        document.addEventListener('keydown', handleKeydown);
 
         // Initialize switch visual state
         const switchEl = document.getElementById('analyticsSwitch');
@@ -306,12 +317,13 @@ class ConsentBanner {
                 }
             });
         }
-
-        // store cleanup to remove listeners on close
-        this._dialogKeydownHandler = handleKeydown;
     }
 
     closeSettingsDialog() {
+        if (this._focusTimer) {
+            clearTimeout(this._focusTimer);
+            this._focusTimer = null;
+        }
         const dialog = document.getElementById('consent-settings-dialog');
         if (dialog) {
             // Reset cursor state before removing dialog
@@ -324,9 +336,11 @@ class ConsentBanner {
                 document.body.style.overflow = this._prevOverflow;
             }
             this._prevOverflow = undefined;
-            if (this._dialogKeydownHandler) {
-                document.removeEventListener('keydown', this._dialogKeydownHandler);
-                this._dialogKeydownHandler = null;
+            if (window.DialogFocus) {
+                window.DialogFocus.deactivate(true, dialog);
+            } else if (this._fallbackKeydown) {
+                document.removeEventListener('keydown', this._fallbackKeydown);
+                this._fallbackKeydown = null;
             }
         }
     }

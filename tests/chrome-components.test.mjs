@@ -15,7 +15,7 @@ const GLOBALS = [
   'window', 'document', 'navigator', 'location', 'history', 'performance',
   'requestAnimationFrame', 'cancelAnimationFrame', 'getComputedStyle',
   'IntersectionObserver', 'MutationObserver', 'DOMParser', 'CustomEvent',
-  'fetch', 'setTimeout', 'clearTimeout'
+  'fetch', 'setTimeout', 'clearTimeout', 'localStorage'
 ];
 
 function makeWindow({ width = 1280, height = 800, reduced = false, url = 'https://jayptl.me/about' } = {}) {
@@ -220,6 +220,7 @@ function deckEnv() {
   const env = makeWindow({ reduced: true });
   const { window, document } = env;
   document.body.innerHTML = '<button id="opener" data-deck-open>deck</button><main><h2 id="beyond">Beyond the Code</h2></main>';
+  run(window, 'js/components/dialog-focus.js');
   run(window, 'js/components/command-deck.js');
   return env;
 }
@@ -347,4 +348,320 @@ test('command deck: a mistyped 404 path still finds the page', () => {
   window.CommandDeck.open('aviz healthh');
   assert.equal(document.querySelector('.deck-row .deck-row-label').textContent, 'Aviz Health');
   window.CommandDeck.close(true);
+});
+
+/* ---- DialogFocus, Command Deck & Consent Settings accessibility ------- */
+
+test('dialog focus: captures opener, traps Tab/Shift+Tab across visible enabled controls, handles Escape, leaves Enter/Space unhandled', () => {
+  const { window, document } = makeWindow();
+  document.body.innerHTML = [
+    '<button id="trigger" type="button">Open</button>',
+    '<div id="modal" role="dialog" aria-modal="true">',
+    '  <button id="first" type="button">First</button>',
+    '  <button id="disabledBtn" type="button" disabled>Disabled</button>',
+    '  <button id="hiddenBtn" type="button" hidden>Hidden</button>',
+    '  <button id="displayNoneBtn" type="button" style="display:none">None</button>',
+    '  <span id="negTab" tabindex="-1">Skip</span>',
+    '  <a id="last" href="/privacy">Last</a>',
+    '</div>'
+  ].join('');
+  run(window, 'js/components/dialog-focus.js');
+
+  const trigger = document.getElementById('trigger');
+  const modal = document.getElementById('modal');
+  const first = document.getElementById('first');
+  const last = document.getElementById('last');
+  let closed = 0;
+
+  trigger.focus();
+  window.DialogFocus.activate(modal, { onClose: () => { closed++; }, initialFocus: first });
+  assert.equal(document.activeElement, first);
+
+  // Shift+Tab on first wraps to last (skipping disabled, hidden, display:none, tabindex=-1)
+  const shiftTab = new window.KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
+  first.dispatchEvent(shiftTab);
+  assert.equal(shiftTab.defaultPrevented, true);
+  assert.equal(document.activeElement, last);
+
+  // Tab on last wraps to first
+  const tab = new window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+  last.dispatchEvent(tab);
+  assert.equal(tab.defaultPrevented, true);
+  assert.equal(document.activeElement, first);
+
+  // Enter and Space are left unhandled so native controls activate normally
+  const enterEvt = new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+  first.dispatchEvent(enterEvt);
+  assert.equal(enterEvt.defaultPrevented, false);
+
+  const spaceEvt = new window.KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+  first.dispatchEvent(spaceEvt);
+  assert.equal(spaceEvt.defaultPrevented, false);
+
+  // Escape calls onClose
+  const escEvt = new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+  first.dispatchEvent(escEvt);
+  assert.equal(escEvt.defaultPrevented, true);
+  assert.equal(closed, 1);
+
+  // deactivate(true) restores focus to opener
+  window.DialogFocus.deactivate(true);
+  assert.equal(document.activeElement, trigger);
+
+  // deactivate(false) skips focus restore
+  first.focus();
+  window.DialogFocus.activate(modal, { onClose: () => { closed++; } });
+  last.focus();
+  window.DialogFocus.deactivate(false);
+  assert.equal(document.activeElement, last);
+
+  // disconnected opener does not throw or steal focus
+  const ephemeral = document.createElement('button');
+  document.body.appendChild(ephemeral);
+  ephemeral.focus();
+  window.DialogFocus.activate(modal);
+  ephemeral.remove();
+  assert.doesNotThrow(() => window.DialogFocus.deactivate(true));
+});
+
+test('command deck: Enter on .deck-esc does not navigate and closes returning focus; Enter on #deckInput runs active item without restoring focus', async () => {
+  const { window, document } = deckEnv();
+  let navigatedTo = null;
+  window.PageRouter = {
+    handles: () => true,
+    navigate: (href) => { navigatedTo = href; }
+  };
+
+  const opener = document.getElementById('opener');
+  opener.focus();
+  opener.click();
+
+  const input = document.getElementById('deckInput');
+  const escBtn = document.querySelector('.deck-esc');
+  assert.equal(document.activeElement, input);
+
+  // Shift+Tab from input wraps to .deck-esc; Tab from .deck-esc wraps back to input
+  input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+  assert.equal(document.activeElement, escBtn);
+  escBtn.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+  assert.equal(document.activeElement, input);
+
+  // Focus .deck-esc and press Enter: CommandDeck must NOT intercept Enter or navigate
+  escBtn.focus();
+  const enterOnEsc = new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+  escBtn.dispatchEvent(enterOnEsc);
+  assert.equal(enterOnEsc.defaultPrevented, false, 'Enter on .deck-esc must not be intercepted');
+  // Native button activation triggers click on .deck-esc
+  escBtn.click();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(document.documentElement.classList.contains('deck-open'), false);
+  assert.equal(navigatedTo, null, 'pressing Enter on .deck-esc must not navigate');
+  assert.equal(document.activeElement, opener, 'closing via .deck-esc restores focus to opener');
+
+  // Reopen, focus #deckInput, press Enter: runs active option and skips opener focus restore
+  opener.click();
+  input.value = 'projects';
+  input.dispatchEvent(new window.Event('input'));
+  input.focus();
+  const enterOnInput = new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+  input.dispatchEvent(enterOnInput);
+  assert.equal(enterOnInput.defaultPrevented, true);
+  assert.notEqual(document.activeElement, opener, 'run(active) calls deactivate(false) so opener focus is not restored');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.match(String(navigatedTo), /\/projects$/);
+});
+
+test('consent settings dialog: sets type=button on close, traps focus, and returns focus to #privacySettingsBtn on Escape, close button, and overlay click', async () => {
+  const { window, document } = makeWindow({ url: 'https://jayptl.me/privacy' });
+  document.body.innerHTML = '<button id="privacySettingsBtn" type="button">Privacy Settings</button>';
+  run(window, 'js/components/dialog-focus.js');
+  run(window, 'js/components/consent-banner.js');
+
+  const trigger = document.getElementById('privacySettingsBtn');
+
+  // 1. Open and close via Escape
+  trigger.focus();
+  window.consentBanner.showConsentSettings();
+  let dialog = document.getElementById('consent-settings-dialog');
+  assert.ok(dialog);
+  const closeBtn = dialog.querySelector('.consent-settings-dialog-close');
+  assert.equal(closeBtn.getAttribute('type'), 'button');
+  const privacyLink = dialog.querySelector('a[href="/privacy"]');
+
+  // Tab trap inside consent dialog
+  closeBtn.focus();
+  closeBtn.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+  assert.equal(document.activeElement, privacyLink);
+  privacyLink.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+  assert.equal(document.activeElement, closeBtn);
+
+  // Escape closes and returns focus to trigger
+  closeBtn.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  assert.equal(document.getElementById('consent-settings-dialog'), null);
+  assert.equal(document.activeElement, trigger);
+
+  // 2. Open and close via close button click
+  trigger.focus();
+  window.consentBanner.showConsentSettings();
+  dialog = document.getElementById('consent-settings-dialog');
+  dialog.querySelector('.consent-settings-dialog-close').click();
+  assert.equal(document.getElementById('consent-settings-dialog'), null);
+  assert.equal(document.activeElement, trigger);
+
+  // 3. Open and close via overlay click
+  trigger.focus();
+  window.consentBanner.showConsentSettings();
+  dialog = document.getElementById('consent-settings-dialog');
+  dialog.querySelector('.consent-settings-dialog-overlay').click();
+  assert.equal(document.getElementById('consent-settings-dialog'), null);
+  assert.equal(document.activeElement, trigger);
+});
+
+test('consent settings dialog: reopening while open or closing within 100ms does not leak listeners or focus a detached node', async () => {
+  const { window, document } = makeWindow({ url: 'https://jayptl.me/privacy' });
+  document.body.innerHTML = '<button id="privacySettingsBtn" type="button">Privacy Settings</button>';
+  run(window, 'js/components/dialog-focus.js');
+  run(window, 'js/components/consent-banner.js');
+
+  const trigger = document.getElementById('privacySettingsBtn');
+  trigger.focus();
+
+  // Open, then immediately reopen while open
+  window.consentBanner.showConsentSettings();
+  const firstDialog = document.getElementById('consent-settings-dialog');
+  window.consentBanner.showConsentSettings();
+  const secondDialog = document.getElementById('consent-settings-dialog');
+  assert.notEqual(secondDialog, firstDialog);
+  // One permanent document keydown listener serves the whole DialogFocus
+  // stack; reopening must neither add listeners nor stack a stale entry.
+  assert.equal(window.DialogFocus.isActive(secondDialog), true, 'new dialog is the active top after reopen');
+  assert.equal(window.DialogFocus.isActive(firstDialog), false, 'replaced dialog released its trap entry');
+
+  // Close within 100ms (before the 100ms focus timer fires)
+  window.consentBanner.closeSettingsDialog();
+  assert.equal(window.DialogFocus.isActive(secondDialog), false, 'close releases the dialog trap entry');
+  assert.equal(document.activeElement, trigger, 'focus returns to original trigger even after reopen');
+
+  // Wait past 100ms to confirm no stale timer moves focus into a detached node
+  await new Promise((r) => setTimeout(r, 130));
+  assert.equal(document.activeElement, trigger);
+  assert.equal(document.activeElement.isConnected, true);
+});
+
+test('dialog focus: stacked dialogs trap independently and a lower close never disarms the survivor', () => {
+  const { window, document } = makeWindow();
+  document.body.innerHTML = [
+    '<button id="triggerA" type="button">A</button>',
+    '<button id="triggerB" type="button">B</button>',
+    '<div id="lower" role="dialog" aria-modal="true">',
+    '  <button id="lowerFirst" type="button">Lower first</button>',
+    '  <button id="lowerLast" type="button">Lower last</button>',
+    '</div>',
+    '<div id="upper" role="dialog" aria-modal="true">',
+    '  <button id="upperFirst" type="button">Upper first</button>',
+    '  <button id="upperLast" type="button">Upper last</button>',
+    '</div>'
+  ].join('');
+  run(window, 'js/components/dialog-focus.js');
+
+  const triggerA = document.getElementById('triggerA');
+  const triggerB = document.getElementById('triggerB');
+  const lower = document.getElementById('lower');
+  const upper = document.getElementById('upper');
+  const lowerFirst = document.getElementById('lowerFirst');
+  const lowerLast = document.getElementById('lowerLast');
+  const upperFirst = document.getElementById('upperFirst');
+  const upperLast = document.getElementById('upperLast');
+
+  triggerA.focus();
+  window.DialogFocus.activate(lower, { initialFocus: lowerFirst });
+  triggerB.focus();
+  window.DialogFocus.activate(upper, { initialFocus: upperFirst });
+  assert.equal(window.DialogFocus.isActive(upper), true);
+
+  // Closing the LOWER dialog while the upper is open must not disarm the
+  // upper trap or move focus to the lower opener.
+  window.DialogFocus.deactivate(true, lower);
+  assert.equal(document.activeElement, upperFirst);
+
+  // The upper dialog still traps: Tab on its last wraps to its first.
+  upperLast.focus();
+  const tab = new window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+  upperLast.dispatchEvent(tab);
+  assert.equal(tab.defaultPrevented, true);
+  assert.equal(document.activeElement, upperFirst);
+
+  // Only the top dialog answers Escape.
+  let upperClosed = 0;
+  window.DialogFocus.activate(upper, { onClose: () => { upperClosed++; } });
+  const esc = new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+  upperFirst.dispatchEvent(esc);
+  assert.equal(upperClosed, 1);
+
+  // Closing the top restores focus to ITS opener.
+  window.DialogFocus.deactivate(true, upper);
+  assert.equal(document.activeElement, triggerB);
+  assert.equal(window.DialogFocus.isActive(upper), false);
+});
+
+test('dialogs: degrade safely without throwing when window.DialogFocus is absent', () => {
+  const { window, document } = makeWindow({ reduced: true });
+  document.body.innerHTML = '<button id="opener" data-deck-open>deck</button><button id="privacySettingsBtn" type="button">Privacy</button><main></main>';
+  run(window, 'js/components/command-deck.js');
+  run(window, 'js/components/consent-banner.js');
+
+  assert.equal(window.DialogFocus, undefined);
+  window.CommandDeck.open();
+  const deckInput = document.getElementById('deckInput');
+  assert.ok(deckInput, 'deck input built without DialogFocus');
+  assert.equal(document.activeElement, deckInput, 'fallback focuses the deck input');
+  deckInput.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(document.getElementById('opener').getAttribute('aria-expanded'), 'false', 'fallback Escape closes the deck');
+
+  window.consentBanner.showConsentSettings();
+  const dialog = document.getElementById('consent-settings-dialog');
+  assert.ok(dialog, 'consent dialog built without DialogFocus');
+  dialog.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  assert.equal(document.getElementById('consent-settings-dialog'), null, 'fallback Escape closes the consent dialog');
+});
+
+test('consent settings dialog: focus timer does not steal focus when a second dialog opens within 100ms', async () => {
+  const { window, document } = makeWindow({ url: 'https://jayptl.me/privacy' });
+  document.body.innerHTML = '<button id="privacySettingsBtn" type="button">Privacy Settings</button><button id="deckBtn" data-deck-open type="button">Deck</button>';
+  run(window, 'js/components/dialog-focus.js');
+  run(window, 'js/components/command-deck.js');
+  run(window, 'js/components/consent-banner.js');
+
+  window.consentBanner.showConsentSettings();
+  const dialog = document.getElementById('consent-settings-dialog');
+  assert.ok(dialog);
+
+  // A second dialog opens inside the 100ms window and takes focus.
+  window.CommandDeck.open();
+  const deckInput = document.getElementById('deckInput');
+  assert.ok(deckInput);
+  assert.equal(document.activeElement, deckInput);
+
+  await new Promise((r) => setTimeout(r, 160));
+  assert.equal(document.activeElement, deckInput, 'consent timer must not steal focus from the deck');
+  assert.notEqual(document.activeElement, dialog.querySelector('.consent-switch'));
+});
+
+test('dialog focus: all 19 HTML pages load dialog-focus.js with defer before consent-banner.js and command-deck.js', () => {
+  const pages = ['index.html'];
+  for (const dir of ['pages', 'pages/projects']) {
+    for (const f of fs.readdirSync(path.join(root, dir))) {
+      if (f.endsWith('.html')) pages.push(`${dir}/${f}`);
+    }
+  }
+  assert.equal(pages.length, 19);
+  for (const file of pages) {
+    const html = src(file);
+    const dfIdx = html.indexOf('<script defer src="/js/components/dialog-focus.js"></script>');
+    const cbIdx = html.indexOf('<script defer src="/js/components/consent-banner.js"></script>');
+    const cdIdx = html.indexOf('<script defer src="/js/components/command-deck.js"></script>');
+    assert.ok(dfIdx !== -1, `${file} must load /js/components/dialog-focus.js with defer`);
+    assert.ok(dfIdx < cbIdx, `${file} must load dialog-focus.js before consent-banner.js`);
+    assert.ok(dfIdx < cdIdx, `${file} must load dialog-focus.js before command-deck.js`);
+  }
 });

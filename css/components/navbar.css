@@ -191,7 +191,6 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
     font-family: var(--font-mono, monospace);
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    opacity: 0.65;
     white-space: nowrap;
 }
 
@@ -759,7 +758,7 @@ html[data-theme="light"] .nav-brand-name {
 }
 
 html[data-theme="light"] .nav-brand-role {
-    color: var(--primary-600);
+    color: var(--sf-accent);
 }
 
 html[data-theme="light"] .nav-rail-link {

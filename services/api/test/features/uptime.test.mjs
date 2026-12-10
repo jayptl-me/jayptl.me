@@ -85,3 +85,82 @@ test('with TICK_FILL_MINUTES, minutes since the last beat are not counted down b
   assert.ok(late.body.uptime24h < 1);
   await t.close();
 });
+
+test('concurrent status misses coalesce within 3 Redis round trips', async () => {
+  const t = await boot();
+  t.redis.kv.set('up:since', new Date(Date.parse('2026-08-19T00:00:00Z')).toISOString());
+  await t.call('POST', '/v1/tick', { token: 'tick-secret' });
+
+  let pingStarted;
+  const started = new Promise((r) => { pingStarted = r; });
+  let releasePing;
+  const pingGate = new Promise((r) => { releasePing = r; });
+  const origCommand = t.redis.command;
+  let paused = false;
+  t.redis.command = async (args) => {
+    if (!paused && args[0] === 'PING') {
+      paused = true;
+      pingStarted();
+      await pingGate;
+    }
+    return origCommand(args);
+  };
+
+  const before = t.redis.calls;
+  const pending = Promise.all(Array.from({ length: 5 }, () => t.call('GET', '/v1/status')));
+  await started;
+  await new Promise((r) => setTimeout(r, 20));
+  releasePing();
+  const results = await pending;
+
+  for (const s of results) {
+    assert.equal(s.status, 200);
+    assert.equal(s.body.ok, true);
+    assert.equal(s.body.days.length, 30);
+  }
+  assert.ok(t.redis.calls - before <= 3, `round trips: ${t.redis.calls - before}`);
+  await t.close();
+});
+
+test('a tick during an in-flight status refresh prevents stale data from populating statusCache', async () => {
+  const t = await boot();
+  const t0 = MON_0830_IST;
+  const t1 = MON_0830_IST + 60000;
+  t.setNow(t0);
+  await t.call('POST', '/v1/tick', { token: 'tick-secret' });
+
+  let midRefresh;
+  const entered = new Promise((r) => { midRefresh = r; });
+  let releaseRefresh;
+  const gate = new Promise((r) => { releaseRefresh = r; });
+  const origPipeline = t.redis.pipeline;
+  let paused = false;
+  t.redis.pipeline = async (list) => {
+    // Pause after GET up:since / up:last has already captured t0, right before BITCOUNT.
+    if (!paused && list[0] && list[0][0] === 'BITCOUNT') {
+      paused = true;
+      midRefresh();
+      await gate;
+    }
+    return origPipeline(list);
+  };
+
+  const staleReq = t.call('GET', '/v1/status');
+  await entered;
+
+  // Tick arrives mid-refresh and invalidates the status cache.
+  t.setNow(t1);
+  assert.equal((await t.call('POST', '/v1/tick', { token: 'tick-secret' })).status, 200);
+
+  // Release the pre-tick refresh; it resolves for its caller without writing stale data to statusCache.
+  releaseRefresh();
+  const stale = await staleReq;
+  assert.equal(stale.status, 200);
+  assert.equal(stale.body.lastTick, new Date(t0).toISOString());
+
+  // Immediately requesting status again (still within the 30s TTL) returns the post-tick data.
+  const fresh = await t.call('GET', '/v1/status');
+  assert.equal(fresh.status, 200);
+  assert.equal(fresh.body.lastTick, new Date(t1).toISOString());
+  await t.close();
+});

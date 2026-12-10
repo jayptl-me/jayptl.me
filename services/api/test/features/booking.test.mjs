@@ -222,3 +222,104 @@ test('the email index is keyed by a keyed hash and expires with the booking', as
   assert.equal(t.redis.expiresAt.get(keys[0]), Date.parse(slot) + 15 * 60000 + 30 * 86400000);
   await t.close();
 });
+
+test('non-working-hour and misaligned timestamps fail early without touching locks, calendar, or global quota', async () => {
+  const t = await boot();
+  // 12 rejected requests across 3 IPs (5+5+2) for a Sunday / misaligned timestamp
+  // matching the default maxNewPerDay = 12.
+  const ips = [
+    ...Array(5).fill('203.0.113.1'),
+    ...Array(5).fill('203.0.113.2'),
+    ...Array(2).fill('203.0.113.3')
+  ];
+  for (let i = 0; i < ips.length; i++) {
+    const r = await t.call('POST', '/v1/book', {
+      body: { name: 'Test User', email: 'test@example.invalid', slot: '2026-10-04T00:00:01.000Z', company: '', elapsed: 5000 },
+      ip: ips[i]
+    });
+    assert.equal(r.status, 409);
+    assert.equal(r.body.error, 'slot_taken');
+  }
+  assert.equal(t.google.busyCalls.length, 0, 'non-candidate slots never query the calendar');
+  assert.equal(t.google.events.size, 0, 'no calendar events created');
+  assert.equal([...t.redis.kv.keys()].filter((k) => k.startsWith('bk:lock:')).length, 0, 'no slot locks written');
+
+  // A 4th IP can still book a real open weekday slot.
+  const openSlot = await firstSlot(t);
+  const ok = await t.call('POST', '/v1/book', {
+    body: { name: 'Valid Guest', email: 'valid@example.com', slot: openSlot, company: '', elapsed: 5000 },
+    ip: '203.0.113.4'
+  });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.start, openSlot);
+  assert.match(ok.body.cancelToken, /\./);
+  await t.close();
+});
+
+test('rejected bookings for already-taken slots do not consume the global daily quota', async () => {
+  const t = await boot();
+  const r = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  const spaced = r.body.slots.filter((_, i) => i % 2 === 0);
+  const takenSlot = spaced[0];
+  const openSlot = spaced[1];
+
+  // Mark takenSlot busy on the calendar so valid candidate requests fail at open.includes(slotMs).
+  t.google.setBusy([{ start: Date.parse(takenSlot), end: Date.parse(takenSlot) + 15 * 60000 }]);
+
+  const ips = [
+    ...Array(5).fill('203.0.113.11'),
+    ...Array(5).fill('203.0.113.12'),
+    ...Array(2).fill('203.0.113.13')
+  ];
+  for (let i = 0; i < ips.length; i++) {
+    const res = await t.call('POST', '/v1/book', {
+      body: { name: 'Retry ' + i, email: `retry${i}@example.com`, slot: takenSlot, company: '', elapsed: 5000 },
+      ip: ips[i]
+    });
+    assert.equal(res.status, 409);
+    assert.equal(res.body.error, 'slot_taken');
+  }
+  assert.equal(t.google.events.size, 0, 'no calendar events created for taken slot');
+
+  // A 4th IP can still book an open slot because book-global was not consumed.
+  const ok = await t.call('POST', '/v1/book', {
+    body: { name: 'Real Guest', email: 'real@example.com', slot: openSlot, company: '', elapsed: 5000 },
+    ip: '203.0.113.14'
+  });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.start, openSlot);
+  assert.match(ok.body.cancelToken, /\./);
+  await t.close();
+});
+
+test('a lost concurrency race does not consume the global daily quota', async () => {
+  const t = await boot({ env: { BOOKING_MAX_NEW_PER_DAY: '2' } });
+  const r = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  const spaced = r.body.slots.filter((_, i) => i % 2 === 0);
+  t.google.setCreateDelay(80);
+
+  // Two visitors race for spaced[0]: one wins (consuming 1 of 2), one loses with 409 (consuming 0).
+  const [a, b] = await Promise.all([
+    t.call('POST', '/v1/book', { body: { name: 'A', email: 'a@example.com', slot: spaced[0], company: '', elapsed: 5000 }, ip: '203.0.113.21' }),
+    t.call('POST', '/v1/book', { body: { name: 'B', email: 'b@example.com', slot: spaced[0], company: '', elapsed: 5000 }, ip: '203.0.113.22' })
+  ]);
+  assert.deepEqual([a.status, b.status].sort(), [200, 409]);
+
+  // A 3rd visitor can still use the remaining 2nd global quota slot.
+  const c = await t.call('POST', '/v1/book', {
+    body: { name: 'C', email: 'c@example.com', slot: spaced[1], company: '', elapsed: 5000 },
+    ip: '203.0.113.23'
+  });
+  assert.equal(c.status, 200);
+
+  // Now the cap of 2 is genuinely reached; a 4th visitor gets 429 busy_today before touching the calendar.
+  const busyBefore = t.google.busyCalls.length;
+  const d = await t.call('POST', '/v1/book', {
+    body: { name: 'D', email: 'd@example.com', slot: spaced[2], company: '', elapsed: 5000 },
+    ip: '203.0.113.24'
+  });
+  assert.equal(d.status, 429);
+  assert.equal(d.body.error, 'busy_today');
+  assert.equal(t.google.busyCalls.length, busyBefore, 'early blocked check avoids querying calendar');
+  await t.close();
+});

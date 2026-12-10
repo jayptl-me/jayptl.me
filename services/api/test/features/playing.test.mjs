@@ -21,3 +21,98 @@ test('now playing: newest of Steam and the manual entry wins, Steam is cached', 
   assert.equal(r.body.game, 'Hades II');
   await t.close();
 });
+
+test('now playing: concurrent Steam misses coalesce into one fetch', async () => {
+  let calls = 0;
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const steam = {
+    get calls() { return calls; },
+    async activity() {
+      calls++;
+      await gate;
+      return { game: 'Hades II', now: true, at: '2026-09-27T18:00:00.000Z', recentMinutes: 300 };
+    }
+  };
+  const t = await boot({ steam, steamEnv: true });
+  let manualReads = 0;
+  let allStarted;
+  const started = new Promise((r) => { allStarted = r; });
+  const origCommand = t.redis.command;
+  t.redis.command = async (args) => {
+    if (args[0] === 'GET' && args[1] === 'play:manual' && ++manualReads === 5) allStarted();
+    return origCommand(args);
+  };
+  const pending = Promise.all(Array.from({ length: 5 }, () => t.call('GET', '/v1/playing')));
+  await started;
+  release();
+  const results = await pending;
+  assert.equal(steam.calls, 1, 'concurrent misses share one Steam fetch');
+  for (const res of results) {
+    assert.equal(res.status, 200);
+    assert.equal(res.body.game, 'Hades II');
+    assert.equal(res.body.source, 'steam');
+  }
+  await t.close();
+});
+
+test('now playing: concurrent misses recover after Steam or cache errors', async () => {
+  let calls = 0;
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const steam = {
+    get calls() { return calls; },
+    async activity() {
+      calls++;
+      if (calls === 1) {
+        await gate;
+        throw new Error('steam down');
+      }
+      return { game: 'Silksong', now: true, at: '2026-09-28T03:00:00.000Z', recentMinutes: 60 };
+    }
+  };
+  const t = await boot({ steam, steamEnv: true });
+  let manualReads = 0;
+  let allStarted;
+  const started = new Promise((r) => { allStarted = r; });
+  const origCommand = t.redis.command;
+  t.redis.command = async (args) => {
+    if (args[0] === 'GET' && args[1] === 'play:manual' && ++manualReads === 3) allStarted();
+    return origCommand(args);
+  };
+  const pending = Promise.all(Array.from({ length: 3 }, () => t.call('GET', '/v1/playing')));
+  await started;
+  release();
+  const failed = await pending;
+  assert.equal(steam.calls, 1, 'concurrent failing misses share one Steam call');
+  for (const res of failed) {
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, {});
+  }
+  assert.equal(t.redis.kv.get('play:steam'), 'null', 'Steam failure still caches null');
+
+  // After cache expiry, a subsequent request fetches fresh and succeeds.
+  t.redis.kv.delete('play:steam');
+  const recovered = await t.call('GET', '/v1/playing');
+  assert.equal(recovered.status, 200);
+  assert.equal(recovered.body.game, 'Silksong');
+  assert.equal(steam.calls, 2);
+
+  // If writing the cache throws, inflight is still cleared for later requests.
+  t.redis.kv.delete('play:steam');
+  let failSetOnce = true;
+  t.redis.command = async (args) => {
+    if (failSetOnce && args[0] === 'SET' && args[1] === 'play:steam') {
+      failSetOnce = false;
+      throw new Error('redis write failed');
+    }
+    return origCommand(args);
+  };
+  const errRes = await t.call('GET', '/v1/playing');
+  assert.equal(errRes.status, 500);
+  const afterErr = await t.call('GET', '/v1/playing');
+  assert.equal(afterErr.status, 200);
+  assert.equal(afterErr.body.game, 'Silksong');
+  assert.equal(steam.calls, 4);
+  await t.close();
+});

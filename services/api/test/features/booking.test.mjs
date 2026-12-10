@@ -1,7 +1,11 @@
 // Slots, booking and cancelling.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { boot, firstSlot } from '../helpers/boot.mjs';
+
+const require = createRequire(import.meta.url);
+const { candidates, openSlots, zonedDate, DAY_MS } = require('../../src/features/booking/slots.js');
 
 test('slots respect working hours, minimum notice and busy time', async () => {
   const t = await boot();
@@ -221,4 +225,207 @@ test('the email index is keyed by a keyed hash and expires with the booking', as
   assert.notEqual(keys[0], plain, 'not a plain hash anyone can test a list of addresses against');
   assert.equal(t.redis.expiresAt.get(keys[0]), Date.parse(slot) + 15 * 60000 + 30 * 86400000);
   await t.close();
+});
+
+/* ---- slots.js unit tests ------------------------------------------------ */
+
+test('slots handle DST spring-forward and fall-back transitions accurately', () => {
+  // America/New_York spring forward: 2026-03-08 02:00 EST -> 03:00 EDT.
+  const springRules = {
+    timeZone: 'America/New_York',
+    hours: ['01:00-04:00'],
+    days: [0],
+    slotMinutes: 30,
+    bufferMinutes: 0,
+    minNoticeMinutes: 0,
+    horizonDays: 3,
+    maxPerDay: 4
+  };
+  const springFrom = Date.parse('2026-03-08T00:00:00Z');
+  const springTo = Date.parse('2026-03-09T00:00:00Z');
+  const springSlots = openSlots(springRules, {
+    nowMs: springFrom,
+    fromMs: springFrom,
+    toMs: springTo
+  });
+  // Sorted strictly ascending with no duplicates.
+  for (let i = 1; i < springSlots.length; i++) {
+    assert.ok(springSlots[i] > springSlots[i - 1], 'spring slots strictly increasing');
+  }
+  assert.ok(springSlots.includes(Date.parse('2026-03-08T06:00:00Z')), '01:00 EST (UTC-5)');
+  assert.ok(springSlots.includes(Date.parse('2026-03-08T07:00:00Z')), '03:00 EDT (UTC-4)');
+  assert.ok(springSlots.includes(Date.parse('2026-03-08T07:30:00Z')), '03:30 EDT (UTC-4)');
+
+  // America/New_York fall back: 2026-11-01 02:00 EDT -> 01:00 EST.
+  const fallRules = { ...springRules };
+  const fallFrom = Date.parse('2026-11-01T00:00:00Z');
+  const fallTo = Date.parse('2026-11-02T00:00:00Z');
+  const fallSlots = openSlots(fallRules, {
+    nowMs: fallFrom,
+    fromMs: fallFrom,
+    toMs: fallTo
+  });
+  for (let i = 1; i < fallSlots.length; i++) {
+    assert.ok(fallSlots[i] > fallSlots[i - 1], 'fall slots strictly increasing');
+  }
+  assert.ok(fallSlots.includes(Date.parse('2026-11-01T05:00:00Z')), '01:00 EDT (UTC-4)');
+  assert.ok(fallSlots.includes(Date.parse('2026-11-01T07:00:00Z')), '02:00 EST (UTC-5)');
+  assert.ok(fallSlots.includes(Date.parse('2026-11-01T08:30:00Z')), '03:30 EST (UTC-5)');
+
+  // America/Havana midnight spring-forward: 2026-03-08 00:00 CST -> 01:00 CDT.
+  // A 00:00 wall-clock slot resolves to 2026-03-07 23:00 CST, so a taken cap on
+  // 2026-03-07 must still apply to that shifted slot.
+  const havanaRules = {
+    timeZone: 'America/Havana',
+    hours: ['00:00-02:00'],
+    days: [0, 6],
+    slotMinutes: 30,
+    bufferMinutes: 0,
+    minNoticeMinutes: 0,
+    horizonDays: 3,
+    maxPerDay: 1
+  };
+  const havanaFrom = Date.parse('2026-03-07T00:00:00Z');
+  const havanaTo = Date.parse('2026-03-09T00:00:00Z');
+  const havanaOpen = openSlots(havanaRules, {
+    nowMs: havanaFrom,
+    fromMs: havanaFrom,
+    toMs: havanaTo,
+    taken: [Date.parse('2026-03-07T12:00:00Z')]
+  });
+  for (const ms of havanaOpen) {
+    const d = zonedDate('America/Havana', ms);
+    assert.notEqual(`${d.y}-${d.m}-${d.d}`, '2026-3-7', 'capped day has no open slots even across midnight DST');
+  }
+  assert.ok(havanaOpen.length > 0, 'uncapped day still has open slots');
+});
+
+test('openSlots handles unsorted, overlapping, and adjacent busy intervals without mutating input', () => {
+  const rules = {
+    timeZone: 'UTC',
+    hours: ['09:00-12:00'],
+    days: [1],
+    slotMinutes: 15,
+    bufferMinutes: 5,
+    minNoticeMinutes: 0,
+    horizonDays: 2,
+    maxPerDay: 20
+  };
+  const dayStart = Date.parse('2026-09-28T00:00:00Z');
+  const busy = [
+    { start: Date.parse('2026-09-28T11:05:00Z'), end: Date.parse('2026-09-28T11:30:00Z') },
+    { start: Date.parse('2026-09-28T09:30:00Z'), end: Date.parse('2026-09-28T10:00:00Z') },
+    { start: Date.parse('2026-09-28T09:45:00Z'), end: Date.parse('2026-09-28T10:15:00Z') },
+    { start: Date.parse('2026-09-28T10:25:00Z'), end: Date.parse('2026-09-28T10:30:00Z') }
+  ];
+  const snapshot = busy.map((b) => ({ ...b }));
+  const slots = openSlots(rules, {
+    nowMs: dayStart,
+    fromMs: dayStart,
+    toMs: dayStart + DAY_MS,
+    busy
+  });
+  assert.deepEqual(busy, snapshot, 'caller busy array is not mutated');
+  const hhmm = slots.map((ms) => new Date(ms).toISOString().slice(11, 16));
+  assert.deepEqual(hhmm, ['09:00', '10:45', '11:45']);
+});
+
+test('candidates deduplicates overlapping working hour windows in ascending order', () => {
+  const rules = {
+    timeZone: 'UTC',
+    hours: ['10:00-11:00', '09:30-10:30', '10:00-11:00'],
+    days: [1],
+    slotMinutes: 30
+  };
+  const fromMs = Date.parse('2026-09-28T00:00:00Z');
+  const toMs = fromMs + DAY_MS;
+  const list = candidates(rules, fromMs, toMs);
+  assert.deepEqual(
+    list.map((ms) => new Date(ms).toISOString().slice(11, 16)),
+    ['09:30', '10:00', '10:30']
+  );
+});
+
+test('openSlots enforces maxPerDay caps including zero and negative values', () => {
+  const rules = {
+    timeZone: 'Asia/Kolkata',
+    hours: ['10:00-12:00'],
+    days: [1, 2],
+    slotMinutes: 30,
+    bufferMinutes: 0,
+    minNoticeMinutes: 0,
+    horizonDays: 3,
+    maxPerDay: 2
+  };
+  const fromMs = Date.parse('2026-09-28T00:00:00Z');
+  const toMs = fromMs + 2 * DAY_MS;
+
+  // Zero or negative cap returns empty immediately.
+  assert.deepEqual(openSlots({ ...rules, maxPerDay: 0 }, { nowMs: fromMs, fromMs, toMs }), []);
+  assert.deepEqual(openSlots({ ...rules, maxPerDay: -1 }, { nowMs: fromMs, fromMs, toMs }), []);
+
+  // Two taken bookings on Monday (2026-09-28 IST) close Monday while leaving Tuesday open.
+  const open = openSlots(rules, {
+    nowMs: fromMs,
+    fromMs,
+    toMs,
+    taken: [
+      Date.parse('2026-09-28T04:30:00Z'),
+      Date.parse('2026-09-28T05:30:00Z')
+    ]
+  });
+  const days = new Set(open.map((ms) => {
+    const d = zonedDate('Asia/Kolkata', ms);
+    return `${d.y}-${d.m}-${d.d}`;
+  }));
+  assert.deepEqual([...days], ['2026-9-29']);
+  assert.equal(open.length, 4);
+});
+
+test('Intl.DateTimeFormat is constructed at most twice per cached timeZone', () => {
+  const OrigDTF = Intl.DateTimeFormat;
+  let constructed = 0;
+  Intl.DateTimeFormat = new Proxy(OrigDTF, {
+    construct(target, args, newTarget) {
+      constructed++;
+      return Reflect.construct(target, args, newTarget);
+    },
+    apply(target, thisArg, args) {
+      constructed++;
+      return Reflect.apply(target, thisArg, args);
+    }
+  });
+  try {
+    const rules = {
+      timeZone: 'Pacific/Auckland',
+      hours: ['09:00-12:00', '13:00-17:00'],
+      days: [1, 2, 3, 4, 5],
+      slotMinutes: 15,
+      bufferMinutes: 5,
+      minNoticeMinutes: 60,
+      horizonDays: 14,
+      maxPerDay: 4
+    };
+    const nowMs = Date.parse('2026-09-28T00:00:00Z');
+    const first = openSlots(rules, {
+      nowMs,
+      fromMs: nowMs,
+      toMs: nowMs + 14 * DAY_MS,
+      taken: [nowMs + DAY_MS]
+    });
+    assert.ok(first.length > 0);
+    assert.ok(constructed <= 2, `expected at most 2 formatters on cold cache, got ${constructed}`);
+
+    const afterFirst = constructed;
+    const second = openSlots(rules, {
+      nowMs,
+      fromMs: nowMs,
+      toMs: nowMs + 14 * DAY_MS,
+      taken: [nowMs + DAY_MS]
+    });
+    assert.deepEqual(second, first);
+    assert.equal(constructed, afterFirst, 'subsequent calls reuse cached formatters');
+  } finally {
+    Intl.DateTimeFormat = OrigDTF;
+  }
 });

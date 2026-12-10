@@ -201,7 +201,7 @@ test('deck: it replaced the scroll stack on home (owner, 16 Nov)', () => {
   const html = src('index.html');
   assert.ok(!/scroll-stack/.test(html), 'the scroll stack is still on the home page');
   assert.ok(/<script defer src="\/js\/components\/overlap-deck.js"><\/script>/.test(html), 'the deck script is not loaded');
-  assert.ok(/@import 'components\/overlap-deck.css';/.test(src('css/main.css')), 'the deck styles are not imported');
+  assert.ok(/@import '\.\.\/components\/overlap-deck.css';/.test(src('css/pages/home.css')), 'the deck styles are not imported');
   assert.ok(/id="selected-work"/.test(html), 'links to #selected-work must keep working');
 });
 
@@ -446,7 +446,7 @@ test('deck: the engine binds the block the page actually ships', () => {  const 
   assert.equal((deck.match(/data-workdeck-pill/g) || []).length, 4);
   assert.equal((deck.match(/data-workdeck-live/g) || []).length, 1, 'exactly one announcement element');
   assert.match(html, /<script defer src="\/js\/components\/overlap-deck\.js"><\/script>/);
-  assert.match(src('css/main.css'), /@import 'components\/overlap-deck\.css';/, 'the stylesheet is in the bundle');
+  assert.match(src('css/pages/home.css'), /@import '\.\.\/components\/overlap-deck\.css';/, 'the stylesheet is in the home bundle');
 });
 
 /* ---- The page and the stylesheet have to name the same classes ---------- */

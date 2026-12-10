@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const { MEDIA_CEILING, MEDIA_WARN } = require('../scripts/perf-budget.js');
+const { MEDIA_CEILING, MEDIA_WARN, MAIN_CSS_CEILING, FAIL } = require('../scripts/perf-budget.js');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const script = path.join(root, 'scripts/perf-budget.js');
@@ -77,4 +77,26 @@ test('perf budget, negative control: with no media folder the same dist is silen
   assert.equal(code, 0, out);
   assert.doesNotMatch(out, /audio in dist/);
   assert.match(out, /PERF_BUDGET_PASS/);
+});
+
+test('perf budget: main.css over the 245,000 B ceiling fails the gate', (t) => {
+  const dir = fakeDist(0);
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const oversized = MAIN_CSS_CEILING + 1;
+  fs.writeFileSync(path.join(dir, 'dist/css/main.css'), 'a'.repeat(oversized));
+  const { code, out } = run(dir);
+  assert.equal(code, 1, 'an oversized main.css did not fail the gate');
+  assert.match(out, new RegExp(`\\[FAIL\\] css/main\\.css ${oversized} bytes over ${MAIN_CSS_CEILING}`));
+  assert.match(out, /PERF_BUDGET_FAIL/);
+});
+
+test('perf budget: route CSS over the tightened FAIL.cssBytes ceiling fails the gate', (t) => {
+  const dir = fakeDist(0);
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const oversized = FAIL.cssBytes + 1;
+  fs.writeFileSync(path.join(dir, 'dist/css/a.css'), "@font-face{font-family:a;src:url('/assets/fonts/a.woff2')}" + ' '.repeat(oversized));
+  const { code, out } = run(dir);
+  assert.equal(code, 1, 'oversized route CSS did not fail the gate');
+  assert.match(out, /\[FAIL\] home: CSS \d+ bytes over /);
+  assert.match(out, /PERF_BUDGET_FAIL/);
 });

@@ -651,8 +651,8 @@ test('gel, negative control: a turquoise light recipe, a blue dark recipe and an
 
 /* ---- Wiring ------------------------------------------------------------ */
 
-// Right after the squish, behind the time rail that already claims that slot (tests/time-rail.test.mjs).
-const GEL_IMPORT = /@import 'components\/squish\.css';\n@import 'components\/time-rail\.css';\n@import 'components\/gel\.css';/;
+// Right after squish in main.css (time-rail.css lives in css/pages/resume.css).
+const GEL_IMPORT = /@import 'components\/squish\.css';\n@import 'components\/gel\.css';/;
 
 test('gel: the stylesheet loads after the squish and the time rail, and the old paint stays as the no-script fallback', () => {
   const main = src('css/main.css');

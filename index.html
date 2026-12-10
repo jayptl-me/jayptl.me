@@ -238,8 +238,9 @@ try{new PerformanceObserver(function(l){l.getEntries().forEach(function(p){if(!s
         <svg class="pl-mark" viewBox="0 0 200 130" focusable="false"><path class="pl-sig" pathLength="1" d="M28 54C35 47 41 43 46 40C48 57 48 79 46 96C44 109 35 115 29 110C23 105 30 95 42 88C55 80 66 64 84 53C76 47 63 54 63 64C63 73 75 74 83 62C85 58 86 55 87 52C86 62 86 71 93 72C98 72 99 62 101 54C101 64 104 72 111 70C117 68 119 60 121 52C121 72 119 96 110 106C104 114 93 112 96 103C100 93 130 89 176 84"/><circle class="pl-pen" cx="176" cy="84" r="3.2"/></svg>
     </div>
     <link rel="stylesheet" href="/css/main.css">
-    <!-- Critical CSS inline. It comes right after main.css, as it did when both sat in the
-         head, so it still wins its ties with main.css (D-81 moved them into the body). -->
+    <link rel="stylesheet" href="/css/pages/home.css">
+    <!-- Critical CSS inline. It comes right after main.css and pages/home.css, as it did
+         when they sat in the head, so it still wins its ties with both (D-81 moved them into the body). -->
     <style>
         /* Critical theme variables - only what's needed for initial render */
         :root {

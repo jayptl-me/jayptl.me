@@ -182,19 +182,22 @@ test('preloader: no em dashes or emojis in the preloader block', () => {
 
 /* ---- cascade: the built page at phone width -------------------------------- */
 
-// The built home page with main.css inlined where its link stands, so the document order
-// (and so the cascade order) is exactly what a browser sees. Scripts are not run.
+// The built home page with main.css and pages/home.css inlined where their
+// links stand, so the document order (and so the cascade order) is exactly
+// what a browser sees. Scripts are not run.
 function builtHome() {
   const dist = path.join(root, 'dist');
   const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
   const css = fs.readFileSync(path.join(dist, 'css/main.css'), 'utf8');
-  return { html, css };
+  const homeCss = fs.readFileSync(path.join(dist, 'css/pages/home.css'), 'utf8');
+  return { html, css, homeCss };
 }
 
-function heroSidePadding(html, css, width) {
+function heroSidePadding(html, css, width, homeCss = '') {
   const page = html
     .replace(/<script\b[\s\S]*?<\/script\s*>/gi, '')
-    .replace(/<link rel="?stylesheet"? href="?\/css\/main\.css"?\s*\/?>/, () => `<style>${css}</style>`);
+    .replace(/<link rel="?stylesheet"? href="?\/css\/main\.css"?\s*\/?>/, () => `<style>${css}</style>`)
+    .replace(/<link rel="?stylesheet"? href="?\/css\/pages\/home\.css"?\s*\/?>/, () => `<style>${homeCss}</style>`);
   const window = new Window({
     width, height: 800, url: 'http://localhost/',
     settings: { disableJavaScriptEvaluation: true, disableJavaScriptFileLoading: true, disableCSSFileLoading: true, disableIframePageLoading: true }
@@ -209,17 +212,17 @@ function heroSidePadding(html, css, width) {
 
 const px = (v) => (v.endsWith('rem') ? parseFloat(v) * 16 : parseFloat(v));
 
-test('cascade: on a phone the hero keeps the critical 16px side padding (main.css does not win the tie)', () => {
-  const { html, css } = builtHome();
-  assert.equal(px(heroSidePadding(html, css, 375)), 16);
+test('cascade: on a phone the hero keeps the critical 16px side padding (main.css and home.css do not win the tie)', () => {
+  const { html, css, homeCss } = builtHome();
+  assert.equal(px(heroSidePadding(html, css, 375, homeCss)), 16);
 });
 
-test('cascade, negative control: with the critical block before main.css, hero.css wins and the phone hero gets 12px all round', () => {
-  const { html, css } = builtHome();
+test('cascade, negative control: with the critical block before main.css and home.css, hero.css wins and the phone hero gets 12px all round', () => {
+  const { html, css, homeCss } = builtHome();
   const crit = /<style>(?:(?!<\/style>)[\s\S])*?\.hero-container(?:(?!<\/style>)[\s\S])*?<\/style>/.exec(html);
   assert.ok(crit, 'the built page carries the critical block');
   const moved = html.replace(crit[0], '').replace(/<\/head>/i, `${crit[0]}</head>`);
-  assert.equal(px(heroSidePadding(moved, css, 375)), 12);
+  assert.equal(px(heroSidePadding(moved, css, 375, homeCss)), 12);
 });
 
 /* ---- behaviour: the page's own script on a virtual clock ------------------- */
@@ -524,6 +527,31 @@ function routerOrder(src) {
 
 test('router: leaving home, page CSS lands after main.css and its critical block, in order', () => {
   assert.deepEqual(routerOrder(ROUTER), ['head-style', '/css/main.css', 'crit', '/css/pages/about.css', '/css/pages/extra.css']);
+});
+
+test('router: leaving home removes home.css, and returning to home puts home.css back before the critical block', () => {
+  const window = new Window({
+    url: 'https://jayptl.me/',
+    settings: { disableJavaScriptEvaluation: false, disableCSSFileLoading: true, disableJavaScriptFileLoading: true }
+  });
+  const document = window.document;
+  document.head.innerHTML = '<style>/* Signature preloader */</style>';
+  document.body.innerHTML = '<div class="pl" id="preloader"></div><link rel="stylesheet" href="/css/main.css"><link rel="stylesheet" href="/css/pages/home.css"><style id="crit">.hero-container{}</style><div class="pt-veil"></div><main></main>';
+  new Function('window', 'document', 'DOMParser', 'fetch', 'navigator', ROUTER)(window, document, window.DOMParser, async () => ({}), window.navigator);
+  const stylesOrder = () => Array.from(document.querySelectorAll('link[rel="stylesheet"], style')).map((n) => n.getAttribute('href') || n.id || 'head-style');
+
+  const about = new window.DOMParser().parseFromString(
+    '<html><head><link rel="stylesheet" href="/css/main.css"><link rel="stylesheet" href="/css/pages/about.css"></head><body><main></main></body></html>', 'text/html');
+  window.PageRouter.syncPageStyles(about);
+  assert.deepEqual(stylesOrder(), ['head-style', '/css/main.css', 'crit', '/css/pages/about.css']);
+
+  const home = new window.DOMParser().parseFromString(
+    '<html><head></head><body><link rel="stylesheet" href="/css/main.css"><link rel="stylesheet" href="/css/pages/home.css"><style id="crit">.hero-container{}</style><main></main></body></html>', 'text/html');
+  window.PageRouter.syncPageStyles(home);
+  assert.deepEqual(stylesOrder(), ['head-style', '/css/main.css', '/css/pages/home.css', 'crit']);
+
+  window.happyDOM.abort();
+  window.close();
 });
 
 test('router, negative control: appending page CSS to the head puts it before main.css', () => {

@@ -81,9 +81,9 @@ test('footer: what moved out lives where it works', () => {
 });
 
 test('footer: every new class has a style rule', () => {
-  const css = read('css/pages/home.css');
+  const css = read('css/components/footer-landscape.css');
   for (const cls of ['site-footer-grid', 'site-footer-brand', 'site-footer-nav', 'site-footer-group', 'site-footer-group-label', 'site-footer-bar']) {
-    assert.match(css, new RegExp('\\.' + cls + '\\b'), `home.css styles .${cls}`);
+    assert.match(css, new RegExp('\\.' + cls + '\\b'), `footer-landscape.css styles .${cls}`);
   }
 });
 
@@ -109,7 +109,7 @@ test('odometer: screen readers and copied text get the number, never the reels',
 });
 
 test('footer: the small labels pass AA in light mode', () => {
-  const css = read('css/pages/home.css');
+  const css = read('css/components/footer-landscape.css');
   assert.match(css, /\.site-footer-group-label \{[^}]*color: var\(--primary-800\)/, 'light labels use the 800 blue');
   assert.match(css, /html\[data-theme="dark"\] \.site-footer-group-label \{\s*color: var\(--theme-primary\)/, 'dark labels keep the turquoise primary');
 });

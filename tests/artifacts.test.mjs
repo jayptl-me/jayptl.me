@@ -241,6 +241,78 @@ test('every content page advertises its markdown alternate and parses its JSON-L
   }
 });
 
+/* ----------------------- entity graph (Wave 1 pin) ----------------------- */
+
+// The 11 confirmed external profiles, as declared in <link rel="me"> on the
+// three entity pages and listed in llms.txt's Optional section. Pinned as a
+// set: order is presentation, membership is identity.
+const ENTITY_PAGES = ['index.html', 'pages/about.html', 'pages/resume.html'];
+const ENTITY_PROFILES = [
+  'https://github.com/jayptl-me',
+  'https://www.linkedin.com/in/jayptl-rq',
+  'https://huggingface.co/jayptl-rq',
+  'https://instagram.com/jayptl.me',
+  'https://dev.to/jayptl_rq',
+  'https://hashnode.com/@jayptl-rq',
+  'https://app.daily.dev/jayptl_rq',
+  'https://x.com/jayptl_rq',
+  'https://www.reddit.com/user/ReadyAd1016/',
+  'https://medium.com/@jayptl-rq',
+  'https://devfolio.co/@jayptl_rq'
+];
+
+function personNode(page) {
+  const html = read(page);
+  const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+  assert.ok(blocks.length >= 1, `${page} has JSON-LD`);
+  const nodes = blocks.map(b => JSON.parse(b[1])).flatMap(g => (g['@graph'] ? g['@graph'] : [g]));
+  // About/resume nest Person under ProfilePage.mainEntity; homepage uses @graph.
+  const person = nodes.find(n => n['@type'] === 'Person') || nodes.find(n => n.mainEntity)?.mainEntity;
+  assert.ok(person, `${page} carries a Person node`);
+  return person;
+}
+
+test('entity pages declare the 11 confirmed rel=me profiles in the head', () => {
+  for (const page of ENTITY_PAGES) {
+    const html = read(page);
+    const head = html.split('</head>')[0];
+    const hrefs = [...head.matchAll(/<link rel="me" href="([^"]+)"/g)].map(m => m[1]);
+    assert.deepEqual([...hrefs].sort(), [...ENTITY_PROFILES].sort(), `${page} rel=me set`);
+  }
+});
+
+test('Person alternateName tail carries the pinned aliases', () => {
+  for (const page of ENTITY_PAGES) {
+    const person = personNode(page);
+    assert.ok(Array.isArray(person.alternateName), `${page} Person.alternateName is an array`);
+    assert.deepEqual(
+      person.alternateName.slice(-3),
+      ['jayptl-rq', 'Jay PTL RQ', 'jayptl.me'],
+      `${page} Person.alternateName tail`
+    );
+  }
+});
+
+test('Person jobTitle is the pinned six, without AI Developer', () => {
+  for (const page of ENTITY_PAGES) {
+    const person = personNode(page);
+    assert.deepEqual(
+      [...person.jobTitle].sort(),
+      ['Applied AI Engineer', 'Forward Deployed Engineer', 'Full Stack Engineer', 'Mobile Developer', 'Software Developer', 'Software Engineer'],
+      `${page} Person.jobTitle set`
+    );
+    assert.ok(!person.jobTitle.includes('AI Developer'), `${page} Person.jobTitle must not carry AI Developer`);
+  }
+});
+
+test('llms.txt external profiles match the rel=me set', () => {
+  const content = read('llms.txt');
+  const external = [...content.matchAll(/\]\((https?:\/\/[^)#\s]+)\)/g)]
+    .map(m => m[1])
+    .filter(u => !/^https:\/\/(api\.)?jayptl\.me(\/|$)/.test(u));
+  assert.deepEqual([...new Set(external)].sort(), [...ENTITY_PROFILES].sort(), 'llms.txt external profile set');
+});
+
 test('page titles carry the brand token for name-based search', () => {
   for (const page of ['index.html', 'pages/about.html', 'pages/resume.html', 'pages/projects/index.html',
     'pages/privacy.html', 'pages/projects/aviz-health.html', 'pages/projects/swalook.html',

@@ -215,7 +215,7 @@ test('HSTS is set for HTTPS requests and absent for plain HTTP', async () => {
 
 test('clean URLs and legacy redirects still route correctly', async () => {
   for (const [route, marker] of [
-    ['/projects', 'Every suit'],
+    ['/projects', "Every project I've shipped"],
     ['/about', 'Jay Patel'],
     ['/privacy', 'Privacy Policy'],
     ['/design-system', '']

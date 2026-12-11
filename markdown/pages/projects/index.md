@@ -1,6 +1,6 @@
 # Projects, Jay Patel
 
-> 31 shipped projects by Jay Patel, healthcare platforms, enterprise CRMs, self-hosted infrastructure, and AI models trained from scratch. Full-stack, mobile, and applied AI. Featured case studies below; the full hangar is on the [homepage showcase](/index.md).
+> 31 shipped projects by Jay Patel, healthcare platforms, enterprise CRMs, self-hosted infrastructure, and AI models trained from scratch. Full-stack, mobile, and applied AI. Featured case studies below; the full index is on the [homepage showcase](/index.md).
 
 ## Featured case studies
 
@@ -63,9 +63,9 @@ First place, FinTech track, CHARUSAT-Odoo Hackathon 2025 (650+ applicants, 75 te
 22 more projects, newest first.
 
 - **Now, Self-Hosted AI Agent Stack**: Personal AI infrastructure: Ollama local inference, Hermes Agent with persistent memory, OpenClaude coding agent, n8n workflows with MCP connectors, and Qdrant/Chroma RAG over local corpora.
-- **2026, [Tenet PG Management](https://github.com/jayptl-me/tenet_management)**: Full PG/hostel management platform: Next.js 16 dashboard with four theme modes (including cartoon brutalist, because taste), Hono backend with SSE, UPI payments, PDF invoices, QR codes, and a documented Flutter phase.
+- **2026, [Tenet PG Management](https://github.com/jayptl-me/tenet_management)**: Full PG/hostel management platform: Next.js 16 dashboard with four theme modes (including cartoon brutalist), Hono backend with SSE, UPI payments, PDF invoices, QR codes, and a documented Flutter phase.
 - **2026, [Whyknot.live (y-knot)](https://www.whyknot.live/)**: Website-discovery and launch platform: a scored library of shipped sites, verified maker profiles, launches and threads — the public home of the Resquest/Whyknot products, including arms.whyknot.live.
-- **2026, [jayptl.me, This Site](https://github.com/jayptl-me/jayptl.me)**: The portfolio itself: hand-rolled HTML/CSS/JS with a scroll-reveal narrative engine, WebAudio sound design, skeuomorphic/glassmorphic theme duality, and a Bun-powered minify-and-deploy pipeline. No frameworks were harmed.
+- **2026, [jayptl.me, This Site](https://github.com/jayptl-me/jayptl.me)**: The portfolio itself: hand-rolled HTML/CSS/JS with a scroll-reveal narrative engine, WebAudio sound design, skeuomorphic/glassmorphic theme duality, and a Bun-powered minify-and-deploy pipeline. Built with zero frameworks.
 - **2026, NDS Services**: Multi-service monorepo combining a Next.js admin shell, Bun + Hono API, and a Flutter mobile notes app, with Render deployment config baked in.
 - **2026, Within**: Social connection app in Flutter with a full app/backend/frontend/testing structure.
 - **2025, Aorta Rooms**: Hotel booking platform with a Framer-Motion-polished Next.js 15 frontend and a Bun-compatible Hono backend, room inventory, booking flows, Twilio SMS, ZeptoMail, and Firebase push.

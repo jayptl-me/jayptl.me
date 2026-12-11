@@ -51,8 +51,8 @@
 }
 
 .ship-pill[data-status="live"]::before {
-  background: #0f766e;
-  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.18);
+  background: var(--sf-ok);
+  box-shadow: 0 0 0 3px rgba(var(--success-rgb), 0.18);
 }
 
 .ship-pill[data-status="shipped"]::before {
@@ -60,29 +60,20 @@
 }
 
 .ship-pill[data-status="building"]::before {
-  background: #d97706;
+  background: var(--warning-600);
 }
 
 .ship-pill[data-status="archived"] {
   color: var(--sf-text-dim);
 }
 
-html[data-theme="dark"] .ship-pill[data-status="live"]::before {
-  background: #2dd4bf;
-  box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.18);
-}
-
 html[data-theme="dark"] .ship-pill[data-status="building"]::before {
-  background: #fbbf24;
+  background: var(--warning-400);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .ship-pill[data-status="live"]::before {
-    background: #2dd4bf;
-    box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.18);
-  }
   :root:not([data-theme="light"]) .ship-pill[data-status="building"]::before {
-    background: #fbbf24;
+    background: var(--warning-400);
   }
 }
 

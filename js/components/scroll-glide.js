@@ -126,6 +126,9 @@
     /* ---- When the glide must stay out ---------------------------------- */
 
     function stepperHolds() {
+        if (window.ShellUtils && typeof window.ShellUtils.stepperHolds === 'function') {
+            return window.ShellUtils.stepperHolds();
+        }
         var overlay = document.querySelector('.text-reveal-container');
         return Boolean(overlay && !overlay.classList.contains('released'));
     }

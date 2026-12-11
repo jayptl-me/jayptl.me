@@ -3,9 +3,9 @@
 /**
  * Build-time shared shell JavaScript bundler.
  *
- * Concatenates the site's 28 shared deferred shell scripts in deterministic
+ * Concatenates the site's 29 shared deferred shell scripts in deterministic
  * dependency order into dist/js/shell.bundle.js and rewrites built HTML pages
- * to load that single bundle instead of 28 separate requests. Source files in
+ * to load that single bundle instead of 29 separate requests. Source files in
  * js/ and source HTML templates stay split for local development and testing.
  */
 
@@ -14,12 +14,14 @@ const path = require('path');
 
 const SHELL_BUNDLE_URL = '/js/shell.bundle.js';
 
-// Deterministic dependency order for the 28 deferred shell scripts loaded by
-// every page. Notably, mount.js precedes footer-landscape.js and all other
+// Deterministic dependency order for the 29 deferred shell scripts loaded by
+// every page. Notably, shell-utils.js loads first before navbar.js and all
+// other components; mount.js precedes footer-landscape.js and all other
 // Mount-registered components; sound-manager.js precedes audio-toggle.js,
 // audio-score.js, doodle.js, command-deck.js, talk-chip.js, and control-dock.js;
 // site-api.js and digit-odometer.js precede view-counter.js.
 const SHELL_SCRIPTS = [
+  '/js/components/shell-utils.js',
   '/js/components/navbar.js',
   '/js/components/console-hello.js',
   '/js/components/pixel-swap.js',

@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { Window } from 'happy-dom';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const shellUtilsSrc = fs.readFileSync(path.join(root, 'js/components/shell-utils.js'), 'utf8');
 const navbarSrc = fs.readFileSync(path.join(root, 'js/components/navbar.js'), 'utf8');
 
 function setupTestEnvironment({ innerWidth = 1200, innerHeight = 800, platform = 'Linux x86_64' } = {}) {
@@ -49,7 +50,9 @@ function setupTestEnvironment({ innerWidth = 1200, innerHeight = 800, platform =
     userAgentData: { platform }
   };
 
-  // Execute navbar.js inside the window context
+  // Execute shell-utils.js then navbar.js inside the window context
+  const runShellUtils = new Function('window', 'document', 'navigator', shellUtilsSrc);
+  runShellUtils(window, document, navShim);
   const runNavbar = new Function('window', 'document', 'navigator', navbarSrc);
   runNavbar(window, document, navShim);
 

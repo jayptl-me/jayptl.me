@@ -160,8 +160,12 @@ test('js bundle: bundleJsInDist writes bundle and skips HTML files without share
   );
 });
 
-test('js bundle: real SHELL_SCRIPTS list keeps mount.js before footer-landscape.js and all mounted components', () => {
-  assert.equal(SHELL_SCRIPTS.length, 28);
+test('js bundle: real SHELL_SCRIPTS list keeps shell-utils.js first and mount.js before footer-landscape.js and all mounted components', () => {
+  assert.equal(SHELL_SCRIPTS.length, 29);
+  const shellUtilsIdx = SHELL_SCRIPTS.indexOf('/js/components/shell-utils.js');
+  const navbarIdx = SHELL_SCRIPTS.indexOf('/js/components/navbar.js');
+  assert.equal(shellUtilsIdx, 0, 'shell-utils.js must be first in SHELL_SCRIPTS');
+  assert.ok(shellUtilsIdx < navbarIdx, 'shell-utils.js must come before navbar.js in SHELL_SCRIPTS');
   const mountIdx = SHELL_SCRIPTS.indexOf('/js/components/mount.js');
   assert.ok(mountIdx >= 0, 'mount.js must be in SHELL_SCRIPTS');
 
@@ -213,14 +217,19 @@ test('js bundle: built dist/js/shell.bundle.js exists and preserves dependency o
   const bundlePath = path.join(dist, 'js/shell.bundle.js');
   assert.ok(fs.existsSync(bundlePath), 'dist/js/shell.bundle.js must exist after build');
   const built = fs.readFileSync(bundlePath, 'utf8');
-  assert.ok(built.length > 50000, 'shell.bundle.js should contain all 28 shell scripts');
+  assert.ok(built.length > 50000, 'shell.bundle.js should contain all 29 shell scripts');
 
-  // Verify Mount is defined before footer-landscape registers with it (survives Terser minification).
+  // Verify ShellUtils is defined before Mount, and Mount is defined before footer-landscape (survives Terser minification).
+  const utilsDef = built.indexOf('window.ShellUtils=');
+  const utilsDefUnminified = built.indexOf('window.ShellUtils =');
+  const utilsPos = utilsDef !== -1 ? utilsDef : utilsDefUnminified;
   const mountDef = built.indexOf('window.Mount=');
   const mountDefUnminified = built.indexOf('window.Mount =');
   const mountPos = mountDef !== -1 ? mountDef : mountDefUnminified;
   const footerPos = built.indexOf('footer-landscape');
+  assert.ok(utilsPos >= 0, 'shell.bundle.js must define window.ShellUtils');
   assert.ok(mountPos >= 0, 'shell.bundle.js must define window.Mount');
+  assert.ok(utilsPos < mountPos, 'window.ShellUtils must precede window.Mount in dist/js/shell.bundle.js');
   assert.ok(footerPos > mountPos, 'window.Mount must precede footer-landscape in dist/js/shell.bundle.js');
 });
 
@@ -262,6 +271,7 @@ test('js bundle: local JS request counts match budget targets on key pages', () 
 });
 
 test('js bundle: PageRouter skips already-loaded shell.bundle.js and loads only missing page scripts', async () => {
+  const shellUtilsSrc = fs.readFileSync(path.join(root, 'js/components/shell-utils.js'), 'utf8');
   const routerSrc = fs.readFileSync(path.join(root, 'js/components/page-router.js'), 'utf8');
   const projectsHtml = fs.readFileSync(path.join(dist, 'projects/index.html'), 'utf8');
   const aboutHtml = fs.readFileSync(path.join(dist, 'about/index.html'), 'utf8');
@@ -271,6 +281,8 @@ test('js bundle: PageRouter skips already-loaded shell.bundle.js and loads only 
   document.documentElement.innerHTML = new window.DOMParser()
     .parseFromString(projectsHtml, 'text/html').documentElement.innerHTML;
 
+  const runUtils = new Function('window', 'document', 'navigator', shellUtilsSrc);
+  runUtils(window, document, window.navigator);
   const run = new Function('window', 'document', 'DOMParser', 'fetch', 'navigator', routerSrc);
   run(window, document, window.DOMParser, async () => ({ ok: false }), window.navigator);
 

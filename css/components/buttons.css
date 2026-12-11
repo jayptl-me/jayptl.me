@@ -31,7 +31,7 @@
     min-height: var(--pill-h);
     padding: 0 calc(var(--pill-h) * 0.4);
     border: 1px solid transparent;
-    border-radius: 999px;
+    border-radius: var(--radius-cta-pill);
     font-family: var(--font-display);
     font-size: var(--pill-font);
     font-weight: 600;

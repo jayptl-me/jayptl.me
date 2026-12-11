@@ -640,7 +640,7 @@ html[data-theme="dark"] .text-reveal-container::after {
   -webkit-backdrop-filter: blur(20px) saturate(140%);
 
   border: 1px solid color-mix(in oklab, var(--primary-500, #2196f3) 25%, rgba(255, 255, 255, 0.14));
-  border-radius: 9999px;
+  border-radius: var(--radius-panel);
   padding: 8px 16px;
   z-index: var(--z-overlay);
 

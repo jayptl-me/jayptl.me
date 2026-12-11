@@ -27,12 +27,6 @@ const EXEMPT_FILES = new Set([
   'css/base/consistency.css'
 ]);
 
-// Ratchet: stylesheets with legacy raw color literals. Counts may only go
-// down; each migration phase brings its files to zero and deletes the entry.
-const LEGACY = {
-  'css/components/navbar.css': 157
-};
-
 function stripMediaPrint(css) {
   let out = '';
   let i = 0;
@@ -85,26 +79,16 @@ export function findRawColorLiterals(css, file = '') {
   return hits;
 }
 
-test('color tokens: non-token stylesheets add no raw hex or non-neutral rgb/rgba literals', () => {
+test('color tokens: non-token stylesheets contain zero raw hex or non-neutral rgb/rgba literals', () => {
   const problems = [];
   for (const file of walk('css', '.css').sort()) {
     if (EXEMPT_FILES.has(file)) continue;
     const hits = findRawColorLiterals(src(file), file);
-    const allowed = LEGACY[file] || 0;
-    if (hits.length > allowed) {
-      problems.push(`${file}: ${hits.length} raw color literals (allowed ${allowed})`);
+    if (hits.length > 0) {
+      problems.push(`${file}: ${hits.length} raw color literals (${hits.slice(0, 5).join(', ')})`);
     }
   }
   assert.deepEqual(problems, []);
-});
-
-test('color tokens: the ratchet list has no stale or zero entries', () => {
-  for (const [file, allowed] of Object.entries(LEGACY)) {
-    assert.ok(fs.existsSync(path.join(root, file)), `${file} no longer exists, drop it`);
-    const n = findRawColorLiterals(src(file), file).length;
-    assert.ok(n <= allowed, `${file} grew to ${n} (allowed ${allowed})`);
-    assert.ok(n > 0, `${file} is fully tokenized now, delete its line from LEGACY`);
-  }
 });
 
 test('color tokens: detector catches raw hex and non-neutral rgb/rgba while allowing exemptions', () => {

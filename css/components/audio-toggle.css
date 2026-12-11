@@ -176,8 +176,8 @@ html[data-theme="dark"] .audio-toggle.is-on {
 }
 
 html[data-theme="light"] .audio-switch.is-on:not([aria-disabled="true"]) {
-    background: var(--primary-500, #2196f3);
-    border-color: var(--primary-600, #1976d2);
+    background: var(--theme-primary, #1565c0);
+    border-color: var(--theme-primary-active, #0d47a1);
     color: #fff;
 }
 
@@ -209,7 +209,7 @@ html:not([data-theme="light"]) .audio-switch.is-on:not([aria-disabled="true"]) {
 
 html[data-theme="light"] .audio-seg-btn.is-on {
     background: rgba(33, 150, 243, 0.14);
-    color: var(--primary-600, #1976d2);
+    color: var(--theme-primary, #1565c0);
 }
 
 html[data-theme="dark"] .audio-seg-btn.is-on,

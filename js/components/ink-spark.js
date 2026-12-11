@@ -20,14 +20,6 @@
     var LIFE = 240 + 140 + 60;
     var current = null;
 
-    function reduced() {
-        try {
-            return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        } catch {
-            return false;
-        }
-    }
-
     function burst(x, y) {
         if (current && current.parentNode) current.parentNode.removeChild(current);
         var svg = document.createElementNS(SVG_NS, 'svg');
@@ -63,7 +55,7 @@
     }
 
     document.addEventListener('click', function (e) {
-        if (reduced()) return;
+        if (window.SiteMotion.isReduced()) return;
         var host = e.target && e.target.closest ? e.target.closest('[data-spark]') : null;
         if (!host) return;
         var x = e.clientX;

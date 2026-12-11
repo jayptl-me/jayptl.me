@@ -319,7 +319,7 @@ class ScrollRevealComponent {
         this.container.classList.remove('released', 'liquid-exit', 'reengaging', 'liquid-enter', 'reveal-hidden');
         document.body.classList.remove('grid-morph-out');
 
-        const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const reduceMotion = window.SiteMotion.isReduced();
         const tmode = document.body.getAttribute('data-transition') || 'pixels';
 
         if (!reduceMotion && tmode === 'pixels' && window.PixelSwap) {
@@ -965,7 +965,7 @@ class ScrollRevealComponent {
                 if (this.bottomHint) this.bottomHint.classList.add('hidden');
                 this.hideStepper();
 
-                const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                const reduceMotion = window.SiteMotion.isReduced();
                 const tmode = document.body.getAttribute('data-transition') || 'pixels';
 
                 if (!reduceMotion && tmode === 'pixels' && window.PixelSwap) {
@@ -1071,7 +1071,7 @@ class ScrollRevealComponent {
             }
         };
 
-        const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const reduceMotion = window.SiteMotion.isReduced();
         const tmode = document.body.getAttribute('data-transition') || 'pixels';
 
         if (!reduceMotion && tmode === 'pixels' && window.PixelSwap) {
@@ -1394,7 +1394,7 @@ class ScrollRevealComponent {
 // Grid micro-gesture for T1/T4 ground rounds: dip the persistent site grid
 // at each transition beat. Skipped under reduced motion (CSS holds full).
 window.gridDip = function () {
-    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (window.SiteMotion.isReduced()) return;
     document.body.classList.add('grid-dip');
     setTimeout(function () { document.body.classList.remove('grid-dip'); }, 900);
 };

@@ -161,7 +161,12 @@ test('js bundle: bundleJsInDist writes bundle and skips HTML files without share
 });
 
 test('js bundle: real SHELL_SCRIPTS list keeps mount.js before footer-landscape.js and all mounted components', () => {
-  assert.equal(SHELL_SCRIPTS.length, 28);
+  assert.equal(SHELL_SCRIPTS.length, 29);
+  assert.equal(
+    SHELL_SCRIPTS[0],
+    '/js/components/site-motion.js',
+    'site-motion.js must be at index 0 of SHELL_SCRIPTS ahead of navbar.js and every consumer'
+  );
   const mountIdx = SHELL_SCRIPTS.indexOf('/js/components/mount.js');
   assert.ok(mountIdx >= 0, 'mount.js must be in SHELL_SCRIPTS');
 
@@ -213,7 +218,13 @@ test('js bundle: built dist/js/shell.bundle.js exists and preserves dependency o
   const bundlePath = path.join(dist, 'js/shell.bundle.js');
   assert.ok(fs.existsSync(bundlePath), 'dist/js/shell.bundle.js must exist after build');
   const built = fs.readFileSync(bundlePath, 'utf8');
-  assert.ok(built.length > 50000, 'shell.bundle.js should contain all 28 shell scripts');
+  assert.ok(built.length > 50000, 'shell.bundle.js should contain all 29 shell scripts');
+
+  // Verify SiteMotion is defined before Mount and consumers (survives Terser minification).
+  const siteMotionDef = built.indexOf('window.SiteMotion=');
+  const siteMotionDefUnminified = built.indexOf('window.SiteMotion =');
+  const siteMotionPos = siteMotionDef !== -1 ? siteMotionDef : siteMotionDefUnminified;
+  assert.ok(siteMotionPos >= 0, 'shell.bundle.js must define window.SiteMotion');
 
   // Verify Mount is defined before footer-landscape registers with it (survives Terser minification).
   const mountDef = built.indexOf('window.Mount=');
@@ -221,6 +232,7 @@ test('js bundle: built dist/js/shell.bundle.js exists and preserves dependency o
   const mountPos = mountDef !== -1 ? mountDef : mountDefUnminified;
   const footerPos = built.indexOf('footer-landscape');
   assert.ok(mountPos >= 0, 'shell.bundle.js must define window.Mount');
+  assert.ok(siteMotionPos < mountPos, 'window.SiteMotion must precede window.Mount in dist/js/shell.bundle.js');
   assert.ok(footerPos > mountPos, 'window.Mount must precede footer-landscape in dist/js/shell.bundle.js');
 });
 

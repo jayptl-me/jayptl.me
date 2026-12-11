@@ -45,14 +45,6 @@
     var cssReady = null;
     var generation = 0; // bumped by every router swap, so a late load never opens on another page
 
-    function reduced() {
-        try {
-            return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        } catch {
-            return false;
-        }
-    }
-
     // The page's theme: set on <html>, or the system's when the visitor never chose.
     function darkTheme() {
         var t = root.getAttribute('data-theme');
@@ -85,7 +77,7 @@
     }
 
     function setBehind(u) { // u: 1 fully open, 0 fully closed
-        if (reduced()) return;
+        if (window.SiteMotion.isReduced()) return;
         var w = window.innerWidth;
         var base = (w - SINK_PX) / w;
         origins.forEach(function (o) {
@@ -227,7 +219,7 @@
             reset();
             if (lastTile && lastTile.isConnected) lastTile.focus({ preventScroll: true });
         }
-        if (reduced()) done(); else setTimeout(done, CLOSE_MS);
+        if (window.SiteMotion.isReduced()) done(); else setTimeout(done, CLOSE_MS);
     }
 
     function bindDrag(handle) {

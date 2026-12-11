@@ -39,7 +39,7 @@ class ThemeManager {
             }));
         };
 
-        const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const reduceMotion = window.SiteMotion.isReduced();
         const canViewTransition = Boolean(document.startViewTransition && !reduceMotion && opts.animate !== false);
 
         if (!canViewTransition) {

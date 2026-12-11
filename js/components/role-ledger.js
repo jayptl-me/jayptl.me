@@ -25,14 +25,6 @@
 
     var CLOSE_MS = 140;
 
-    function reduced() {
-        try {
-            return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        } catch {
-            return false;
-        }
-    }
-
     function indexLines(details) {
         var body = details.querySelector('.role-body');
         if (!body) return;
@@ -57,7 +49,7 @@
             var summary = details.querySelector('summary');
             if (!summary) return;
             var onClick = function (e) {
-                if (reduced()) return;
+                if (window.SiteMotion.isReduced()) return;
                 if (details.open) {
                     // Fade out first, collapse after; exit is faster than entry.
                     e.preventDefault();
@@ -73,7 +65,7 @@
             var onToggle = function () {
                 if (!details.open) return;
                 sound('open');
-                if (reduced()) return;
+                if (window.SiteMotion.isReduced()) return;
                 details.classList.remove('is-revealing');
                 // Restart the reveal on the next frame.
                 requestAnimationFrame(function () {

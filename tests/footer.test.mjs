@@ -90,6 +90,7 @@ test('footer: every new class has a style rule', () => {
 test('odometer: screen readers and copied text get the number, never the reels', async () => {
   const window = new Window({ url: 'https://jayptl.me/' });
   window.document.body.innerHTML = '<span id="v" data-odometer></span>';
+  new Function('window', read('js/components/site-motion.js'))(window);
   new Function('window', 'document', 'requestAnimationFrame', read('js/components/digit-odometer.js'))(
     window, window.document, (f) => setTimeout(f, 0));
   const el = window.document.getElementById('v');
@@ -247,6 +248,7 @@ function mountEngine({ reduced = false, failPlate = () => false } = {}) {
   };
   let registered;
   window.Mount = { register: (_name, def) => { registered = def; } };
+  new Function('window', read('js/components/site-motion.js'))(window);
   new Function('window', 'document', 'requestAnimationFrame', 'cancelAnimationFrame',
     'matchMedia', 'IntersectionObserver', 'Image', ENGINE)(
     window, document, window.requestAnimationFrame, window.cancelAnimationFrame,

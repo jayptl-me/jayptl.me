@@ -17,14 +17,6 @@
 
     if (window.DigitOdometer) return;
 
-    function reduced() {
-        try {
-            return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        } catch {
-            return false;
-        }
-    }
-
     function column() {
         var col = document.createElement('span');
         col.className = 'odo-col';
@@ -71,7 +63,7 @@
             face.insertBefore(fresh, face.firstChild);
             slots.unshift(fresh);
         }
-        var instant = reduced();
+        var instant = window.SiteMotion.isReduced();
         chars.forEach(function (ch, i) {
             var slot = slots[i];
             if (!/\d/.test(ch)) {

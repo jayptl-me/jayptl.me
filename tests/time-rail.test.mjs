@@ -128,6 +128,7 @@ function mountRail(opts = {}, code = src(JS)) {
   document.querySelectorAll('details.role > summary').forEach((s, i) => {
     s.__rect = [HOST_TOP + HEADS[i][0], HEADS[i][1]];
   });
+  run(window, src('js/components/site-motion.js'));
   run(window, src('js/components/mount.js'));
   run(window, code);
   env.flush();

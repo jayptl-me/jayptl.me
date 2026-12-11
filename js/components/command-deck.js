@@ -68,14 +68,6 @@
     var projectsLoading = null;
     var lastTick = 0;
 
-    function reduced() {
-        try {
-            return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        } catch {
-            return false;
-        }
-    }
-
     function isMac() {
         try {
             var p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
@@ -384,7 +376,7 @@
             var el = document.getElementById(url.hash.slice(1));
             if (el) {
                 if (window.ScrollGlide) window.ScrollGlide.to(el);
-                else el.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' });
+                else el.scrollIntoView({ behavior: window.SiteMotion.isReduced() ? 'auto' : 'smooth', block: 'start' });
                 return;
             }
         }
@@ -416,7 +408,7 @@
                 document.body.removeChild(a);
             } else if (it.hash) go('#' + it.hash);
             else if (it.href) go(it.href);
-        }, reduced() ? 0 : CLOSE_MS);
+        }, window.SiteMotion.isReduced() ? 0 : CLOSE_MS);
     }
 
     /* ---- Open and close -------------------------------------------------- */
@@ -538,7 +530,7 @@
             root.hidden = true;
             root.classList.remove('is-closing');
             closeTimer = null;
-        }, reduced() ? 0 : CLOSE_MS);
+        }, window.SiteMotion.isReduced() ? 0 : CLOSE_MS);
         if (window.DialogFocus) {
             window.DialogFocus.deactivate(!keepFocus, root.querySelector('.deck-panel') || root);
         } else if (!keepFocus && opener && typeof opener.focus === 'function' && opener.isConnected) {

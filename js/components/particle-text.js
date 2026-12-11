@@ -902,8 +902,9 @@
             if (inst.resizeRaf !== null) window.cancelAnimationFrame(inst.resizeRaf);
             if (inst.resizeObs) inst.resizeObs.disconnect();
             if (inst.viewObs) inst.viewObs.disconnect();
-            if (inst.mq && inst.mq.removeEventListener) {
-                inst.mq.removeEventListener('change', inst.onReduceMotion);
+            if (inst.unsubMotion) {
+                inst.unsubMotion();
+                inst.unsubMotion = null;
             }
             document.removeEventListener('visibilitychange', inst.onVisibility);
             inst.canvas.removeEventListener('pointerenter', inst.onPointerEnter);
@@ -915,12 +916,8 @@
         };
 
         /* ----- mount ----------------------------------------------------- */
-        inst.reducedMotion = window.matchMedia &&
-            window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        inst.mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
-        if (inst.mq && inst.mq.addEventListener) {
-            inst.mq.addEventListener('change', inst.onReduceMotion);
-        }
+        inst.reducedMotion = window.SiteMotion.isReduced();
+        inst.unsubMotion = window.SiteMotion.subscribe(inst.onReduceMotion);
         inst.canvas.addEventListener('pointerenter', inst.onPointerEnter);
         inst.canvas.addEventListener('pointermove', inst.onPointerMove);
         inst.canvas.addEventListener('pointerleave', inst.onPointerLeave);

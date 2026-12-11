@@ -17,14 +17,6 @@
 
     var FRESH_DAYS = 30;
 
-    function reduced() {
-        try {
-            return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        } catch {
-            return false;
-        }
-    }
-
     function mount(list) {
         var rows = Array.from(list.children);
         rows.forEach(function (row, i) {
@@ -40,7 +32,7 @@
                 first.insertAdjacentElement('afterend', tag);
             }
         }
-        if (reduced() || !('IntersectionObserver' in window)) return null;
+        if (window.SiteMotion.isReduced() || !('IntersectionObserver' in window)) return null;
         list.classList.add('is-waiting');
         var io = new IntersectionObserver(function (entries) {
             if (!entries.some(function (e) { return e.isIntersecting; })) return;

@@ -50,6 +50,7 @@ function setup({ reduced = false, loop = 'LOOKING FOR|JAY|?' } = {}) {
   document.body.innerHTML = `<div class="particle-text" data-particle-text="LOOKING FOR JAY?" ${loop ? `data-pt-loop="${loop}"` : ''} data-pt-manual style="font-size:64px"><canvas class="particle-text__canvas"></canvas></div>`;
   const host = document.querySelector('.particle-text');
   host.getBoundingClientRect = () => ({ width: 800, height: 300, top: 0, left: 0, right: 800, bottom: 300 });
+  new Function('window', fs.readFileSync(path.join(root, 'js/components/site-motion.js'), 'utf8'))(window);
   const fn = new Function('window', 'document', 'performance', 'requestAnimationFrame', 'IntersectionObserver', 'ResizeObserver', SRC);
   fn(window, document, window.performance, window.requestAnimationFrame, undefined, undefined);
   const inst = window.ParticleText.of(host);

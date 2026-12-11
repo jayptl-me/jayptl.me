@@ -7,7 +7,7 @@
 .api-dot {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .api-dot-light {
@@ -38,7 +38,7 @@ html[data-theme="dark"] .api-dot.is-up .api-dot-light {
 
 .uptime-strip {
   display: grid;
-  gap: 10px;
+  gap: var(--space-2);
   margin-top: var(--space-4);
 }
 
@@ -53,7 +53,7 @@ html[data-theme="dark"] .api-dot.is-up .api-dot-light {
   display: grid;
   grid-template-columns: repeat(30, 1fr);
   align-items: end;
-  gap: 3px;
+  gap: var(--space-1);
   height: 40px;
   margin: 0;
   padding: 0;

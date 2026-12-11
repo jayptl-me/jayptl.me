@@ -96,7 +96,7 @@ html {
     backdrop-filter: blur(var(--scrollbar-backdrop-blur));
     -webkit-backdrop-filter: blur(var(--scrollbar-backdrop-blur));
     border: 1px solid var(--scrollbar-border);
-    margin: 2px;
+    margin: var(--space-1);
 }
 
 /* Scrollbar thumb */

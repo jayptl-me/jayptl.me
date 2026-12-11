@@ -31,40 +31,9 @@ const SPACING_PROP_RE =
   /^(?:padding(?:-(?:top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?|margin(?:-(?:top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?|(?:row-|column-)?gap|scroll-margin(?:-(?:top|right|bottom|left|inline|block))?)$/;
 
 // Ratchet: files with remaining raw off-8pt-grid spacing declarations.
-// Counts may only decrease; delete each entry once it reaches 0.
-const LEGACY_OFF_GRID_SPACING = {
-  'css/components/api-status.css': 3,
-  'css/components/audio-toggle.css': 6,
-  'css/components/buttons.css': 2,
-  'css/components/cards.css': 1,
-  'css/components/commit-field.css': 7,
-  'css/components/consent-banner.css': 4,
-  'css/components/control-dock.css': 2,
-  'css/components/custom-scrollbar.css': 1,
-  'css/components/hud.css': 2,
-  'css/components/overlap-deck.css': 3,
-  'css/components/particle-text.css': 1,
-  'css/components/playful.css': 7,
-  'css/components/pointer-play.css': 1,
-  'css/components/resume-sheet.css': 3,
-  'css/components/scroll-reveal.css': 6,
-  'css/components/section-heading.css': 2,
-  'css/components/ship-status.css': 5,
-  'css/components/stack-chip.css': 1,
-  'css/components/sticker.css': 5,
-  'css/components/stretch-rail.css': 3,
-  'css/components/surface.css': 2,
-  'css/components/talk-chip.css': 4,
-  'css/components/theme-toggle.css': 2,
-  'css/components/time-rail.css': 1,
-  'css/components/way-back.css': 1,
-  'css/pages/404.css': 1,
-  'css/pages/home.css': 5,
-  'css/utilities/display.css': 1,
-  'css/utilities/glass.css': 1,
-  'css/utilities/icons.css': 1,
-  'css/utilities/text.css': 1
-};
+// All 40 legacy files have been migrated; keep this map empty so any new
+// raw off-8pt-grid spacing declaration fails CI immediately.
+const LEGACY_OFF_GRID_SPACING = {};
 
 function hasOffGridPx(value) {
   for (const m of value.matchAll(/(-?\d+(?:\.\d+)?)px\b/gi)) {

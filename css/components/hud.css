@@ -39,8 +39,8 @@
 .metric {
   display: inline-flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 10px 14px;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-4);
   border: 1px solid var(--theme-border);
   border-radius: 12px;
   background: var(--theme-surface-secondary);

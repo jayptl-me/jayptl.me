@@ -101,7 +101,7 @@ html[data-theme="dark"] .pill-btn.pill-btn--filled {
 .pill-btn.pill-btn--quiet {
     --pill-ink: var(--sf-accent);
     min-height: var(--pill-h);
-    padding: 0 4px;
+    padding: 0 var(--space-1);
     background: transparent;
     color: var(--sf-accent);
     box-shadow: none;
@@ -214,7 +214,7 @@ a.pill-btn:active {
     position: absolute;
     left: 50%;
     top: 50%;
-    margin: -10px 0 0 -10px;
+    margin: calc(var(--space-5) * -0.5) 0 0 calc(var(--space-5) * -0.5);
     color: var(--pill-ink);
 }
 

@@ -42,7 +42,6 @@ const LEGACY = {
   'css/components/page-transition.css': 1,
   'css/components/pointer-play.css': 4,
   'css/components/resume-sheet.css': 4,
-  'css/components/scroll-reveal.css': 24,
   'css/components/scroll-stack.css': 20,
   'css/components/ship-status.css': 9,
   'css/components/stretch-rail.css': 13,

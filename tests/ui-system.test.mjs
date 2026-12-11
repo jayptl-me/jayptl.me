@@ -128,6 +128,28 @@ test('buttons: heights step 48 / 44 / 40 across the tiers', () => {
   assert.match(css, /@media \(min-width: 1024px\) \{\s*\.pill-btn \{\s*--pill-h: 40px/);
 });
 
+test('reflow: pill buttons and case-study tags wrap inside narrow viewports', () => {
+  const buttonsCss = src('css/components/buttons.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const pillRule = buttonsCss.match(/(?:^|\n)\.pill-btn\s*\{([^}]*)\}/);
+  assert.ok(pillRule, 'base .pill-btn rule must exist');
+  assert.match(pillRule[1], /max-width:\s*100%/, '.pill-btn must constrain max-width: 100%');
+  assert.match(pillRule[1], /white-space:\s*normal/, '.pill-btn must allow wrapping with white-space: normal');
+  assert.match(pillRule[1], /overflow-wrap:\s*break-word/, '.pill-btn must set overflow-wrap: break-word');
+  assert.ok(!/white-space:\s*nowrap/.test(pillRule[1]), '.pill-btn must not set unconditional white-space: nowrap');
+
+  const arrowRule = buttonsCss.match(/(?:^|\n)\.pill-btn\s+\.arrow\s*\{([^}]*)\}/);
+  assert.ok(arrowRule, '.pill-btn .arrow rule must exist');
+  assert.match(arrowRule[1], /flex-shrink:\s*0/, '.pill-btn .arrow must not shrink when button labels wrap');
+
+  const caseStudyCss = src('css/pages/case-study.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const tagRule = caseStudyCss.match(/(?:^|\n)\.badge-row\s+\.tag\s*\{([^}]*)\}/);
+  assert.ok(tagRule, '.badge-row .tag rule must exist');
+  assert.match(tagRule[1], /max-width:\s*100%/, '.badge-row .tag must constrain max-width: 100%');
+  assert.match(tagRule[1], /white-space:\s*normal/, '.badge-row .tag must allow wrapping with white-space: normal');
+  assert.match(tagRule[1], /overflow-wrap:\s*break-word/, '.badge-row .tag must set overflow-wrap: break-word');
+  assert.ok(!/white-space:\s*nowrap/.test(tagRule[1]), '.badge-row .tag must not set unconditional white-space: nowrap');
+});
+
 /* ---- Arrows and SVG sizing ---------------------------------------------- */
 
 test('links: no page ships a placeholder link to "#"', () => {

@@ -28,17 +28,19 @@
     align-items: center;
     justify-content: center;
     gap: 8px;
+    max-width: 100%;
     min-height: var(--pill-h);
-    padding: 0 calc(var(--pill-h) * 0.4);
+    padding: 8px calc(var(--pill-h) * 0.4);
     border: 1px solid transparent;
-    border-radius: 999px;
+    border-radius: 24px;
     font-family: var(--font-display);
     font-size: var(--pill-font);
     font-weight: 600;
     line-height: 1.1;
     text-align: center;
     text-decoration: none;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: break-word;
     cursor: pointer;
     user-select: none;
     -webkit-user-select: none;
@@ -101,7 +103,7 @@ html[data-theme="dark"] .pill-btn.pill-btn--filled {
 .pill-btn.pill-btn--quiet {
     --pill-ink: var(--sf-accent);
     min-height: var(--pill-h);
-    padding: 0 4px;
+    padding: 6px 4px;
     background: transparent;
     color: var(--sf-accent);
     box-shadow: none;
@@ -276,6 +278,7 @@ a.pill-btn:active {
 }
 
 .pill-btn .arrow {
+    flex-shrink: 0;
     transition: transform 180ms var(--ease-snap);
 }
 

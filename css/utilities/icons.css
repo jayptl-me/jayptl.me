@@ -176,7 +176,7 @@ button .icon,
 .icon-on-button {
     width: 18px;
     height: 18px;
-    margin-right: 6px;
+    margin-right: var(--space-2);
 }
 
 /* Icons on surfaces/cards */

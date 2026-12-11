@@ -56,7 +56,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  padding: 6px 14px;
+  padding: var(--space-2) var(--space-4);
   border-radius: 999px;
   background: var(--theme-surface-secondary);
   border: 1px solid var(--theme-border);
@@ -68,7 +68,7 @@
 .work-deck-pills {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .work-deck-pill {
@@ -76,7 +76,7 @@
   font-family: var(--font-mono);
   font-size: 0.6875rem;
   font-weight: 600;
-  padding: 3px 8px;
+  padding: var(--space-1) var(--space-2);
   border-radius: 999px;
   border: 1px solid transparent;
   background: transparent;

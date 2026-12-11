@@ -640,6 +640,9 @@ async function build() {
     // HTML pages to load it instead of individual shell script requests.
     const jsBundle = bundleJsInDist({ distDir: config.distDir, root: process.cwd() });
     log.success(`Bundled ${jsBundle.scripts} shared JS scripts into ${jsBundle.bundle} (${jsBundle.pages} HTML files rewritten)`);
+    if (jsBundle.audioBundle) {
+      log.success(`Bundled ${jsBundle.audioScripts} lazy audio scripts into ${jsBundle.audioBundle}`);
+    }
 
     // Stamp the shared CSP into every page
     await applyCspMeta();

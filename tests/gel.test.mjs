@@ -452,7 +452,7 @@ test('gel, negative control: a hover tint, a coarse-pointer hover, a moved host 
   const drop = CSS.replace('box-shadow: none;\n}', 'box-shadow: 0 8px 16px -7px rgba(33, 150, 243, 0.45);\n}');
   assert.notEqual(drop, CSS, 'the planted drop shadow must change the CSS');
   assert.ok(hoverViolations(drop).includes('gel paints a drop shadow'), hoverViolations(drop).join('; '));
-  const bleed = CSS.replace('--g-ink: #0d47a1;', '--g-bleed: 0 8px 16px -7px rgba(33, 150, 243, 0.45);\n    --g-ink: #0d47a1;');
+  const bleed = CSS.replace('--g-ink: var(--primary-900);', '--g-bleed: 0 8px 16px -7px rgba(33, 150, 243, 0.45);\n    --g-ink: var(--primary-900);');
   assert.notEqual(bleed, CSS, 'the planted bleed must change the CSS');
   assert.ok(hoverViolations(bleed).includes('gel paints a drop shadow'), hoverViolations(bleed).join('; '));
   const flatFill = CSS.replace('--g-caustic-hover: 0.7;', '--g-caustic-hover: 0.6;');
@@ -479,15 +479,58 @@ test('gel, negative control: --pill-ink on the bare host is caught', () => {
 
 /* ---- Ramps and contrast ------------------------------------------------ */
 
+function parseTokens(css) {
+  const out = {};
+  for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/gi)) {
+    out[m[1]] = m[2].trim();
+  }
+  return out;
+}
+
+const VARS_LIGHT = (() => {
+  const varsCss = src('css/base/variables.css');
+  const rootEnd = varsCss.indexOf('/* Dark mode');
+  const lightVars = parseTokens(rootEnd > 0 ? varsCss.slice(0, rootEnd) : varsCss);
+  const surfCss = src('css/components/surface.css');
+  const darkStart = surfCss.indexOf('html[data-theme="dark"]');
+  const lightSurf = parseTokens(darkStart > 0 ? surfCss.slice(0, darkStart) : surfCss);
+  return { ...lightVars, ...lightSurf };
+})();
+
+const VARS_DARK = (() => {
+  const varsCss = src('css/base/variables.css');
+  const surfCss = src('css/components/surface.css');
+  const darkSurfMatch = surfCss.match(/html\[data-theme="dark"\]\s*\{([\s\S]*?)\}/);
+  const darkSurf = darkSurfMatch ? parseTokens(darkSurfMatch[1]) : {};
+  return { ...VARS_LIGHT, ...parseTokens(varsCss), ...darkSurf };
+})();
+
+function resolveTokens(s, theme = 'light') {
+  const dict = theme === 'dark' ? VARS_DARK : VARS_LIGHT;
+  let out = s;
+  for (let i = 0; i < 6 && out.includes('var('); i++) {
+    out = out.replace(/var\(\s*(--[a-z0-9-]+)\s*(?:,\s*([^)]+))?\)/gi, (full, name, fb) =>
+      dict[name] !== undefined ? dict[name] : (fb !== undefined ? fb.trim() : full)
+    );
+  }
+  out = out.replace(/color-mix\(\s*in\s+srgb\s*,\s*(#[0-9a-f]{6})\s+([\d.]+)%\s*,\s*transparent\s*\)/gi, (_, hex, pct) => {
+    const [r, g, b] = rgba(hex);
+    return `rgba(${r}, ${g}, ${b}, ${Number(pct) / 100})`;
+  });
+  return out;
+}
+
 function recipe(css, name) {
   const m = new RegExp(`/\\* recipe: ${name} \\*/\\s*[^{]+\\{([^}]*)\\}`, 'g');
   const all = [...css.matchAll(m)].map((x) => x[1].replace(/\s+/g, ' ').trim());
   return all;
 }
 
-function vars(block) {
+function vars(block, theme = 'light') {
   const out = {};
-  for (const m of block.matchAll(/(--g-[a-z-]+)\s*:\s*([^;]+);/g)) out[m[1]] = m[2].trim();
+  for (const m of block.matchAll(/(--g-[a-z-]+)\s*:\s*([^;]+);/g)) {
+    out[m[1]] = resolveTokens(m[2].trim(), theme);
+  }
   return out;
 }
 
@@ -506,7 +549,11 @@ function rgba(s) {
 
 // The body gradient's colour at a height, laid over the page.
 function bodyAt(gradient, pct, page) {
-  const stops = [...gradient.matchAll(/(rgba?\([^)]*\)|#[0-9a-f]{6})\s+([\d.]+)%/gi)].map((m) => ({ c: rgba(m[1]), p: Number(m[2]) }));
+  const rawStops = [...gradient.matchAll(/(rgba?\([^)]*\)|#[0-9a-f]{6})(?:\s+([\d.]+)%)?/gi)];
+  const stops = rawStops.map((m, idx) => ({
+    c: rgba(m[1]),
+    p: m[2] !== undefined ? Number(m[2]) : (rawStops.length > 1 ? (idx / (rawStops.length - 1)) * 100 : 0)
+  }));
   let a = stops[0];
   let b = stops[stops.length - 1];
   for (let i = 0; i < stops.length - 1; i++) {
@@ -552,9 +599,9 @@ test('gel: each recipe is defined, and the dark recipes match their no-attribute
 });
 
 test('gel, negative control: a drifted fallback copy or a missing recipe is caught', () => {
-  const parts = CSS.split('--g-ink: #80e2ea;');
+  const parts = CSS.split('--g-ink: var(--accent-200);');
   assert.equal(parts.length, 3, 'two dark-clear inks to plant against');
-  const drifted = parts[0] + '--g-ink: #80e2ea;' + parts[1] + '--g-ink: #4dd6e2;' + parts[2];
+  const drifted = parts[0] + '--g-ink: var(--accent-200);' + parts[1] + '--g-ink: var(--accent-300);' + parts[2];
   assert.deepEqual(recipeViolations(drifted), ['dark-clear: the two copies drifted']);
   assert.ok(recipeViolations(CSS.replace('/* recipe: light-fill */', '')).includes('light-fill is missing'));
 });
@@ -562,21 +609,22 @@ test('gel, negative control: a drifted fallback copy or a missing recipe is caug
 test('gel: every label clears 4.5:1 on its own gel, in both themes', (t) => {
   const found = {};
   for (const [name, pageBg] of RECIPES) {
-    found[name] = labelContrast(vars(recipe(CSS, name)[0]), pageBg);
+    const theme = name.startsWith('dark') ? 'dark' : 'light';
+    found[name] = labelContrast(vars(recipe(CSS, name)[0], theme), pageBg);
     assert.ok(found[name] >= 4.5, `${name}: ${found[name]}`);
   }
   // An active deck or stack tab is about 20px tall: its label covers 20% to 80% of the height.
-  found['light-fill tab'] = tabContrast(vars(recipe(CSS, 'light-fill')[0]));
+  found['light-fill tab'] = tabContrast(vars(recipe(CSS, 'light-fill')[0], 'light'));
   assert.ok(found['light-fill tab'] >= 4.5, `light-fill tab: ${found['light-fill tab']}`);
   // Recorded so a reader can see the numbers this guard computed.
   t.diagnostic(`label contrast ${JSON.stringify(found)}`);
 });
 
 test('gel, negative control: a lighter body under the label fails the contrast guard', () => {
-  const v = vars(recipe(CSS, 'light-fill')[0]);
+  const v = vars(recipe(CSS, 'light-fill')[0], 'light');
   const today = { ...v, '--g-body': 'linear-gradient(180deg, rgba(33, 150, 243, 1) 0%, rgba(33, 150, 243, 1) 100%)' };
   assert.ok(labelContrast(today, WHITE) < 4.5, 'the plain #2196f3 fill under white ink is caught');
-  const dim = { ...vars(recipe(CSS, 'dark-clear')[0]), '--g-ink': '#1a3a40' };
+  const dim = { ...vars(recipe(CSS, 'dark-clear')[0], 'dark'), '--g-ink': '#1a3a40' };
   assert.ok(labelContrast(dim, BLACK) < 4.5, 'a dim ink on dark glass is caught');
   const { '--g-body-tab': _tab, ...noTab } = v;
   assert.ok(tabContrast(noTab) < 4.5, 'a tab painted with the tall-pill body is caught');
@@ -586,12 +634,10 @@ test('gel, negative control: a lighter body under the label fails the contrast g
 // so a blue or turquoise outside the named ramp values is caught too: light fails on any
 // saturated colour at hue 170 to 198 (turquoise), dark on any at hue 200 to 250 (blue).
 //
-// One named exception, on purpose: the dark clear gel's navy body, rgba(22, 36, 48) to
-// rgba(10, 17, 25). It is the site's own dark obsidian glass, the same family as the
-// surface AGENTS.md specifies for dark mode, linear-gradient(135deg, rgba(14, 22, 33, 0.78),
-// rgba(8, 13, 20, 0.88)), hue about 208 to 214. It is a near-black slate, not the blue
-// ramp, and Jay's coordinator ruled on 2026-11-05 to keep it. Do not flag it as blue.
-const OBSIDIAN = [[22, 36, 48], [10, 17, 25]];
+// One named exception, on purpose: the dark clear gel's obsidian glass body from --sf-pill,
+// rgba(14, 22, 33, 0.78) to rgba(8, 13, 20, 0.88), hue about 208 to 214. It is a near-black
+// slate, not the blue ramp, and Jay's coordinator ruled on 2026-11-05 to keep it. Do not flag it as blue.
+const OBSIDIAN = [[14, 22, 33], [8, 13, 20]];
 
 function hueSat([r, g, b]) {
   const max = Math.max(r, g, b) / 255;
@@ -606,9 +652,10 @@ function hueSat([r, g, b]) {
   return { h, s };
 }
 
-function colours(block) {
-  return [...block.matchAll(/rgba?\((\d+),\s*(\d+),\s*(\d+)/g)].map((m) => [Number(m[1]), Number(m[2]), Number(m[3])])
-    .concat([...block.matchAll(/#([0-9a-f]{6})\b/gi)].map((m) => [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16))));
+function colours(block, theme = 'light') {
+  const resolved = resolveTokens(block, theme);
+  return [...resolved.matchAll(/rgba?\((\d+),\s*(\d+),\s*(\d+)/g)].map((m) => [Number(m[1]), Number(m[2]), Number(m[3])])
+    .concat([...resolved.matchAll(/#([0-9a-f]{6})\b/gi)].map((m) => [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16))));
 }
 
 function rampViolations(css) {
@@ -616,7 +663,7 @@ function rampViolations(css) {
   const isObsidian = (c) => OBSIDIAN.some((o) => o.every((x, i) => x === c[i]));
   for (const name of ['light-fill', 'light-clear']) {
     for (const block of recipe(css, name)) {
-      for (const c of colours(block)) {
+      for (const c of colours(block, 'light')) {
         const { h, s } = hueSat(c);
         if (s > 0.2 && h >= 170 && h <= 198) v.push(`${name} carries turquoise rgb(${c.join(', ')})`);
       }
@@ -624,7 +671,7 @@ function rampViolations(css) {
   }
   for (const name of ['dark-fill', 'dark-clear']) {
     for (const block of recipe(css, name)) {
-      for (const c of colours(block)) {
+      for (const c of colours(block, 'dark')) {
         const { h, s } = hueSat(c);
         if (s > 0.2 && h >= 200 && h <= 250 && !isObsidian(c)) v.push(`${name} carries blue rgb(${c.join(', ')})`);
       }
@@ -635,7 +682,7 @@ function rampViolations(css) {
 
 test('gel: light carries no turquoise and dark carries no blue (the obsidian navy is the named exception)', () => {
   assert.deepEqual(rampViolations(CSS), []);
-  const darkClear = colours(recipe(CSS, 'dark-clear')[0]);
+  const darkClear = colours(recipe(CSS, 'dark-clear')[0], 'dark');
   assert.ok(OBSIDIAN.every((o) => darkClear.some((c) => c.every((x, i) => x === o[i]))), 'the obsidian exception is still in use, or drop it');
 });
 

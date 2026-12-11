@@ -250,9 +250,9 @@ test('js bundle: every built HTML page loads shell.bundle.js once and no bundled
 test('js bundle: local JS request counts match budget targets on key pages', () => {
   const expected = [
     { file: 'index.html', jsCount: 14 },
-    { file: 'projects/index.html', jsCount: 7 },
-    { file: 'about/index.html', jsCount: 8 },
-    { file: 'projects/aviz-health/index.html', jsCount: 3 }
+    { file: 'projects/index.html', jsCount: 6 },
+    { file: 'about/index.html', jsCount: 7 },
+    { file: 'projects/aviz-health/index.html', jsCount: 2 }
   ];
   for (const { file, jsCount } of expected) {
     const html = fs.readFileSync(path.join(dist, file), 'utf8');

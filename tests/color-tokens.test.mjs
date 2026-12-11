@@ -32,7 +32,6 @@ const EXEMPT_FILES = new Set([
 const LEGACY = {
   'css/components/audio-toggle.css': 21,
   'css/components/buttons.css': 6,
-  'css/components/consent-banner.css': 24,
   'css/components/custom-scrollbar.css': 16,
   'css/components/gel.css': 56,
   'css/components/hud.css': 6,

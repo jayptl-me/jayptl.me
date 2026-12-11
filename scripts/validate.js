@@ -15,23 +15,8 @@
 
 const fs = require('fs').promises;
 const path = require('path');
-
-// ANSI color codes
-const colors = {
-  reset: '\x1b[0m',
-  bright: '\x1b[1m',
-  green: '\x1b[32m',
-  blue: '\x1b[34m',
-  yellow: '\x1b[33m',
-  red: '\x1b[31m'
-};
-
-const log = {
-  info: (msg) => console.log(`${colors.blue}[INFO]${colors.reset} ${msg}`),
-  success: (msg) => console.log(`${colors.green}[OK]${colors.reset} ${msg}`),
-  warn: (msg) => console.log(`${colors.yellow}[WARN]${colors.reset} ${msg}`),
-  error: (msg) => console.log(`${colors.red}[ERROR]${colors.reset} ${msg}`)
-};
+const { colors, log } = require('./lib/cli-log');
+const { walkFiles, walkFilesSync } = require('./lib/fs-walk');
 
 const config = {
   distDir: path.join(process.cwd(), 'dist'),
@@ -486,26 +471,19 @@ async function validateFreshness() {
   const sources = ['index.html', 'pages', 'css', 'js', 'markdown'];
   let newest = 0;
   let newestFile = '';
-  async function scan(entry) {
-    const full = path.join(process.cwd(), entry);
-    let stat = null;
-    try {
-      stat = await fs.stat(full);
-    } catch {
-      return;
-    }
-    if (stat.isDirectory()) {
-      const kids = await fs.readdir(full);
-      for (const kid of kids) {
-        if (kid === 'node_modules' || kid === '.git') continue;
-        await scan(path.join(entry, kid));
+  for (const src of sources) {
+    const files = await walkFiles(path.join(process.cwd(), src), {
+      ignoreMissing: true,
+      includeStats: true,
+      skipDir: (_dirPath, name) => name === 'node_modules' || name === '.git'
+    });
+    for (const file of files) {
+      if (file.stat.mtimeMs > newest) {
+        newest = file.stat.mtimeMs;
+        newestFile = path.relative(process.cwd(), file.path);
       }
-    } else if (stat.isFile() && stat.mtimeMs > newest) {
-      newest = stat.mtimeMs;
-      newestFile = entry;
     }
   }
-  for (const src of sources) await scan(src);
 
   if (newest > buildDate) {
     config.errors.push(
@@ -584,17 +562,12 @@ function checkInlineScriptHashes(distDir) {
   const { inlineScriptViolations } = require('./security-headers');
   const fsSync = require('fs');
   const problems = [];
-  (function walk(dir) {
-    for (const entry of fsSync.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (entry.name.endsWith('.html')) {
-        const html = fsSync.readFileSync(full, 'utf8');
-        if (!/<head[^>]*>/i.test(html)) continue;
-        problems.push(...inlineScriptViolations(path.relative(distDir, full).split(path.sep).join('/'), html));
-      }
-    }
-  })(distDir);
+  const htmlFiles = walkFilesSync(distDir, { extensions: ['.html'], includeMeta: true });
+  for (const file of htmlFiles) {
+    const html = fsSync.readFileSync(file.path, 'utf8');
+    if (!/<head[^>]*>/i.test(html)) continue;
+    problems.push(...inlineScriptViolations(file.relativePath, html));
+  }
   return problems;
 }
 

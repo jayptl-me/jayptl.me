@@ -42,9 +42,7 @@ const LEGACY = {
   'css/components/resume-sheet.css': 4,
   'css/components/scroll-stack.css': 20,
   'css/components/stretch-rail.css': 13,
-  'css/pages/home.css': 1,
-  'css/utilities/cursor.css': 3,
-  'css/utilities/icons.css': 32
+  'css/pages/home.css': 1
 };
 
 function stripMediaPrint(css) {

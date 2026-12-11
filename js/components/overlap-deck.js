@@ -141,7 +141,6 @@
                 this._motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
                 if (this._motionQuery) {
                     if (this._motionQuery.addEventListener) this._motionQuery.addEventListener('change', this._onMotionChange);
-                    else if (this._motionQuery.addListener) this._motionQuery.addListener(this._onMotionChange);
                 }
             } catch { /* noop */ }
 
@@ -455,7 +454,6 @@
                 window.removeEventListener('resize', this._onResize);
                 if (this._motionQuery && this._onMotionChange) {
                     if (this._motionQuery.removeEventListener) this._motionQuery.removeEventListener('change', this._onMotionChange);
-                    else if (this._motionQuery.removeListener) this._motionQuery.removeListener(this._onMotionChange);
                 }
             } catch { /* noop */ }
             this._motionQuery = null;

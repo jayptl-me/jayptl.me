@@ -53,7 +53,7 @@ The stack I reach for, lane by lane, and the homelab that runs under it. Everyth
 
 ## The homelab
 
-A self-hosted stack at home runs the way other people run aquariums. It serves models, runs automations, and is why my cloud bill is a rounding error.
+A self-hosted stack runs at home. It serves models, runs automations, and is why my cloud bill is a rounding error.
 
 - inference: Ollama, local LLMs
 - automation: n8n with MCP tool servers

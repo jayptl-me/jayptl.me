@@ -38,7 +38,7 @@
             el.appendChild(dot);
             var link = document.createElement('a');
             link.href = '/colophon#uptime';
-            link.textContent = healthy ? 'API up, ' + pct(s.uptime30d) + ' this month' : 'API having a moment';
+            link.textContent = healthy ? 'API up, ' + pct(s.uptime30d) + ' this month' : 'API degraded';
             el.appendChild(link);
             el.hidden = false;
         });

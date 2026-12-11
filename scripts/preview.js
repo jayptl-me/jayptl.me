@@ -12,15 +12,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-
-// ANSI color codes
-const colors = {
-  reset: '\x1b[0m',
-  bright: '\x1b[1m',
-  green: '\x1b[32m',
-  blue: '\x1b[34m',
-  cyan: '\x1b[36m'
-};
+const { colors } = require('./lib/cli-log');
 
 const PORT = process.env.PORT || 8000;
 // Loopback only by default; set HOST=0.0.0.0 to preview from another device.

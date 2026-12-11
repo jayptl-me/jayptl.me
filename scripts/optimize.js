@@ -22,25 +22,8 @@ const { minify: minifyJS } = require('terser');
 const postcss = require('postcss');
 const cssnano = require('cssnano');
 const { minify: minifyHTML } = require('html-minifier-terser');
-
-// ANSI color codes
-const colors = {
-  reset: '\x1b[0m',
-  bright: '\x1b[1m',
-  green: '\x1b[32m',
-  blue: '\x1b[34m',
-  yellow: '\x1b[33m',
-  red: '\x1b[31m',
-  cyan: '\x1b[36m'
-};
-
-const log = {
-  info: (msg) => console.log(`${colors.blue}[INFO]${colors.reset} ${msg}`),
-  success: (msg) => console.log(`${colors.green}[OK]${colors.reset} ${msg}`),
-  warn: (msg) => console.log(`${colors.yellow}[WARN]${colors.reset} ${msg}`),
-  error: (msg) => console.log(`${colors.red}[ERROR]${colors.reset} ${msg}`),
-  stat: (msg) => console.log(`${colors.cyan}  ${msg}${colors.reset}`)
-};
+const { colors, log } = require('./lib/cli-log');
+const { walkFiles } = require('./lib/fs-walk');
 
 const config = {
   distDir: path.join(process.cwd(), 'dist'),
@@ -54,30 +37,6 @@ const config = {
     failures: []
   }
 };
-
-/**
- * Get all files recursively matching extension
- */
-async function getFiles(dir, ext) {
-  const files = [];
-  
-  async function scan(currentDir) {
-    const entries = await fs.readdir(currentDir, { withFileTypes: true });
-    
-    for (const entry of entries) {
-      const fullPath = path.join(currentDir, entry.name);
-      
-      if (entry.isDirectory()) {
-        await scan(fullPath);
-      } else if (entry.name.endsWith(ext)) {
-        files.push(fullPath);
-      }
-    }
-  }
-  
-  await scan(dir);
-  return files;
-}
 
 /**
  * Format bytes to human readable
@@ -104,7 +63,7 @@ function calcPercentage(original, saved) {
 async function minifyCSS() {
   log.info('Minifying CSS files...');
   
-  const cssFiles = await getFiles(path.join(config.distDir, 'css'), '.css');
+  const cssFiles = await walkFiles(path.join(config.distDir, 'css'), { extensions: ['.css'] });
   
   for (const file of cssFiles) {
     try {
@@ -154,7 +113,7 @@ async function minifyCSS() {
 async function minifyJavaScript() {
   log.info('Minifying JavaScript files...');
   
-  const jsFiles = await getFiles(path.join(config.distDir, 'js'), '.js');
+  const jsFiles = await walkFiles(path.join(config.distDir, 'js'), { extensions: ['.js'] });
   
   for (const file of jsFiles) {
     try {
@@ -204,7 +163,7 @@ async function minifyJavaScript() {
 async function minifyHTMLFiles() {
   log.info('Minifying HTML files...');
   
-  const htmlFiles = await getFiles(config.distDir, '.html');
+  const htmlFiles = await walkFiles(config.distDir, { extensions: ['.html'] });
   
   const minifyOptions = {
     collapseWhitespace: true,

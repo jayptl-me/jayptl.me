@@ -10,6 +10,7 @@
    family (components/buttons.css). Materials come from the shared surface
    tokens, so light is clay and dark is glass without theme rules.
    ========================================================================== */
+@import '../components/stretch-rail.css';
 
 .projects-page {
     --page-gutter: 16px;

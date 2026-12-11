@@ -1,0 +1,55 @@
+/* ==========================================================================
+   DESIGN SYSTEM PAGE (/design-system)
+   Imports only the page-specific component partials rendered on the live
+   specimen page, plus specimen tag/link row helpers.
+   ========================================================================== */
+@import '../components/stretch-rail.css';
+@import '../components/sticker.css';
+@import '../components/commit-field.css';
+
+.tag-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.tag-row li {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    letter-spacing: 0.03em;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--marker-band);
+    color: var(--hud-label);
+}
+
+.links-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    margin-top: auto;
+    font-size: var(--text-sm);
+}
+
+.links-row li + li::before {
+    content: "\00B7";
+    margin-right: 8px;
+    color: var(--theme-text-tertiary);
+}
+
+.links-row a {
+    color: var(--theme-primary);
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.links-row a:hover {
+    color: var(--theme-primary-hover);
+    text-decoration: underline;
+}

@@ -287,7 +287,11 @@ test('pill links keep their text color on hover (global a:hover would hide it)',
 test('every class the new home sections use has a style rule', () => {
   const css = src('css/pages/home.css');
   for (const cls of ['home-intro-talk', 'home-socials', 'home-more', 'home-closing-inner', 'home-closing-lede',
-    'home-closing-note', 'home-closing-chip', 'site-footer-grid', 'site-footer-brand', 'site-footer-bar', 'sticker-reset']) {
+    'home-closing-note', 'home-closing-chip', 'sticker-reset']) {
     assert.match(css, new RegExp('\\.' + cls + '\\b'), `home.css styles .${cls}`);
+  }
+  const footerCss = src('css/components/footer-landscape.css');
+  for (const cls of ['site-footer-grid', 'site-footer-brand', 'site-footer-bar']) {
+    assert.match(footerCss, new RegExp('\\.' + cls + '\\b'), `footer-landscape.css styles .${cls}`);
   }
 });

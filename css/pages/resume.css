@@ -5,6 +5,9 @@
    < 600, tablet 600 to 1023, laptop 1024 to 1439, wide 1440+.
    Brief: docs/motion-zen.md section 6b "Resume page, Phase 3".
    ========================================================================== */
+@import '../components/skill-lanes.css';
+@import '../components/resume-sheet.css';
+@import '../components/time-rail.css';
 
 /* ---- Contact row: quiet pills with drawn icons ---------------------------- */
 .resume-page .resume-contact {

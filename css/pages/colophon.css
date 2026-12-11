@@ -1,0 +1,10 @@
+/* ==========================================================================
+   COLOPHON PAGE (/colophon)
+   Imports commit-field and api-status partials rendered on /colophon.
+   ========================================================================== */
+@import '../components/commit-field.css';
+@import '../components/api-status.css';
+
+.preferred-source-link {
+    white-space: nowrap;
+}

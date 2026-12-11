@@ -338,15 +338,21 @@
         return Promise.all(pending);
     }
 
-    /* Home links main.css and its critical block at the top of the body, not in
-       the head (D-81), so page CSS appended to the head would sit before them and
-       lose every tie. Put it after the last stylesheet in that run instead. On
-       every other page main.css is in the head and page CSS is appended there,
-       as before. */
+    /* Home links main.css, pages/home.css, and its critical block at the top of
+       the body, not in the head (D-81), so page CSS appended to the head would
+       sit before them and lose every tie. Navigating back to / must put
+       pages/home.css right after main.css (before the inline critical block) so
+       critical inline rules keep winning ties against hero.css. Other routes
+       land after the last stylesheet/style in that run. On every other page
+       main.css is in the head and page CSS is appended there, as before. */
     function insertPageStyle(link) {
         var main = document.querySelector('link[rel="stylesheet"][href="/css/main.css"]');
         if (!main || main.parentNode === document.head) {
             (document.head || document.documentElement).appendChild(link);
+            return;
+        }
+        if (link.getAttribute('href') === '/css/pages/home.css') {
+            main.parentNode.insertBefore(link, main.nextSibling);
             return;
         }
         var anchor = main;

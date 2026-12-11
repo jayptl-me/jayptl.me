@@ -47,8 +47,9 @@ const MEDIA_FLOOR_CEILING = 217000;
 const MEDIA_WARN = Math.min(MEDIA_FLOOR_WARN, Math.round(MEDIA_MEASURED * 1.1));
 const MEDIA_CEILING = Math.min(MEDIA_FLOOR_CEILING, Math.round(MEDIA_MEASURED * 1.5));
 
-const WARN = { requests: 65, cssBytes: 450000, jsBytes: 300000, mediaBytes: MEDIA_WARN };
-const FAIL = { requests: 80, cssBytes: 550000, jsBytes: 400000, fontsBytes: 300000, mediaBytes: MEDIA_CEILING };
+const MAIN_CSS_CEILING = 245000;
+const WARN = { requests: 65, cssBytes: 320000, jsBytes: 300000, mediaBytes: MEDIA_WARN };
+const FAIL = { requests: 80, cssBytes: 350000, jsBytes: 400000, fontsBytes: 300000, mediaBytes: MEDIA_CEILING };
 
 // Media a page can ask for. The dark theme's pond loop is the only audio the
 // site ships; it is fetched from script, not named in the HTML, so its bytes
@@ -218,6 +219,14 @@ function main() {
     }
   }
 
+  const mainCssPath = path.join(dist, 'css', 'main.css');
+  if (fs.existsSync(mainCssPath)) {
+    const mainCssBytes = fs.statSync(mainCssPath).size;
+    if (mainCssBytes > MAIN_CSS_CEILING) {
+      fail(`css/main.css ${mainCssBytes} bytes over ${MAIN_CSS_CEILING}`);
+    }
+  }
+
   const apple = walkFiles(dist, []).filter((file) => path.basename(file).startsWith('._'));
   if (apple.length) fail(`${apple.length} AppleDouble files in dist`);
 
@@ -245,5 +254,5 @@ if (require.main === module) main();
 
 module.exports = {
   mediaBytesIn, MEDIA_MEASURED, MEDIA_WARN, MEDIA_CEILING,
-  MEDIA_FLOOR_WARN, MEDIA_FLOOR_CEILING
+  MEDIA_FLOOR_WARN, MEDIA_FLOOR_CEILING, MAIN_CSS_CEILING, WARN, FAIL
 };

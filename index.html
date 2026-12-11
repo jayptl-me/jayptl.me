@@ -294,7 +294,6 @@ try{new PerformanceObserver(function(l){l.getEntries().forEach(function(p){if(!s
             /* Light theme (default) */
             --theme-bg: var(--white);
             --theme-text: var(--gray-900);
-            --theme-primary: var(--primary-500);
             --theme-gradient-text: linear-gradient(135deg, var(--primary-600, #1e88e5), var(--accent-500, #00b8cc));
         }
 
@@ -346,7 +345,6 @@ try{new PerformanceObserver(function(l){l.getEntries().forEach(function(p){if(!s
             :root {
                 --theme-bg: var(--white);
                 --theme-text: var(--gray-900);
-                --theme-primary: var(--primary-500);
                 --theme-gradient-text: linear-gradient(135deg, var(--primary-700, #1976d2), var(--primary-500, #2196f3));
             }
 
@@ -365,9 +363,7 @@ try{new PerformanceObserver(function(l){l.getEntries().forEach(function(p){if(!s
         html[data-theme="light"] {
             --theme-bg: var(--white);
             --theme-text: var(--gray-900);
-            --theme-primary: var(--primary-500);
             --theme-gradient-text: linear-gradient(135deg, var(--primary-700, #1976d2), var(--primary-500, #2196f3));
-            --hud-label: var(--primary-600);
             --hud-readout: var(--neutral-800);
             --hud-bracket: var(--primary-500);
             /* Ensure RGB background value resets when switching from dark to light for translucent UI elements (e.g., preloader percentage chip) */

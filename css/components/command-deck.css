@@ -38,7 +38,7 @@ html.deck-open body {
   max-height: min(560px, calc(100vh - 120px));
   display: flex;
   flex-direction: column;
-  border-radius: 20px;
+  border-radius: var(--radius-card);
   background: var(--sf-panel);
   -webkit-backdrop-filter: var(--sf-panel-blur);
   backdrop-filter: var(--sf-panel-blur);

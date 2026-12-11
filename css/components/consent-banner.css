@@ -490,8 +490,8 @@ body.nav-open .consent-settings-toggle {
 
 .consent-status-value.not-set {
     background: var(--primary-50);
-    color: var(--primary-700);
-    border-color: color-mix(in oklab, var(--primary-700), transparent 80%);
+    color: var(--theme-primary);
+    border-color: color-mix(in oklab, var(--theme-primary), transparent 80%);
 }
 
 .consent-settings-info h4 {

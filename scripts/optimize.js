@@ -22,6 +22,7 @@ const { minify: minifyJS } = require('terser');
 const postcss = require('postcss');
 const cssnano = require('cssnano');
 const { minify: minifyHTML } = require('html-minifier-terser');
+const { generateResponsiveImages } = require('./image-pipeline');
 
 // ANSI color codes
 const colors = {
@@ -48,6 +49,7 @@ const config = {
     css: { original: 0, minified: 0, saved: 0, files: 0 },
     js: { original: 0, minified: 0, saved: 0, files: 0 },
     html: { original: 0, minified: 0, saved: 0, files: 0 },
+    images: { sources: 0, generated: 0, skipped: 0, totalBytes: 0 },
     /* Every file the minifiers refused. A skipped file ships unminified, which
        on this site's stylesheet is about 190 KB, and until now the run still
        printed success and exited 0. */
@@ -305,6 +307,29 @@ async function optimize() {
     
     // Minify HTML
     await minifyHTMLFiles();
+    console.log('');
+
+    // Ensure responsive AVIF/WebP derivatives exist in dist/assets/
+    log.info('Optimizing responsive image derivatives...');
+    const imgStats = await generateResponsiveImages({
+      sourceDir: process.cwd(),
+      distDir: config.distDir
+    });
+    config.stats.images = {
+      sources: imgStats.sources,
+      generated: imgStats.generated,
+      skipped: imgStats.skipped,
+      totalBytes: imgStats.totalBytes
+    };
+    if (imgStats.failures.length) {
+      config.stats.failures.push(...imgStats.failures);
+    }
+    if (imgStats.sources > 0) {
+      log.success(
+        `Responsive images ready: ${imgStats.generated} generated, ${imgStats.skipped} up-to-date ` +
+        `(${formatBytes(imgStats.totalBytes)} total across ${imgStats.sources} sources)`
+      );
+    }
     
     // Print statistics
     printStats();

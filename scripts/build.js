@@ -22,6 +22,7 @@ const {
 const { bundleCssInDist } = require('./css-bundle');
 const { bundleJsInDist } = require('./js-bundle');
 const { ships: assetShips } = require('./asset-policy');
+const { generateResponsiveImages } = require('./image-pipeline');
 
 // ANSI color codes for terminal output
 const colors = {
@@ -201,6 +202,16 @@ async function copyFiles() {
   }
 
   await copyAssets();
+
+  log.info('Generating responsive AVIF/WebP image derivatives...');
+  const imgStats = await generateResponsiveImages({
+    sourceDir: config.sourceDir,
+    distDir: config.distDir
+  });
+  if (imgStats.failures.length) {
+    throw new Error(`Image pipeline failed for ${imgStats.failures.length} derivative(s): ${imgStats.failures.map((f) => `${f.file} (${f.error})`).join(', ')}`);
+  }
+  log.success(`Generated ${imgStats.generated} responsive image derivatives from ${imgStats.sources} source images`);
 }
 
 /**
@@ -324,6 +335,7 @@ async function createHtaccess() {
   ExpiresByType image/gif "access plus 1 year"
   ExpiresByType image/svg+xml "access plus 1 year"
   ExpiresByType image/webp "access plus 1 year"
+  ExpiresByType image/avif "access plus 1 year"
   ExpiresByType image/x-icon "access plus 1 year"
   
   # Fonts - 1 year
@@ -347,7 +359,7 @@ async function createHtaccess() {
   </FilesMatch>
 
   # Cache static assets for 1 year
-  <FilesMatch "\\.(css|js|jpg|jpeg|png|gif|svg|webp|woff|woff2|ttf|ico)$">
+  <FilesMatch "\\.(css|js|jpg|jpeg|png|gif|svg|webp|avif|woff|woff2|ttf|ico)$">
     Header set Cache-Control "max-age=31536000, public, immutable"
   </FilesMatch>
   

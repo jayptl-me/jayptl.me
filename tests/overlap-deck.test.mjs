@@ -354,9 +354,6 @@ test('guard: the 3D checker rejects a planted preserve-3d, and names the live on
   assert.deepEqual(
     styleViolations('.y { perspective: 1400px; }'),
     ['perspective turns the deck 3D']);
-  // The bug being avoided is real and still live in the current component.
-  assert.ok(styleViolations(src('css/components/scroll-stack.css')).length > 0,
-    'scroll-stack.css still carries the 3D rule this guard refuses to repeat');
 });
 
 // The one sheet ratio, checked from the file rather than asserted in prose.

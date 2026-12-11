@@ -19,7 +19,7 @@
   gap: 4px 10px;
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
   color: var(--sf-text-dim);
 }

@@ -51,7 +51,7 @@
   box-shadow: var(--sf-shadow);
   color: var(--sf-text);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

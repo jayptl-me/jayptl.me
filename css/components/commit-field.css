@@ -10,7 +10,7 @@
 }
 
 .commit-field > figcaption {
-  font-size: 0.9375rem;
+  font-size: var(--text-base);
   color: var(--sf-text-dim);
 }
 
@@ -37,7 +37,7 @@
 
 .cf-stats dt {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-xs);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--sf-accent);
@@ -46,7 +46,7 @@
 .cf-stats dd {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 1.375rem;
+  font-size: var(--text-xl);
   font-variant-numeric: tabular-nums;
   color: var(--sf-text);
 }
@@ -68,7 +68,7 @@
 .cf-months {
   margin-bottom: 4px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: var(--text-xs);
   color: var(--sf-text-dim);
 }
 
@@ -110,7 +110,7 @@
   margin: 0;
   min-height: 1.5em;
   font-family: var(--font-mono);
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
   color: var(--sf-text-dim);
 }
@@ -121,7 +121,7 @@
   gap: 3px;
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--sf-text-dim);
 }
 

@@ -141,7 +141,7 @@ html:not(.squish-on) .work-deck-pill:active {
 .work-deck-viewport:focus-visible {
   outline: 2px solid var(--sf-accent);
   outline-offset: 4px;
-  border-radius: var(--rounded-2xl);
+  border-radius: var(--radius-card);
 }
 
 .work-deck-track {
@@ -173,7 +173,7 @@ html:not(.squish-on) .work-deck-pill:active {
 .work-deck-sheet {
   position: absolute;
   inset: 0;
-  border-radius: var(--rounded-2xl);
+  border-radius: var(--radius-card);
   overflow: hidden;
   transform-origin: 50% 50%;
   will-change: transform, opacity;
@@ -321,7 +321,7 @@ html[data-theme="dark"] .work-deck-shade {
   /* No backdrop blur: at 86 to 92% opacity it could not be seen and cost a
      repaint per frame (perf benchmark 16 Nov). */
   border: 1px solid rgba(var(--primary-500-rgb), 0.24);
-  border-radius: 14px;
+  border-radius: var(--radius-panel);
   box-shadow:
     inset 0 1px 1px 0 rgba(255, 255, 255, 0.22),
     0 0 20px -2px rgba(var(--primary-500-rgb), 0.15),

@@ -223,7 +223,7 @@ html[data-theme="dark"] .stretch-rail-ghost {
     padding: 6px;
     list-style: none;
     border: 1px solid var(--sf-border);
-    border-radius: 18px;
+    border-radius: var(--radius-card);
     background: var(--sf-panel);
     box-shadow: var(--sf-shadow);
     -webkit-backdrop-filter: var(--sf-panel-blur);

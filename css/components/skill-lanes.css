@@ -11,7 +11,7 @@
 .skill-lane {
   padding: var(--space-4);
   border: 1px solid var(--sf-border);
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   background: var(--sf-pill);
 }
 

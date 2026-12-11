@@ -111,7 +111,7 @@ html[data-theme="dark"] .audio-toggle.is-on {
     right: 0;
     width: 232px;
     padding: 12px 12px 10px;
-    border-radius: 14px;
+    border-radius: var(--radius-panel);
     z-index: 60;
     background: rgba(var(--theme-bg-rgb, 255, 255, 255), 0.92);
     border: 1px solid rgba(128, 128, 128, 0.25);

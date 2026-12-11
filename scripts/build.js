@@ -21,6 +21,7 @@ const {
 } = require('./security-headers');
 const { bundleCssInDist } = require('./css-bundle');
 const { bundleJsInDist } = require('./js-bundle');
+const { injectFontPreloadsInDist } = require('./font-preloads');
 const { ships: assetShips } = require('./asset-policy');
 
 // ANSI color codes for terminal output
@@ -640,6 +641,11 @@ async function build() {
     // HTML pages to load it instead of individual shell script requests.
     const jsBundle = bundleJsInDist({ distDir: config.distDir, root: process.cwd() });
     log.success(`Bundled ${jsBundle.scripts} shared JS scripts into ${jsBundle.bundle} (${jsBundle.pages} HTML files rewritten)`);
+
+    // Inject critical font preloads into every built HTML <head> (plus the
+    // homepage /css/main.css style preload) without duplicating markup in source templates.
+    const preloads = injectFontPreloadsInDist({ distDir: config.distDir });
+    log.success(`Injected critical font preloads into ${preloads.pages} HTML files (${preloads.skipped} without <head> skipped)`);
 
     // Stamp the shared CSP into every page
     await applyCspMeta();

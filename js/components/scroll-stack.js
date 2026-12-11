@@ -135,7 +135,6 @@
             try {
                 if (this._motionQuery && this._onMotionChange) {
                     if (this._motionQuery.addEventListener) this._motionQuery.addEventListener('change', this._onMotionChange);
-                    else if (this._motionQuery.addListener) this._motionQuery.addListener(this._onMotionChange);
                 }
             } catch { /* noop */ }
 
@@ -162,7 +161,7 @@
         updateGeometry() {
             if (!this.container) return;
             const rect = this.container.getBoundingClientRect();
-            const scrollY = window.scrollY || window.pageYOffset;
+            const scrollY = window.scrollY;
             this.cachedContainerTop = rect.top + scrollY;
             this.cachedContainerHeight = this.container.offsetHeight;
             this.cachedViewportHeight = window.innerHeight;
@@ -194,7 +193,7 @@
             const isDesktop = window.innerWidth > this.breakpoint && !this.reducedMotion;
 
             if (isDesktop) {
-                const scrollY = window.scrollY || window.pageYOffset;
+                const scrollY = window.scrollY;
                 const scrolledDistance = scrollY - this.cachedContainerTop;
                 const progress = Math.min(Math.max(scrolledDistance / this.cachedTotalScrollable, 0), 1);
 
@@ -313,7 +312,7 @@
             if (this.cards.length === 0) return;
 
             const viewportH = window.innerHeight || this.cachedViewportHeight || 700;
-            const scrollY = window.scrollY || window.pageYOffset;
+            const scrollY = window.scrollY;
             // Pin line sits just under the sticky HUD header with a 10px
             // per-card stagger (mirrors CSS). Scale settles over the next 10%
             // of viewport travel; earlier cards shrink toward 0.85 while the
@@ -433,7 +432,6 @@
                 if (this._onResize) window.removeEventListener('resize', this._onResize);
                 if (this._motionQuery && this._onMotionChange) {
                     if (this._motionQuery.removeEventListener) this._motionQuery.removeEventListener('change', this._onMotionChange);
-                    else if (this._motionQuery.removeListener) this._motionQuery.removeListener(this._onMotionChange);
                 }
             } catch { /* noop */ }
             this._onScroll = null;

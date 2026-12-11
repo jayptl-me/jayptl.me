@@ -148,8 +148,7 @@
     function prefetchAssets(doc) {
         var connection = null;
         try {
-            connection = (navigator.connection || navigator.mozConnection ||
-                navigator.webkitConnection) || null;
+            connection = navigator.connection || null;
         } catch { connection = null; }
         if (connection && (connection.saveData || /(^|-)2g$/.test(connection.effectiveType || ''))) return;
 

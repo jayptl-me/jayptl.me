@@ -30,19 +30,7 @@ const EXEMPT_FILES = new Set([
 // Ratchet: stylesheets with legacy raw color literals. Counts may only go
 // down; each migration phase brings its files to zero and deletes the entry.
 const LEGACY = {
-  'css/components/audio-toggle.css': 21,
-  'css/components/buttons.css': 6,
-  'css/components/custom-scrollbar.css': 16,
-  'css/components/gel.css': 56,
-  'css/components/hud.css': 6,
-  'css/components/navbar.css': 157,
-  'css/components/overlap-deck.css': 20,
-  'css/components/page-transition.css': 1,
-  'css/components/pointer-play.css': 4,
-  'css/components/resume-sheet.css': 4,
-  'css/components/scroll-stack.css': 20,
-  'css/components/stretch-rail.css': 13,
-  'css/pages/home.css': 1
+  'css/components/navbar.css': 157
 };
 
 function stripMediaPrint(css) {

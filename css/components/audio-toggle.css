@@ -70,29 +70,32 @@
 
 /* Light theme: calm blue ring when sound is on */
 html[data-theme="light"] .audio-toggle.is-on {
-    background: rgba(33, 150, 243, 0.14);
-    border-color: rgba(25, 118, 210, 0.45);
-    color: var(--primary-600, #1976d2);
+    background: rgba(var(--primary-500-rgb), 0.14);
+    border-color: rgba(var(--primary-600-rgb), 0.45);
+    color: var(--primary-600);
     box-shadow:
         inset 0 2px 1px rgba(255, 255, 255, 0.9),
-        0 8px 20px -8px rgba(33, 150, 243, 0.45);
+        0 8px 20px -8px rgba(var(--primary-500-rgb), 0.45);
 }
 
 /* Dark theme: turquoise glow when sound is on */
 html[data-theme="dark"] .audio-toggle.is-on {
-    background: rgba(0, 184, 204, 0.12);
-    border-color: rgba(38, 201, 216, 0.5);
-    color: var(--accent-400, #26c9d8);
+    background: rgba(var(--accent-500-rgb), 0.12);
+    border-color: rgba(var(--accent-400-rgb), 0.5);
+    color: var(--accent-400);
     box-shadow:
         inset 0 1px 1px 0 rgba(255, 255, 255, 0.18),
-        0 0 18px -4px rgba(0, 184, 204, 0.45);
+        0 0 18px -4px rgba(var(--accent-500-rgb), 0.45);
 }
 
 @media (prefers-color-scheme: dark) {
     html:not([data-theme="light"]) .audio-toggle.is-on {
-        background: rgba(0, 184, 204, 0.12);
-        border-color: rgba(38, 201, 216, 0.5);
-        color: var(--accent-400, #26c9d8);
+        background: rgba(var(--accent-500-rgb), 0.12);
+        border-color: rgba(var(--accent-400-rgb), 0.5);
+        color: var(--accent-400);
+        box-shadow:
+            inset 0 1px 1px 0 rgba(255, 255, 255, 0.18),
+            0 0 18px -4px rgba(var(--accent-500-rgb), 0.45);
     }
 }
 
@@ -176,16 +179,16 @@ html[data-theme="dark"] .audio-toggle.is-on {
 }
 
 html[data-theme="light"] .audio-switch.is-on:not([aria-disabled="true"]) {
-    background: var(--primary-500, #2196f3);
-    border-color: var(--primary-600, #1976d2);
-    color: #fff;
+    background: var(--primary-500);
+    border-color: var(--primary-600);
+    color: var(--white);
 }
 
 html[data-theme="dark"] .audio-switch.is-on:not([aria-disabled="true"]),
 html:not([data-theme="light"]) .audio-switch.is-on:not([aria-disabled="true"]) {
-    background: rgba(0, 184, 204, 0.18);
-    border-color: var(--accent-400, #26c9d8);
-    color: var(--accent-300, #4dd6e2);
+    background: rgba(var(--accent-500-rgb), 0.18);
+    border-color: var(--accent-400);
+    color: var(--accent-300);
 }
 
 .audio-seg {
@@ -208,14 +211,14 @@ html:not([data-theme="light"]) .audio-switch.is-on:not([aria-disabled="true"]) {
 }
 
 html[data-theme="light"] .audio-seg-btn.is-on {
-    background: rgba(33, 150, 243, 0.14);
-    color: var(--primary-600, #1976d2);
+    background: rgba(var(--primary-500-rgb), 0.14);
+    color: var(--primary-600);
 }
 
 html[data-theme="dark"] .audio-seg-btn.is-on,
 html:not([data-theme="light"]) .audio-seg-btn.is-on {
-    background: rgba(0, 184, 204, 0.14);
-    color: var(--accent-300, #4dd6e2);
+    background: rgba(var(--accent-500-rgb), 0.14);
+    color: var(--accent-300);
 }
 
 .audio-hint {

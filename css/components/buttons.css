@@ -76,17 +76,17 @@
 
 html[data-theme="dark"] .pill-btn.pill-btn--filled {
     --pill-ink: var(--accent-300);
-    background: linear-gradient(135deg, rgba(0, 184, 204, 0.28), rgba(0, 184, 204, 0.12));
+    background: linear-gradient(135deg, rgba(var(--accent-500-rgb), 0.28), rgba(var(--accent-500-rgb), 0.12));
     color: var(--accent-300);
-    border-color: rgba(0, 184, 204, 0.35);
+    border-color: rgba(var(--accent-500-rgb), 0.35);
 }
 
 @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) .pill-btn.pill-btn--filled {
         --pill-ink: var(--accent-300);
-        background: linear-gradient(135deg, rgba(0, 184, 204, 0.28), rgba(0, 184, 204, 0.12));
+        background: linear-gradient(135deg, rgba(var(--accent-500-rgb), 0.28), rgba(var(--accent-500-rgb), 0.12));
         color: var(--accent-300);
-        border-color: rgba(0, 184, 204, 0.35);
+        border-color: rgba(var(--accent-500-rgb), 0.35);
     }
 }
 

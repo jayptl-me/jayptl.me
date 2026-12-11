@@ -81,7 +81,7 @@ html[data-theme="dark"] .site-footer:has(> .footer-landscape) {
   font-weight: 700;
   letter-spacing: -.04em;
   line-height: .92;
-  font-size: clamp(2.45rem,6.8vw,6rem);
+  font-size: var(--text-fluid-display);
   text-wrap: balance;
 }
 .site-footer:has(> .footer-landscape) .site-footer-signoff em {
@@ -134,7 +134,7 @@ html[data-theme="dark"] .print-impression [data-print="dark"] {
 }
 .site-footer:has(> .footer-landscape) .site-footer-brand a {
   font-family: var(--font-display);
-  font-size: clamp(1.25rem,3.3vw,3.2rem);
+  font-size: var(--text-fluid-section);
   font-weight: 675;
   letter-spacing: -.035em;
   line-height: 1.08;

@@ -56,9 +56,9 @@
 }
 /* Handwriting is decoration/info only, never body text (dossier 04 anti-pattern).
    Floor sizes: annotations >=16px; informative captions >=18px. */
-.hand--sm { font-size: 1rem; }     /* 16px floor */
-.hand--md { font-size: 1.125rem; } /* 18px captions */
-.hand--lg { font-size: 1.375rem; }
+.hand--sm { font-size: var(--text-base); }     /* 16px floor */
+.hand--md { font-size: var(--text-lg); } /* 18px captions */
+.hand--lg { font-size: var(--text-xl); }
 .hand--accent { color: var(--hud-label); }
 
 /* ---- Paper-grid ground (alpha baked into token; flat hairlines only) */

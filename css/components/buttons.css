@@ -22,7 +22,7 @@
 
 .pill-btn {
     --pill-h: 48px;
-    --pill-font: 1rem;
+    --pill-font: var(--text-base);
     position: relative;
     display: inline-flex;
     align-items: center;
@@ -54,14 +54,14 @@
 @media (min-width: 600px) {
     .pill-btn {
         --pill-h: 44px;
-        --pill-font: 0.9375rem;
+        --pill-font: var(--text-base);
     }
 }
 
 @media (min-width: 1024px) {
     .pill-btn {
         --pill-h: 40px;
-        --pill-font: 0.875rem;
+        --pill-font: var(--text-sm);
     }
 }
 

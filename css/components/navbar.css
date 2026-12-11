@@ -178,7 +178,7 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
 
 .nav-brand-name {
     font-family: var(--font-audiowide, var(--font-sans));
-    font-size: 13.5px;
+    font-size: var(--text-sm);
     /* Audiowide ships one weight, so 600 here was browser-synthesised bold on
        a display face. 400 is the drawn design. */
     font-weight: 400;
@@ -187,7 +187,7 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
 }
 
 .nav-brand-role {
-    font-size: 10px;
+    font-size: var(--text-xs);
     font-family: var(--font-mono, monospace);
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -214,7 +214,7 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
     border-radius: 9999px;
     text-decoration: none;
     font-family: var(--font-sans);
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-weight: 500;
     border: none !important;
     background: transparent;
@@ -286,7 +286,7 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
 }
 
 .dropdown-header-title {
-    font-size: 11px;
+    font-size: var(--text-xs);
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.08em;
@@ -324,7 +324,7 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
 }
 
 .dropdown-card-title {
-    font-size: 12.5px;
+    font-size: var(--text-xs);
     font-weight: 600;
     line-height: 1.25;
     white-space: nowrap;
@@ -333,7 +333,7 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
 }
 
 .dropdown-card-desc {
-    font-size: 11px;
+    font-size: var(--text-xs);
     line-height: 1.2;
     opacity: 0.7;
     margin-top: 2px;
@@ -354,7 +354,7 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
     justify-content: space-between;
     padding: 6px 10px;
     border-radius: 8px;
-    font-size: 12px;
+    font-size: var(--text-xs);
     font-weight: 600;
     text-decoration: none;
     transition: background var(--duration-fast) var(--ease-smooth);
@@ -368,7 +368,7 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
     padding: 8px 12px;
     border-radius: 10px;
     text-decoration: none;
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-weight: 500;
     transition: background var(--duration-fast) var(--ease-smooth),
                 color var(--duration-fast) var(--ease-smooth);
@@ -387,7 +387,7 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
     background: none;
     color: inherit;
     font: inherit;
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-weight: 500;
     text-align: left;
     cursor: pointer;
@@ -396,7 +396,7 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
 .dropdown-switch-state {
     margin-left: auto;
     font-family: var(--font-mono, monospace);
-    font-size: 11px;
+    font-size: var(--text-xs);
     letter-spacing: 0.06em;
     text-transform: uppercase;
     opacity: 0.7;
@@ -436,7 +436,7 @@ html[data-theme="dark"] .dropdown-switch[aria-checked="true"] .dropdown-switch-s
     border-radius: 9999px;
     text-decoration: none;
     font-family: var(--font-sans);
-    font-size: 12.5px;
+    font-size: var(--text-xs);
     font-weight: 600;
     letter-spacing: 0.02em;
     white-space: nowrap;
@@ -993,7 +993,7 @@ html[data-theme="light"] .nav-toggle:hover {
     border-radius: 9999px;
     text-decoration: none;
     font-family: var(--font-sans);
-    font-size: 12px;
+    font-size: var(--text-xs);
     font-weight: 500;
     border: none !important;
     background: transparent;
@@ -1143,7 +1143,7 @@ html[data-theme="dark"] .mobile-social-pill[role="switch"][aria-checked="true"] 
 }
 
 .mobile-card-title {
-    font-size: 12px;
+    font-size: var(--text-xs);
     font-weight: 600;
     line-height: 1.25;
     white-space: nowrap;
@@ -1152,7 +1152,7 @@ html[data-theme="dark"] .mobile-social-pill[role="switch"][aria-checked="true"] 
 }
 
 .mobile-card-desc {
-    font-size: 10.5px;
+    font-size: var(--text-xs);
     line-height: 1.2;
     margin-top: 1px;
     white-space: nowrap;
@@ -1168,7 +1168,7 @@ html[data-theme="dark"] .mobile-social-pill[role="switch"][aria-checked="true"] 
     margin-top: 2px;
     margin-bottom: 8px;
     border-radius: 10px;
-    font-size: 11.5px;
+    font-size: var(--text-xs);
     font-weight: 600;
     text-decoration: none;
     transition: opacity 180ms ease-out var(--stagger-delay, 0s),
@@ -1180,7 +1180,7 @@ html[data-theme="dark"] .mobile-social-pill[role="switch"][aria-checked="true"] 
 }
 
 .mobile-section-label {
-    font-size: 10px;
+    font-size: var(--text-xs);
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.08em;
@@ -1211,7 +1211,7 @@ html[data-theme="dark"] .mobile-social-pill[role="switch"][aria-checked="true"] 
     box-sizing: border-box;
     border-radius: 10px;
     text-decoration: none;
-    font-size: 11.5px;
+    font-size: var(--text-xs);
     font-weight: 600;
     transition: opacity 180ms ease-out var(--stagger-delay, 0s),
                 transform 180ms ease-out var(--stagger-delay, 0s),
@@ -1229,7 +1229,7 @@ html[data-theme="dark"] .mobile-social-pill[role="switch"][aria-checked="true"] 
 .mobile-social-pill.highlight {
     grid-column: 1 / -1;
     height: 36px;
-    font-size: 12.5px;
+    font-size: var(--text-xs);
     letter-spacing: 0.02em;
     margin-top: 2px;
 }
@@ -1941,7 +1941,7 @@ html[data-theme="light"] .gooey-effect.gooey-filter::after {
     }
 
     .nav-brand-name {
-        font-size: 13px;
+        font-size: var(--text-sm);
     }
 
     .nav-avatar-wrap,
@@ -1955,7 +1955,7 @@ html[data-theme="light"] .gooey-effect.gooey-filter::after {
     }
 
     .mobile-rail-link {
-        font-size: 11px;
+        font-size: var(--text-xs);
         height: 30px;
         padding: 0 3px;
     }
@@ -1988,17 +1988,17 @@ html[data-theme="light"] .gooey-effect.gooey-filter::after {
     }
 
     .mobile-card-title {
-        font-size: 12px;
+        font-size: var(--text-xs);
     }
 
     .mobile-card-desc {
-        font-size: 10.5px;
+        font-size: var(--text-xs);
     }
 }
 
 @media (max-width: 360px) {
     .mobile-rail-link {
-        font-size: 10.5px;
+        font-size: var(--text-xs);
         padding: 0 2px;
     }
 }
@@ -2042,7 +2042,7 @@ html.no-scroll {
     padding: 10px 16px;
     border-radius: 9999px;
     font-family: var(--font-sans);
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-weight: 600;
     text-decoration: none;
     color: #ffffff;

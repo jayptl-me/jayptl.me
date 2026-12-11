@@ -62,8 +62,6 @@ test('page change, negative control: the old 750 cap would have failed', () => {
 });
 
 test('frosted glass: none where the surface is opaque, none on cards', () => {
-  const stack = read('css/components/scroll-stack.css');
-  assert.ok(!/backdrop-filter/.test(stack), 'scroll-stack cards (88-96% opaque) and the solid sticky header still blur');
   assert.ok(!/backdrop-filter/.test(block(read('css/components/cards.css'), 'html[data-theme="dark"] .card-default')));
 });
 

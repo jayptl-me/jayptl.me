@@ -68,16 +68,15 @@ function setup() {
   return { window, document, run, runSource, flush, ready };
 }
 
-// The four files that gained the directive in the retrofit, none of which the
+// The three files that gained the directive in the retrofit, none of which the
 // rest of the suite executes.
 const RETROFITTED = [
   'js/main.js',
-  'js/performance.js',
   'js/components/theme-toggle.js',
   'js/components/custom-cursor.js'
 ];
 
-test('strict retrofit: the four newly strict scripts load and initialize', () => {
+test('strict retrofit: the three newly strict scripts load and initialize', () => {
   assert.ok(fs.existsSync(distPage), 'run the build before the tests');
   for (const rel of RETROFITTED) {
     const env = setup();

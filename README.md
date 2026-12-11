@@ -75,7 +75,6 @@ jayptl.me/
 │   └── utilities/          # Utility classes
 ├── js/                     # JavaScript
 │   ├── main.js             # Main entry
-│   ├── performance.js      # Web Vitals performance monitoring
 │   ├── theme-detection.js  # Early FOUC-prevention theme boot
 │   └── components/         # Component scripts (theme-toggle, navbar, doodle, etc.)
 ├── assets/                 # Images, case-study screenshots, fonts, icons

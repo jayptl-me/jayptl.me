@@ -2,10 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { boot, firstSlot } from '../helpers/boot.mjs';
+import { boot, firstSlot, MON_0830_IST } from '../helpers/boot.mjs';
 
 const require = createRequire(import.meta.url);
 const { candidates, openSlots, zonedDate, DAY_MS } = require('../../src/features/booking/slots.js');
+const { BUSY_TTL_MS } = require('../../src/features/booking/routes.js');
 
 test('slots respect working hours, minimum notice and busy time', async () => {
   const t = await boot();
@@ -330,8 +331,9 @@ test('a lost concurrency race does not consume the global daily quota', async ()
 
 test('slots fetches calendar busy time and stored bookings concurrently', async () => {
   const t = await boot();
-  // Warm up Intl/slot formatting before timing.
+  // Warm up Intl/slot formatting before timing, then advance past the freeBusy TTL so the timed call is a cache miss.
   await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28');
+  t.setNow(MON_0830_IST + BUSY_TTL_MS + 1000);
   const delayMs = 100;
   let inFlight = 0;
   let maxInFlight = 0;
@@ -371,6 +373,183 @@ test('slots fetches calendar busy time and stored bookings concurrently', async 
   assert.ok(r.body.slots.length > 0);
   assert.equal(maxInFlight, 2, 'google.busy and store.bookingsBetween overlap in flight');
   assert.ok(elapsed < delayMs * 1.85, `expected parallel latency < ${delayMs * 1.85}ms, got ${elapsed.toFixed(1)}ms`);
+  await t.close();
+});
+
+test('concurrent GET /v1/slots burst coalesces into a single google.busy call', async () => {
+  const t = await boot();
+  const delayMs = 100;
+  const origBusy = t.google.busy;
+  t.google.busy = async (...args) => {
+    await new Promise((r) => setTimeout(r, delayMs));
+    return origBusy(...args);
+  };
+
+  const started = performance.now();
+  const results = await Promise.all(
+    Array.from({ length: 10 }, (_, i) =>
+      t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29', { ip: `203.0.113.${i + 30}` })
+    )
+  );
+  const elapsed = performance.now() - started;
+
+  assert.equal(t.google.busyCalls.length, 1, '10 concurrent requests share 1 google.busy call');
+  for (const r of results) {
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(r.body, results[0].body);
+  }
+  assert.ok(elapsed < delayMs * 2.5, `expected burst latency near one upstream delay (< ${delayMs * 2.5}ms), got ${elapsed.toFixed(1)}ms`);
+  await t.close();
+});
+
+test('warm freeBusy cache serves different from/to ranges without calling google.busy again', async () => {
+  const t = await boot();
+  const delayMs = 100;
+  const origBusy = t.google.busy;
+  t.google.busy = async (...args) => {
+    await new Promise((r) => setTimeout(r, delayMs));
+    return origBusy(...args);
+  };
+
+  const first = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28');
+  assert.equal(first.status, 200);
+  assert.equal(t.google.busyCalls.length, 1);
+  assert.equal(t.google.busyCalls[0].fromMs, MON_0830_IST - DAY_MS);
+  assert.equal(t.google.busyCalls[0].toMs, MON_0830_IST + 15 * DAY_MS);
+
+  const started = performance.now();
+  const second = await t.call('GET', '/v1/slots?from=2026-09-29&to=2026-09-30');
+  const elapsed = performance.now() - started;
+
+  assert.equal(second.status, 200);
+  assert.equal(t.google.busyCalls.length, 1, 'second request within TTL makes 0 google.busy calls');
+  assert.ok(elapsed < delayMs * 0.5, `expected warm cache hit without google.busy delay (< ${delayMs * 0.5}ms), got ${elapsed.toFixed(1)}ms`);
+  assert.ok(second.body.slots.length > 0);
+  assert.notDeepEqual(second.body.slots, first.body.slots, 'response still uses caller from/to range');
+  await t.close();
+});
+
+test('freeBusy cache expires after TTL and recovers cleanly after upstream errors', async () => {
+  const t = await boot();
+  const first = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28');
+  assert.equal(first.status, 200);
+  assert.equal(t.google.busyCalls.length, 1);
+
+  // Within TTL: cached.
+  t.setNow(MON_0830_IST + BUSY_TTL_MS - 1000);
+  assert.equal((await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28')).status, 200);
+  assert.equal(t.google.busyCalls.length, 1);
+
+  // Past TTL: upstream failure returns 500 without poisoning the cache.
+  t.setNow(MON_0830_IST + BUSY_TTL_MS + 1000);
+  const origBusy = t.google.busy;
+  let shouldFail = true;
+  t.google.busy = async (...args) => {
+    if (shouldFail) {
+      const err = new Error('Google POST /freeBusy failed: 503');
+      err.upstreamStatus = 503;
+      throw err;
+    }
+    return origBusy(...args);
+  };
+
+  const failed = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28');
+  assert.equal(failed.status, 500);
+  assert.deepEqual([failed.body.error, failed.body.message], ['server_error', 'Something went wrong']);
+
+  // Next request retries cleanly once upstream recovers.
+  shouldFail = false;
+  const recovered = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28');
+  assert.equal(recovered.status, 200);
+  assert.equal(t.google.busyCalls.length, 2, 'fresh google.busy call after TTL expiry and error recovery');
+  await t.close();
+});
+
+test('POST /v1/book runs a live google.busy check on warm cache and POST /v1/cancel invalidates the cache', async () => {
+  const t = await boot();
+  const initial = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  assert.equal(initial.status, 200);
+  const [slotA, , slotB] = initial.body.slots;
+  assert.equal(t.google.busyCalls.length, 1);
+
+  // A manual calendar event added during the TTL window must still block POST /v1/book.
+  t.google.setBusy([{ start: Date.parse(slotA), end: Date.parse(slotA) + 15 * 60000 }]);
+  const blocked = await t.call('POST', '/v1/book', {
+    body: { name: 'Blocked', email: 'blocked@example.com', slot: slotA, company: '', elapsed: 5000 }
+  });
+  assert.equal(blocked.status, 409);
+  assert.equal(blocked.body.error, 'slot_taken');
+  assert.equal(t.google.busyCalls.length, 2, 'POST /v1/book performed a live google.busy lookup');
+
+  // Book slotB, then simulate Google freeBusy reflecting it and warm the read cache.
+  t.google.setBusy([]);
+  const booked = await t.call('POST', '/v1/book', {
+    body: { name: 'Sam', email: 'sam@example.com', slot: slotB, company: '', elapsed: 5000 }
+  });
+  assert.equal(booked.status, 200);
+  t.google.setBusy([{ start: Date.parse(slotB), end: Date.parse(slotB) + 15 * 60000 }]);
+  t.setNow(MON_0830_IST + BUSY_TTL_MS + 1000);
+  const warmBusy = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  assert.ok(!warmBusy.body.slots.includes(slotB));
+  const callsBeforeCancel = t.google.busyCalls.length;
+
+  // Cancel slotB: freeBusy clears on calendar and cache invalidates so slotB reappears immediately within TTL.
+  t.google.setBusy([]);
+  const cancelled = await t.call('POST', '/v1/cancel', { body: { token: booked.body.cancelToken } });
+  assert.equal(cancelled.status, 200);
+  const afterCancel = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  assert.equal(afterCancel.status, 200);
+  assert.equal(t.google.busyCalls.length, callsBeforeCancel + 1, 'POST /v1/cancel invalidated freeBusy cache');
+  assert.ok(afterCancel.body.slots.includes(slotB), 'cancelled slot reappears immediately');
+  await t.close();
+});
+
+test('POST /v1/cancel during an in-flight freeBusy refresh prevents stale data from populating busyCache', async () => {
+  const t = await boot();
+  const initial = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  const slot = initial.body.slots[2];
+  const booked = await t.call('POST', '/v1/book', {
+    body: { name: 'Inflight', email: 'inflight@example.com', slot, company: '', elapsed: 5000 }
+  });
+  assert.equal(booked.status, 200);
+
+  // Expire cache so next GET /v1/slots starts a refresh that sees slot as busy.
+  t.setNow(MON_0830_IST + BUSY_TTL_MS + 1000);
+  t.google.setBusy([{ start: Date.parse(slot), end: Date.parse(slot) + 15 * 60000 }]);
+
+  let enteredBusy;
+  const started = new Promise((r) => { enteredBusy = r; });
+  let releaseBusy;
+  const gate = new Promise((r) => { releaseBusy = r; });
+  const origBusy = t.google.busy;
+  let paused = false;
+  t.google.busy = async (...args) => {
+    if (!paused) {
+      paused = true;
+      const result = await origBusy(...args);
+      enteredBusy();
+      await gate;
+      return result;
+    }
+    return origBusy(...args);
+  };
+
+  const staleReq = t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  await started;
+
+  // Cancel arrives mid-refresh and invalidates the busy cache.
+  t.google.setBusy([]);
+  assert.equal((await t.call('POST', '/v1/cancel', { body: { token: booked.body.cancelToken } })).status, 200);
+
+  releaseBusy();
+  const stale = await staleReq;
+  assert.equal(stale.status, 200);
+
+  // Next request within TTL must not read the stale pre-cancel busy array.
+  const fresh = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  assert.equal(fresh.status, 200);
+  assert.ok(fresh.body.slots.includes(slot), 'stale in-flight refresh did not poison cache after cancel');
   await t.close();
 });
 

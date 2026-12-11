@@ -94,10 +94,11 @@ test('strict retrofit: each initialized script exposes what the site relies on',
   const env = setup();
   env.run('js/main.js');
   env.ready();
-  assert.equal(typeof env.window.themeManager, 'object', 'main.js owns themeManager');
+  assert.equal(env.window.themeManager, undefined, 'main.js no longer owns themeManager');
 
   const toggle = setup();
   toggle.run('js/components/theme-toggle.js');
+  assert.equal(typeof toggle.window.themeManager, 'object', 'theme-toggle.js owns themeManager before DOMContentLoaded');
   toggle.ready();
   assert.ok(toggle.window.themeToggleComponent, 'theme-toggle.js mounts its component');
 

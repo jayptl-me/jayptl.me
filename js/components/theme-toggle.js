@@ -9,21 +9,40 @@
 (function () {
 'use strict';
 
-/* The saved theme: localStorage first, then the cookie. Same rule as
-   js/theme-detection.js and the home page's head script. */
-function storedTheme() {
+/* The saved theme: localStorage first, then the cookie (with migration to
+   localStorage). Same rule as js/theme-detection.js and index.html. */
+function readStoredTheme() {
     try {
-        const s = localStorage.getItem('user-theme-preference');
-        if (s === 'dark' || s === 'light') return s;
-    } catch { }
+        const stored = window.localStorage.getItem('user-theme-preference');
+        if (stored === 'light' || stored === 'dark') {
+            return stored;
+        }
+    } catch (e) {
+        if (typeof console !== 'undefined' && console.warn) {
+            console.warn('Failed to read theme preference from localStorage:', e);
+        }
+    }
+
     try {
         const cookies = document.cookie.split('; ');
-        const found = cookies.find(c => c.startsWith('preferred-theme='));
-        if (found) {
-            const val = found.split('=')[1];
-            if (val === 'dark' || val === 'light') return val;
+        const themeCookie = cookies.find(row => row.startsWith('preferred-theme='));
+        if (themeCookie) {
+            const theme = themeCookie.split('=')[1];
+            if (theme === 'light' || theme === 'dark') {
+                try {
+                    window.localStorage.setItem('user-theme-preference', theme);
+                } catch {
+                    // Silent fail for migration
+                }
+                return theme;
+            }
         }
-    } catch { }
+    } catch (e) {
+        if (typeof console !== 'undefined' && console.warn) {
+            console.warn('Failed to read theme preference from cookie:', e);
+        }
+    }
+
     return null;
 }
 
@@ -35,7 +54,7 @@ function storedTheme() {
 function applyHeadScriptFallback() {
     const root = document.documentElement;
     if (!root.hasAttribute('data-theme')) {
-        let theme = storedTheme();
+        let theme = readStoredTheme();
         if (!theme) {
             try { theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch { theme = 'light'; }
         }
@@ -49,6 +68,145 @@ function applyHeadScriptFallback() {
 }
 
 applyHeadScriptFallback();
+
+// Canonical runtime theme manager shared across all pages
+class ThemeManager {
+    constructor() {
+        this.mediaQuery = window.matchMedia
+            ? window.matchMedia('(prefers-color-scheme: dark)')
+            : { matches: false };
+        this.userPreference = this.getThemePreference();
+        this.init();
+    }
+
+    init() {
+        const initialTheme = this.userPreference || (this.mediaQuery.matches ? 'dark' : 'light');
+        this.applyTheme(initialTheme, { animate: false });
+
+        const onSystemChange = (e) => {
+            if (!this.userPreference) {
+                this.applyTheme(e.matches ? 'dark' : 'light');
+            }
+        };
+        if (this.mediaQuery && typeof this.mediaQuery.addEventListener === 'function') {
+            this.mediaQuery.addEventListener('change', onSystemChange);
+        } else if (this.mediaQuery && typeof this.mediaQuery.addListener === 'function') {
+            this.mediaQuery.addListener(onSystemChange);
+        }
+    }
+
+    applyTheme(theme, opts = {}) {
+        const setDOMTheme = () => {
+            document.documentElement.setAttribute('data-theme', theme);
+            document.documentElement.style.colorScheme = theme;
+
+            // Dispatch a custom event to notify other components of the theme change
+            window.dispatchEvent(new CustomEvent('themechange', {
+                detail: { theme }
+            }));
+        };
+
+        const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const canViewTransition = Boolean(document.startViewTransition && !reduceMotion && opts.animate !== false);
+
+        if (!canViewTransition) {
+            setDOMTheme();
+            return;
+        }
+
+        let origin = opts.origin;
+        if (!origin) {
+            const toggleBtn = document.querySelector('.theme-toggle');
+            if (toggleBtn) {
+                const rect = toggleBtn.getBoundingClientRect();
+                origin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+            } else {
+                origin = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+            }
+        }
+
+        document.documentElement.classList.add('theme-transitioning');
+        const transition = document.startViewTransition(() => {
+            setDOMTheme();
+        });
+
+        const x = origin.x;
+        const y = origin.y;
+        const endRadius = Math.hypot(
+            Math.max(x, window.innerWidth - x),
+            Math.max(y, window.innerHeight - y)
+        );
+
+        transition.ready.then(() => {
+            document.documentElement.animate(
+                {
+                    clipPath: [
+                        `circle(0px at ${x}px ${y}px)`,
+                        `circle(${endRadius}px at ${x}px ${y}px)`
+                    ]
+                },
+                {
+                    duration: 450,
+                    easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+                    pseudoElement: '::view-transition-new(root)'
+                }
+            );
+        }).catch(() => { });
+
+        if (transition.finished) {
+            transition.finished.finally(() => {
+                document.documentElement.classList.remove('theme-transitioning');
+            });
+        } else {
+            setTimeout(() => {
+                document.documentElement.classList.remove('theme-transitioning');
+            }, 500);
+        }
+    }
+
+    toggleTheme(opts = {}) {
+        const currentTheme = this.getCurrentTheme();
+        const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+
+        this.setThemePreference(newTheme);
+        this.applyTheme(newTheme, { animate: true, origin: opts.origin });
+
+        return newTheme;
+    }
+
+    setThemePreference(theme) {
+        if (theme !== 'light' && theme !== 'dark') return;
+        this.userPreference = theme;
+
+        // Save to localStorage (primary method)
+        try {
+            window.localStorage.setItem('user-theme-preference', theme);
+        } catch (e) {
+            if (typeof console !== 'undefined' && console.warn) {
+                console.warn('Failed to save theme preference to localStorage:', e);
+            }
+        }
+
+        // Save to cookie as fallback for cross-session persistence
+        try {
+            document.cookie = `preferred-theme=${theme};path=/;max-age=31536000;SameSite=Lax`;
+        } catch (e) {
+            if (typeof console !== 'undefined' && console.warn) {
+                console.warn('Failed to save theme preference to cookie:', e);
+            }
+        }
+    }
+
+    getThemePreference() {
+        return readStoredTheme();
+    }
+
+    getCurrentTheme() {
+        return document.documentElement.getAttribute('data-theme') || (this.mediaQuery.matches ? 'dark' : 'light');
+    }
+}
+
+window.themeManager = new ThemeManager();
 
 class ThemeToggle {
     constructor() {
@@ -64,12 +222,6 @@ class ThemeToggle {
 
         // Listen for theme changes to update ARIA state
         window.addEventListener('themechange', this.onThemeChange);
-
-        // If no global themeManager exists (some pages might not load js/main.js),
-        // provide a lightweight fallback so toggles still work.
-        if (!window.themeManager) {
-            window.themeManager = this.createFallbackManager();
-        }
 
         // Initialize state
         this.onThemeChange({ detail: { theme: window.themeManager.getCurrentTheme() } });
@@ -108,111 +260,6 @@ class ThemeToggle {
         const theme = (e && e.detail && e.detail.theme) || window.themeManager.getCurrentTheme();
         const toggles = Array.from(document.querySelectorAll('.theme-toggle'));
         toggles.forEach(btn => btn.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false'));
-    }
-
-    // Minimal fallback theme manager used only when no global manager exists.
-    createFallbackManager() {
-        const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-
-        const getStored = storedTheme;
-
-        function setStored(theme) {
-            try { localStorage.setItem('user-theme-preference', theme); } catch { }
-            try { document.cookie = `preferred-theme=${theme};path=/;max-age=31536000;SameSite=Lax`; } catch { }
-        }
-
-        const manager = {
-            getCurrentTheme() {
-                return document.documentElement.getAttribute('data-theme') || getStored() || (mediaQuery.matches ? 'dark' : 'light');
-            },
-            applyTheme(theme, opts = {}) {
-                const setDOMTheme = () => {
-                    document.documentElement.setAttribute('data-theme', theme);
-                    document.documentElement.style.colorScheme = theme;
-                    window.dispatchEvent(new CustomEvent('themechange', { detail: { theme } }));
-                };
-
-                const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-                const canViewTransition = Boolean(document.startViewTransition && !reduceMotion && opts.animate !== false);
-
-                if (!canViewTransition) {
-                    setDOMTheme();
-                    return;
-                }
-
-                let origin = opts.origin;
-                if (!origin) {
-                    const toggleBtn = document.querySelector('.theme-toggle');
-                    if (toggleBtn) {
-                        const rect = toggleBtn.getBoundingClientRect();
-                        origin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-                    } else {
-                        origin = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-                    }
-                }
-
-                document.documentElement.classList.add('theme-transitioning');
-                const transition = document.startViewTransition(() => {
-                    setDOMTheme();
-                });
-
-                const x = origin.x;
-                const y = origin.y;
-                const endRadius = Math.hypot(
-                    Math.max(x, window.innerWidth - x),
-                    Math.max(y, window.innerHeight - y)
-                );
-
-                transition.ready.then(() => {
-                    document.documentElement.animate(
-                        {
-                            clipPath: [
-                                `circle(0px at ${x}px ${y}px)`,
-                                `circle(${endRadius}px at ${x}px ${y}px)`
-                            ]
-                        },
-                        {
-                            duration: 450,
-                            easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
-                            pseudoElement: '::view-transition-new(root)'
-                        }
-                    );
-                }).catch(() => { });
-
-                if (transition.finished) {
-                    transition.finished.finally(() => {
-                        document.documentElement.classList.remove('theme-transitioning');
-                    });
-                } else {
-                    setTimeout(() => {
-                        document.documentElement.classList.remove('theme-transitioning');
-                    }, 500);
-                }
-            },
-            toggleTheme(opts = {}) {
-                const current = manager.getCurrentTheme();
-                const next = current === 'dark' ? 'light' : 'dark';
-                setStored(next);
-                manager.applyTheme(next, { animate: true, origin: opts.origin });
-                return next;
-            }
-        };
-
-        // Initialize theme from stored or system pref
-        const initial = manager.getCurrentTheme();
-        manager.applyTheme(initial);
-
-        // Also react to system changes if user hasn't explicitly set a preference
-        if (mediaQuery.addEventListener) {
-            mediaQuery.addEventListener('change', (e) => {
-                const stored = getStored();
-                if (!stored) {
-                    manager.applyTheme(e.matches ? 'dark' : 'light');
-                }
-            });
-        }
-
-        return manager;
     }
 }
 

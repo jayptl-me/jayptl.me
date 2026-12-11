@@ -14,7 +14,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 999px;
+    border-radius: var(--radius-panel);
     border: 1px solid rgba(128, 128, 128, 0.22);
     background: rgba(128, 128, 128, 0.10);
     color: var(--theme-text);
@@ -152,7 +152,7 @@ html[data-theme="dark"] .audio-toggle.is-on {
 .audio-switch {
     min-width: 52px;
     padding: 5px 12px;
-    border-radius: 999px;
+    border-radius: var(--radius-badge);
     border: 1px solid rgba(128, 128, 128, 0.3);
     background: transparent;
     color: var(--theme-text);
@@ -195,7 +195,7 @@ html:not([data-theme="light"]) .audio-switch.is-on:not([aria-disabled="true"]) {
 
 .audio-seg-btn {
     padding: 5px 10px;
-    border-radius: 999px;
+    border-radius: var(--radius-badge);
     border: 1px solid rgba(128, 128, 128, 0.3);
     background: transparent;
     color: var(--theme-text);

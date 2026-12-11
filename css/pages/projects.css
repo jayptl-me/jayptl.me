@@ -294,7 +294,7 @@
     width: 23%;
     height: auto;
     border: 3px solid var(--sf-bezel);
-    border-radius: 14px;
+    border-radius: var(--radius-panel);
     box-shadow:
         0 0 0 1px var(--sf-border),
         0 14px 30px -8px rgba(0, 0, 0, 0.35);
@@ -304,7 +304,7 @@
 @media (min-width: 1024px) {
     .feature-phone {
         right: 18px;
-        border-radius: 16px;
+        border-radius: var(--radius-panel);
     }
 }
 
@@ -401,7 +401,7 @@
 
 .case-card-tags .tag {
     padding: 5px 9px;
-    border-radius: 999px;
+    border-radius: var(--radius-badge);
     border: 1px solid var(--sf-border);
     background: var(--sf-fog);
     font-family: var(--font-mono);
@@ -447,7 +447,7 @@
 .archive .arch-row[open] {
     margin: 8px 0;
     border: 1px solid var(--sf-border);
-    border-radius: 16px;
+    border-radius: var(--radius-card);
     background: var(--sf-pill);
     box-shadow: var(--sf-pill-shadow);
 }

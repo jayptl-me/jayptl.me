@@ -42,8 +42,6 @@ const LEGACY = {
   'css/components/custom-cursor.css': 1,
   'css/components/custom-scrollbar.css': 4,
   'css/components/edge-blur.css': 3,
-  'css/components/forms.css': 1,
-  'css/components/grid.css': 3,
   'css/components/hero.css': 18,
   'css/components/particle-text.css': 1,
   'css/components/playful.css': 1,

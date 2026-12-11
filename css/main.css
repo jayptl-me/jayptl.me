@@ -54,8 +54,6 @@
 @import 'components/ink-status.css';
 @import 'components/stretch-rail.css';
 @import 'components/cards.css';
-@import 'components/forms.css';
-@import 'components/grid.css';
 
 /* ==========================================================================
    REDESIGN LAYER (Gate P), doodle-led, HUD accents
@@ -66,7 +64,6 @@
 @import 'components/split-text.css';
 @import 'components/pixel-swap.css';
 @import 'components/page-transition.css';
-@import 'components/site-grid.css';
 @import 'components/hud.css';
 @import 'components/sticker.css';
 @import 'components/section-heading.css';
@@ -106,7 +103,5 @@
 @import 'utilities/icons.css';
 @import 'utilities/responsive.css';
 @import 'utilities/display.css';
-@import 'utilities/light-dark.css';
 @import 'utilities/cursor.css';
 @import 'utilities/text.css';
-@import 'utilities/glass.css';

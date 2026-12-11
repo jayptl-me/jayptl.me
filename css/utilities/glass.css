@@ -305,7 +305,7 @@ html[data-theme="dark"] .glass-surface {
     position: absolute;
     inset: -1px;
     border-radius: inherit;
-    padding: 1px;
+    padding: var(--rounded-xs);
     -webkit-mask:
         linear-gradient(#fff 0 0) content-box,
         linear-gradient(#fff 0 0);

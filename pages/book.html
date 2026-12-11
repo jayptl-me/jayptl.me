@@ -119,7 +119,11 @@
 
             <div class="book-cancel" hidden>
                 <p class="book-cancel-msg">Cancel your call? The invite disappears from both calendars.</p>
-                <button class="pill-btn pill-btn--outline" type="button" data-hold-confirm>Hold to cancel it</button>
+                <div class="book-cancel-actions">
+                    <button class="pill-btn pill-btn--outline" type="button" data-hold-confirm data-confirm-label="Confirm cancellation?">Cancel this call</button>
+                    <button class="pill-btn pill-btn--quiet book-cancel-keep" type="button" data-confirm-disarm tabindex="-1">Cancel</button>
+                </div>
+                <p class="book-cancel-hint">Press Enter or click again to cancel. Press Esc to keep your call.</p>
             </div>
         </section>
 

@@ -52,7 +52,7 @@
         var demo = event.target.closest && event.target.closest('[data-demo-busy], [data-demo-hold]');
         if (!demo || !window.PillPress) return;
         if (demo.hasAttribute('data-demo-hold')) {
-            window.PillPress.flash(demo, true, 'Confirmed after the hold');
+            window.PillPress.flash(demo, true, 'Confirmed');
             return;
         }
         var ok = demo.getAttribute('data-demo-busy') === 'ok';

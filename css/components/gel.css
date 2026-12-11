@@ -269,6 +269,34 @@ html[data-theme="dark"] .has-gel:is(.pill-btn--filled, .audio-toggle.is-on, .is-
     }
 }
 
+/* ---- Armed destructive pill (two-step inline confirmation) ----------------- */
+
+.has-gel.pill-btn.is-armed {
+    --g-body: linear-gradient(180deg, rgba(255, 241, 242, 0.96) 0%, rgba(255, 228, 230, 0.94) 100%);
+    --g-rim: inset 0 0 0 1.5px var(--sf-bad), inset 0 1.5px 0 rgba(255, 255, 255, 0.85);
+    --g-ink: var(--danger-700, #be123c);
+    --g-caustic: rgba(255, 241, 242, 0.7);
+    --g-press-inset: inset 0 3px 8px rgba(225, 29, 72, 0.25), inset 0 0 0 999px rgba(225, 29, 72, 0.08);
+}
+
+html[data-theme="dark"] .has-gel.pill-btn.is-armed {
+    --g-body: linear-gradient(180deg, rgba(56, 18, 28, 0.86) 0%, rgba(34, 12, 18, 0.92) 100%);
+    --g-rim: inset 0 0 0 1.5px var(--sf-bad), inset 0 1px 0 rgba(255, 138, 128, 0.35);
+    --g-ink: var(--sf-bad);
+    --g-caustic: rgba(255, 138, 128, 0.24);
+    --g-press-inset: inset 0 3px 9px rgba(0, 0, 0, 0.65), inset 0 0 0 999px rgba(255, 138, 128, 0.12);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .has-gel.pill-btn.is-armed {
+        --g-body: linear-gradient(180deg, rgba(56, 18, 28, 0.86) 0%, rgba(34, 12, 18, 0.92) 100%);
+        --g-rim: inset 0 0 0 1.5px var(--sf-bad), inset 0 1px 0 rgba(255, 138, 128, 0.35);
+        --g-ink: var(--sf-bad);
+        --g-caustic: rgba(255, 138, 128, 0.24);
+        --g-press-inset: inset 0 3px 9px rgba(0, 0, 0, 0.65), inset 0 0 0 999px rgba(255, 138, 128, 0.12);
+    }
+}
+
 /* ---- Reduced motion: colour and shadow only --------------------------------- */
 
 @media (prefers-reduced-motion: reduce) {

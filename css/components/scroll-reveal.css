@@ -871,7 +871,6 @@ html[data-theme="dark"] .reveal-stepper.progress-100::after {
   background: rgba(255, 255, 255, 0.28);
   padding: 0;
   cursor: pointer;
-  outline: none;
   transition:
     width 380ms var(--ease-snap),
     background-color 240ms var(--ease-out),
@@ -913,19 +912,19 @@ html[data-theme="dark"] .reveal-stepper.progress-100::after {
     0 4px 12px rgba(var(--primary-500-rgb, 33, 150, 243), 0.4) !important;
 }
 
-.stepper-dot:focus-visible {
+.stepper-dot:focus:not(:focus-visible) {
   outline: none;
-  box-shadow:
-    0 0 0 3px rgba(var(--primary-500-rgb, 33, 150, 243), 0.4),
-    0 0 14px rgba(var(--primary-500-rgb, 33, 150, 243), 0.3);
+}
+
+.stepper-dot:focus-visible {
+  outline: 2px solid var(--sf-accent);
+  outline-offset: 3px;
   transform: scale(1.15);
 }
 
 .stepper-dot.active:focus-visible {
-  box-shadow:
-    0 0 0 3px rgba(var(--primary-500-rgb, 33, 150, 243), 0.5),
-    0 0 20px rgba(var(--primary-500-rgb, 33, 150, 243), 0.6),
-    0 4px 12px rgba(var(--primary-500-rgb, 33, 150, 243), 0.35) !important;
+  outline: 2px solid var(--sf-accent);
+  outline-offset: 3px;
 }
 
 /* Dark mode: use lighter accent-400 for active dots */
@@ -1310,11 +1309,6 @@ html[data-theme="dark"] .stepper-dot.active {
   color: var(--theme-accent);
 }
 
-.glass-nav .nav-link:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px rgba(var(--primary-500-rgb, 33, 150, 243), 0.35);
-}
-
 /* NOTE: icon sizes come from the markup width/height attributes (plus
    theme-toggle.css for the lightsaber). No global override here so
    chevrons/labels keep their designed sizes and alignment. */
@@ -1338,14 +1332,6 @@ html[data-theme="dark"] .stepper-dot.active {
   background: rgba(var(--theme-bg-rgb, 18, 18, 18), 0.26);
   transform: translateY(-1px);
   box-shadow: 0 6px 14px rgba(0, 0, 0, 0.15), inset 0 1px rgba(255, 255, 255, 0.08);
-}
-
-/* Focus-visible for accessibility */
-.glass-nav .nav-link:focus-visible,
-.glass-nav .icon-btn:focus-visible,
-.glass-nav .nav-brand:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px rgba(var(--primary-500-rgb, 33, 150, 243), 0.35);
 }
 
 /* Transition of final 'Jay' to navbar */
@@ -1448,19 +1434,6 @@ html[data-theme="dark"] .stepper-dot.active:hover {
     0 4px 12px rgba(var(--accent-400-rgb, 38, 201, 216), 0.3) !important;
 }
 
-html[data-theme="dark"] .stepper-dot:focus-visible {
-  box-shadow:
-    0 0 0 3px rgba(var(--accent-400-rgb, 38, 201, 216), 0.4),
-    0 0 14px rgba(var(--accent-400-rgb, 38, 201, 216), 0.3);
-}
-
-html[data-theme="dark"] .stepper-dot.active:focus-visible {
-  box-shadow:
-    0 0 0 3px rgba(var(--accent-400-rgb, 38, 201, 216), 0.5),
-    0 0 20px rgba(var(--accent-400-rgb, 38, 201, 216), 0.6),
-    0 4px 12px rgba(var(--accent-400-rgb, 38, 201, 216), 0.35) !important;
-}
-
 html[data-theme="dark"] .reveal-stepper .stepper-dot.active {
   background: rgba(var(--accent-400-rgb, 38, 201, 216), 0.9) !important;
   border: 1px solid rgba(var(--accent-400-rgb, 38, 201, 216), 0.4) !important;
@@ -1488,19 +1461,6 @@ html[data-theme="light"] .reveal-stepper .stepper-dot.active:hover {
   box-shadow:
     0 0 18px rgba(var(--primary-500-rgb, 33, 150, 243), 0.6),
     0 4px 12px rgba(var(--primary-500-rgb, 33, 150, 243), 0.3) !important;
-}
-
-html[data-theme="light"] .stepper-dot:focus-visible {
-  box-shadow:
-    0 0 0 3px rgba(var(--primary-500-rgb, 33, 150, 243), 0.4),
-    0 0 14px rgba(var(--primary-500-rgb, 33, 150, 243), 0.3);
-}
-
-html[data-theme="light"] .stepper-dot.active:focus-visible {
-  box-shadow:
-    0 0 0 3px rgba(var(--primary-500-rgb, 33, 150, 243), 0.5),
-    0 0 20px rgba(var(--primary-500-rgb, 33, 150, 243), 0.6),
-    0 4px 12px rgba(var(--primary-500-rgb, 33, 150, 243), 0.35) !important;
 }
 
 /* Phones: thumb-sized step dots (UI system round 2026-09-30). The base 24px

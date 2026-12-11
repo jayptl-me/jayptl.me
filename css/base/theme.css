@@ -215,6 +215,10 @@ html[data-theme="dark"] {
   --theme-primary-active: var(--accent-200);
   --theme-primary-light: var(--accent-800);
 
+  --theme-accent: var(--accent-300);
+  --theme-accent-hover: var(--accent-200);
+  --theme-accent-active: var(--accent-400);
+
   --theme-border: var(--neutral-700);
   --theme-border-strong: var(--neutral-600);
   --theme-border-light: var(--neutral-800);
@@ -300,6 +304,10 @@ html[data-theme="dark"] {
     --theme-primary-hover: var(--accent-300);
     --theme-primary-active: var(--accent-200);
     --theme-primary-light: var(--accent-800);
+
+    --theme-accent: var(--accent-300);
+    --theme-accent-hover: var(--accent-200);
+    --theme-accent-active: var(--accent-400);
 
     --theme-border: var(--neutral-700);
     --theme-border-strong: var(--neutral-600);

@@ -197,6 +197,9 @@
 }
 
 /* ---- Numbered side-rail (wide screens only) ---------------------------------------- */
+.case-body .case-rail {
+    display: none;
+}
 .case-body .case-rail a {
     text-decoration: none;
 }

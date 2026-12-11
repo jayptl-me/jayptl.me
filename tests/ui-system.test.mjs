@@ -170,6 +170,49 @@ test('svg sizing: section heading doodles have a real height', () => {
   assert.match(css, /\.section-head \.doodle \{[^}]*height: 0\.42em/);
 });
 
+test('stepper dots: 24px pitch and non-overlapping 24px (44px on phones) hit areas', () => {
+  const css = src('css/components/scroll-reveal.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const baseGapMatch = css.match(/(?:^|\n)\.stepper-dots\s*\{[^}]*gap:\s*(\d+)px/);
+  assert.ok(baseGapMatch, 'base .stepper-dots rule must define a pixel gap');
+  const gap = Number(baseGapMatch[1]);
+  assert.ok(gap >= 16, `expected .stepper-dots base gap >= 16px for 24px pitch, got ${gap}px`);
+
+  const baseDotMatch = css.match(/(?:^|\n)\.stepper-dot\s*\{([^}]*)\}/);
+  assert.ok(baseDotMatch, 'base .stepper-dot rule must exist');
+  const dotSizeMatch = baseDotMatch[1].match(/width:\s*(\d+)px[\s\S]*height:\s*(\d+)px/);
+  const borderMatch = baseDotMatch[1].match(/border:\s*(\d+)px/);
+  assert.ok(dotSizeMatch && borderMatch, '.stepper-dot must define pixel width, height, and border');
+  const dotWidth = Number(dotSizeMatch[1]);
+  const dotHeight = Number(dotSizeMatch[2]);
+  const borderWidth = Number(borderMatch[1]);
+  const paddingBoxW = dotWidth - 2 * borderWidth;
+  const paddingBoxH = dotHeight - 2 * borderWidth;
+
+  const baseAfterMatch = css.match(/(?:^|\n)\.stepper-dot::after\s*\{[^}]*inset:\s*(-?\d+)px(?:\s+(-?\d+)px)?/);
+  assert.ok(baseAfterMatch, 'base .stepper-dot::after must define pixel inset');
+  const baseInsetY = Number(baseAfterMatch[1]);
+  const baseInsetX = Number(baseAfterMatch[2] ?? baseAfterMatch[1]);
+  const baseHitW = paddingBoxW - 2 * baseInsetX;
+  const baseHitH = paddingBoxH - 2 * baseInsetY;
+  const baseBorderOutsetX = -baseInsetX - borderWidth;
+  assert.ok(baseHitW >= 24 && baseHitH >= 24, `base hit area must be >= 24x24px, got ${baseHitW}x${baseHitH}px`);
+  assert.ok(baseBorderOutsetX * 2 <= gap, `base ::after horizontal outset (${baseBorderOutsetX}px each side) overlaps across ${gap}px gap`);
+
+  const phoneMediaMatch = css.match(/@media\s*\(max-width:\s*599\.98px\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(phoneMediaMatch, 'phone media query for .stepper-dot::after must exist');
+  assert.ok(!/\.stepper-dots\s*\{/.test(phoneMediaMatch[1]), 'phone media query should not duplicate base .stepper-dots gap');
+  const phoneAfterMatch = phoneMediaMatch[1].match(/\.stepper-dot::after\s*\{[^}]*inset:\s*(-?\d+)px\s+(-?\d+)px/);
+  assert.ok(phoneAfterMatch, 'phone .stepper-dot::after must define vertical and horizontal insets');
+  const phoneInsetY = Number(phoneAfterMatch[1]);
+  const phoneInsetX = Number(phoneAfterMatch[2]);
+  const phoneHitW = paddingBoxW - 2 * phoneInsetX;
+  const phoneHitH = paddingBoxH - 2 * phoneInsetY;
+  const phoneBorderOutsetX = -phoneInsetX - borderWidth;
+  assert.equal(phoneHitW, 24, `phone hit area width must be 24px, got ${phoneHitW}px`);
+  assert.equal(phoneHitH, 44, `phone hit area height must be 44px, got ${phoneHitH}px`);
+  assert.ok(phoneBorderOutsetX * 2 <= gap, `phone ::after horizontal outset (${phoneBorderOutsetX}px each side) overlaps across ${gap}px gap`);
+});
+
 /* ---- Ink Status and press states (happy-dom) --------------------------- */
 
 const GLOBALS = ['window', 'document', 'requestAnimationFrame', 'setTimeout', 'clearTimeout', 'Promise'];

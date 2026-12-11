@@ -213,6 +213,15 @@ test('stepper dots: 24px pitch and non-overlapping 24px (44px on phones) hit are
   assert.ok(phoneBorderOutsetX * 2 <= gap, `phone ::after horizontal outset (${phoneBorderOutsetX}px each side) overlaps across ${gap}px gap`);
 });
 
+test('case-study: inline code uses --theme-bg-secondary to preserve 4.5:1 contrast in dark mode', () => {
+  const css = src('css/pages/case-study.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const match = css.match(/(?:^|\n)\.case-body code\s*\{([^}]*)\}/);
+  assert.ok(match, 'missing .case-body code rule in css/pages/case-study.css');
+  assert.match(match[1], /background\s*:\s*var\(--theme-bg-secondary\)/, '.case-body code must use var(--theme-bg-secondary)');
+  assert.doesNotMatch(match[1], /var\(--theme-surface-tertiary\)/, '.case-body code must not use --theme-surface-tertiary');
+  assert.match(match[1], /border\s*:\s*var\(--theme-surface-border\)/, '.case-body code must keep var(--theme-surface-border)');
+});
+
 /* ---- Ink Status and press states (happy-dom) --------------------------- */
 
 const GLOBALS = ['window', 'document', 'requestAnimationFrame', 'setTimeout', 'clearTimeout', 'Promise'];

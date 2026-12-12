@@ -38,13 +38,19 @@ test('share card: every page previews with the card, not the logo', () => {
 
 test('share card: large-image layout, size and alt text on every page', () => {
   const bad = [];
+  const seenAlts = new Set();
   for (const p of pages()) {
     const html = fs.readFileSync(path.join(root, p), 'utf8');
     if (meta(html, 'name', 'twitter:card')[0] !== 'summary_large_image') bad.push(`${p} card`);
     if (meta(html, 'property', 'og:image:width')[0] !== '1200') bad.push(`${p} width`);
     if (meta(html, 'property', 'og:image:height')[0] !== '630') bad.push(`${p} height`);
     const alt = meta(html, 'property', 'og:image:alt')[0] || '';
-    if (!/Jay Patel/.test(alt) || /Logo/i.test(alt)) bad.push(`${p} alt="${alt}"`);
+    const twAlt = meta(html, 'name', 'twitter:image:alt')[0] || '';
+    if (!/Jay Patel/.test(alt) || /Logo/i.test(alt)) bad.push(`${p} og:image:alt="${alt}"`);
+    if (!twAlt || !/Jay Patel/.test(twAlt) || /Logo/i.test(twAlt)) bad.push(`${p} twitter:image:alt="${twAlt}"`);
+    if (alt !== twAlt) bad.push(`${p} alt mismatch`);
+    if (seenAlts.has(alt)) bad.push(`${p} duplicate alt="${alt}"`);
+    seenAlts.add(alt);
   }
   assert.ok(bad.length === 0, bad.slice(0, 6).join('; '));
 });

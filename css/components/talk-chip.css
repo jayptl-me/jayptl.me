@@ -19,7 +19,7 @@
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
 }
 
 /* Phones: the pair stacks into two full-width pills, thumb sized. */
@@ -32,7 +32,7 @@
 
   .talk-chip:not(.talk-chip--nav) .pill-btn {
     width: 100%;
-    padding-inline: 12px;
+    padding-inline: var(--space-4);
   }
 }
 
@@ -68,7 +68,7 @@
 
 /* ---- Navbar variant: unchanged from the navbar's shipped look ------------- */
 .talk-chip--nav {
-  gap: 6px;
+  gap: var(--space-2);
   flex-wrap: nowrap;
 }
 
@@ -117,7 +117,7 @@
 .talk-chip--nav .talk-chip-note {
   left: 50%;
   top: 100%;
-  margin: 6px 0 0;
+  margin: var(--space-2) 0 0;
   transform: translateX(-50%) rotate(-4deg);
 }
 

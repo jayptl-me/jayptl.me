@@ -1179,14 +1179,21 @@ class ScrollRevealComponent {
 
     setBelowSectionsInert(inert) {
         try {
-            const sections = document.querySelectorAll('main > section:not(.hero)');
-            sections.forEach(sec => {
-                if (inert) {
-                    sec.setAttribute('inert', '');
-                } else {
-                    sec.removeAttribute('inert');
-                }
-            });
+            if (inert) {
+                const targets = document.querySelectorAll('main > section:not(.hero), body > footer, footer.site-footer');
+                targets.forEach(el => {
+                    if (el.inert || el.hasAttribute('inert')) return;
+                    try { el.inert = true; } catch { /* noop */ }
+                    el.setAttribute('inert', '');
+                    el.setAttribute('data-hero-inert', '');
+                });
+            } else {
+                document.querySelectorAll('[data-hero-inert]').forEach(el => {
+                    try { el.inert = false; } catch { /* noop */ }
+                    el.removeAttribute('inert');
+                    el.removeAttribute('data-hero-inert');
+                });
+            }
         } catch {
             // Browser might not support querySelector or inert
         }
@@ -1289,6 +1296,10 @@ class ScrollRevealComponent {
 
     // Cleanup method - comprehensive
     destroy() {
+        if (this._scrollLocked) {
+            this.unlockBodyScroll();
+        }
+
         // Clear timers
         if (this.debounceTimer) {
             clearTimeout(this.debounceTimer);

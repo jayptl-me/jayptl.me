@@ -27,33 +27,33 @@
 /* Light mode (default) - darker icons for contrast on white */
 :root {
     /* Primary gradient - darker for light backgrounds */
-    --icon-gradient-start: #1976d2;
+    --icon-gradient-start: var(--primary-700);
     /* Primary 700 - darker blue */
-    --icon-gradient-end: #2196f3;
+    --icon-gradient-end: var(--primary-500);
     /* Primary 500 - bright blue */
 }
 
 /* Success icons */
 .icon-success {
-    --icon-gradient-start: #0f766e;
+    --icon-gradient-start: var(--success-700);
     /* Teal 700 - darker */
-    --icon-gradient-end: #0d9488;
+    --icon-gradient-end: var(--success-600);
     /* Teal 600 */
 }
 
 /* Warning/Danger icons */
 .icon-warning {
-    --icon-gradient-start: #d97706;
+    --icon-gradient-start: var(--warning-600);
     /* Amber 600 - darker */
-    --icon-gradient-end: #dc2626;
-    /* Red 600 - darker */
+    --icon-gradient-end: var(--danger-600);
+    /* Rose 600 - darker */
 }
 
 /* Info icons */
 .icon-info {
-    --icon-gradient-start: #7c3aed;
+    --icon-gradient-start: var(--info-600);
     /* Purple 600 - darker */
-    --icon-gradient-end: #1976d2;
+    --icon-gradient-end: var(--primary-700);
     /* Blue 700 - darker */
 }
 
@@ -61,74 +61,74 @@
 @media (prefers-color-scheme: dark) {
     html:not([data-theme="light"]) {
         /* Primary gradient - turquoise in dark mode (site contract: no blue) */
-        --icon-gradient-start: #26c9d8;
+        --icon-gradient-start: var(--accent-400);
         /* Accent 400 - turquoise */
-        --icon-gradient-end: #4dd0e1;
+        --icon-gradient-end: var(--accent-300);
         /* Lighter turquoise */
     }
 
-    .icon-success {
-        --icon-gradient-start: #5eead4;
+    html:not([data-theme="light"]) .icon-success {
+        --icon-gradient-start: var(--success-300);
         /* Teal 300 - lighter */
-        --icon-gradient-end: #2dd4bf;
+        --icon-gradient-end: var(--success-400);
         /* Teal 400 */
     }
 
-    .icon-warning {
-        --icon-gradient-start: #fbbf24;
+    html:not([data-theme="light"]) .icon-warning {
+        --icon-gradient-start: var(--warning-400);
         /* Amber 400 - lighter */
-        --icon-gradient-end: #f87171;
-        /* Red 400 - lighter */
+        --icon-gradient-end: var(--danger-400);
+        /* Rose 400 - lighter */
     }
 
-    .icon-info {
-        --icon-gradient-start: #a78bfa;
+    html:not([data-theme="light"]) .icon-info {
+        --icon-gradient-start: var(--info-400);
         /* Purple 400 - lighter */
-        --icon-gradient-end: #4dd0e1;
+        --icon-gradient-end: var(--accent-300);
         /* Turquoise - replaces blue 400 */
     }
 }
 
 /* Force light theme - darker icons */
 html[data-theme="light"] {
-    --icon-gradient-start: #1976d2;
-    --icon-gradient-end: #2196f3;
+    --icon-gradient-start: var(--primary-700);
+    --icon-gradient-end: var(--primary-500);
 }
 
 html[data-theme="light"] .icon-success {
-    --icon-gradient-start: #0f766e;
-    --icon-gradient-end: #0d9488;
+    --icon-gradient-start: var(--success-700);
+    --icon-gradient-end: var(--success-600);
 }
 
 html[data-theme="light"] .icon-warning {
-    --icon-gradient-start: #d97706;
-    --icon-gradient-end: #dc2626;
+    --icon-gradient-start: var(--warning-600);
+    --icon-gradient-end: var(--danger-600);
 }
 
 html[data-theme="light"] .icon-info {
-    --icon-gradient-start: #7c3aed;
-    --icon-gradient-end: #1976d2;
+    --icon-gradient-start: var(--info-600);
+    --icon-gradient-end: var(--primary-700);
 }
 
 /* Force dark theme - lighter icons */
 html[data-theme="dark"] {
-    --icon-gradient-start: #26c9d8;
-    --icon-gradient-end: #4dd0e1;
+    --icon-gradient-start: var(--accent-400);
+    --icon-gradient-end: var(--accent-300);
 }
 
 html[data-theme="dark"] .icon-success {
-    --icon-gradient-start: #5eead4;
-    --icon-gradient-end: #2dd4bf;
+    --icon-gradient-start: var(--success-300);
+    --icon-gradient-end: var(--success-400);
 }
 
 html[data-theme="dark"] .icon-warning {
-    --icon-gradient-start: #fbbf24;
-    --icon-gradient-end: #f87171;
+    --icon-gradient-start: var(--warning-400);
+    --icon-gradient-end: var(--danger-400);
 }
 
 html[data-theme="dark"] .icon-info {
-    --icon-gradient-start: #a78bfa;
-    --icon-gradient-end: #4dd0e1;
+    --icon-gradient-start: var(--info-400);
+    --icon-gradient-end: var(--accent-300);
 }
 
 /* ==========================================================================

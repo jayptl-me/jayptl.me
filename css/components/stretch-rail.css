@@ -143,14 +143,14 @@ html[data-theme="dark"] .stretch-rail input:checked + label {
 }
 
 html[data-theme="dark"] .stretch-rail-thumb {
-    background: linear-gradient(135deg, rgba(0, 184, 204, 0.32), rgba(0, 184, 204, 0.14));
-    border: 1px solid rgba(0, 184, 204, 0.4);
+    background: linear-gradient(135deg, rgba(var(--accent-500-rgb), 0.32), rgba(var(--accent-500-rgb), 0.14));
+    border: 1px solid rgba(var(--accent-500-rgb), 0.4);
 }
 
 @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) .stretch-rail-thumb {
-        background: linear-gradient(135deg, rgba(0, 184, 204, 0.32), rgba(0, 184, 204, 0.14));
-        border: 1px solid rgba(0, 184, 204, 0.4);
+        background: linear-gradient(135deg, rgba(var(--accent-500-rgb), 0.32), rgba(var(--accent-500-rgb), 0.14));
+        border: 1px solid rgba(var(--accent-500-rgb), 0.4);
     }
 }
 
@@ -159,7 +159,13 @@ html[data-theme="dark"] .stretch-rail-thumb {
 }
 
 html[data-theme="dark"] .stretch-rail:not(.is-live) input:checked + label {
-    background: rgba(0, 184, 204, 0.24);
+    background: rgba(var(--accent-500-rgb), 0.24);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .stretch-rail:not(.is-live) input:checked + label {
+        background: rgba(var(--accent-500-rgb), 0.24);
+    }
 }
 
 .stretch-rail.is-live .stretch-rail-thumb {
@@ -195,14 +201,14 @@ html[data-theme="dark"] .stretch-rail:not(.is-live) input:checked + label {
 }
 
 html[data-theme="dark"] .stretch-rail-ghost {
-    background: linear-gradient(135deg, rgba(0, 184, 204, 0.32), rgba(0, 184, 204, 0.14));
-    border: 1px solid rgba(0, 184, 204, 0.4);
+    background: linear-gradient(135deg, rgba(var(--accent-500-rgb), 0.32), rgba(var(--accent-500-rgb), 0.14));
+    border: 1px solid rgba(var(--accent-500-rgb), 0.4);
 }
 
 @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) .stretch-rail-ghost {
-        background: linear-gradient(135deg, rgba(0, 184, 204, 0.32), rgba(0, 184, 204, 0.14));
-        border: 1px solid rgba(0, 184, 204, 0.4);
+        background: linear-gradient(135deg, rgba(var(--accent-500-rgb), 0.32), rgba(var(--accent-500-rgb), 0.14));
+        border: 1px solid rgba(var(--accent-500-rgb), 0.4);
     }
 }
 

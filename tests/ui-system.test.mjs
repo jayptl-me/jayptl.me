@@ -49,7 +49,6 @@ const LEGACY = {
   'css/components/playful.css': 1,
   'css/components/role-ledger.css': 1,
   'css/components/scroll-reveal.css': 10,
-  'css/components/scroll-stack.css': 2,
   'css/components/split-text.css': 1,
   'css/components/sticker.css': 1,
   'css/components/theme-toggle.css': 1,

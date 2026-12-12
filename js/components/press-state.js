@@ -224,7 +224,7 @@
      * new press starts from wherever the last one is (interruptible).
      * Keyboard presses squash too. Reduced motion: no squash at all.
      */
-    var SQUISHY = '.pill-btn, .theme-toggle, .audio-toggle, .work-deck-pill, .scroll-stack-pill, ' +
+    var SQUISHY = '.pill-btn, .theme-toggle, .audio-toggle, .work-deck-pill, ' +
         '.day-pill, .slot-pill, .mobile-all-projects, .mobile-social-pill';
     var FIRM = '.case-card[data-linked], .resume-track, .mobile-card, .card-interactive, ' +
         '.card-default, .card-elevated, .card-glass, .card-accent, .dropdown-card, .work-card, ' +
@@ -472,7 +472,7 @@
     function gelInject(el) {
         el.classList.add('has-gel');
         // The deck and stack tabs are tiny: their highlight sits higher.
-        if (el.matches('.work-deck-pill, .scroll-stack-pill')) el.classList.add('gel--tab');
+        if (el.matches('.work-deck-pill')) el.classList.add('gel--tab');
         if (el.querySelector(':scope > .gel-body')) return false;
         var body = gelLayer('gel-body');
         el.insertBefore(body, el.firstChild);

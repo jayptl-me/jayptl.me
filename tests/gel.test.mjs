@@ -62,7 +62,6 @@ const PAGE =
   '<div class="talk-chip"><a class="talk-chip-book pill-btn pill-btn--filled" id="chipbook" href="/book">Book 15 min</a>' +
   '<button class="mobile-social-pill" id="chipsocial" type="button">Copy</button></div>' +
   '<div class="work-deck-pills"><button class="work-deck-pill is-active" id="deck1" type="button">01</button><button class="work-deck-pill" id="deck2" type="button">02</button></div>' +
-  '<div class="scroll-stack-pills"><button class="scroll-stack-pill is-active" id="stack1" type="button">01</button></div>' +
   '<div class="slot-days"><input type="radio" name="d" id="d0" checked><label class="day-pill" id="day0" for="d0"><span class="day-name">Mon</span></label>' +
   '<input type="radio" name="d" id="d1"><label class="slot-pill" id="slot1" for="d1"><span class="slot-local">10:00</span></label></div>' +
   '<div class="island-scroll-body"><a class="mobile-all-projects" id="allproj" href="/projects">All projects</a>' +
@@ -72,7 +71,7 @@ const PAGE =
   '<a class="case-card" data-linked id="card" href="/projects/aviz-health">Card</a>' +
   '<div class="pill-btn pill-btn--filled" id="inertdiv">Not a control</div>';
 
-const GEL_IDS = ['theme', 'filled', 'outline', 'deck1', 'deck2', 'stack1', 'day0', 'slot1', 'allproj', 'social', 'copyisland'];
+const GEL_IDS = ['theme', 'filled', 'outline', 'deck1', 'deck2', 'day0', 'slot1', 'allproj', 'social', 'copyisland'];
 const BARE_IDS = ['quiet', 'navtheme', 'chipbook', 'chipsocial', 'navlink', 'card', 'inertdiv'];
 
 function layers(el) {
@@ -122,7 +121,7 @@ test('gel: every squishy family gets its layers on mount, text and names unchang
   assert.equal(document.getElementById('filled').textContent, 'Book a call', 'the layers carry no text');
   assert.equal(document.getElementById('day0').textContent, 'Mon');
   const tabs = GEL_IDS.filter((id) => document.getElementById(id).classList.contains('gel--tab'));
-  assert.deepEqual(tabs, ['deck1', 'deck2', 'stack1'], 'only the deck and stack tabs are marked as tabs');
+  assert.deepEqual(tabs, ['deck1', 'deck2'], 'only the deck tabs are marked as tabs');
 });
 
 test('gel: talk chip pills, quiet text pills, the navbar icon toggle, firm cards, links and non-controls stay bare', () => {

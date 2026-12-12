@@ -315,7 +315,8 @@ test('llms.txt external profiles match the rel=me set', () => {
 
 test('page titles carry the brand token for name-based search', () => {
   for (const page of ['index.html', 'pages/about.html', 'pages/resume.html', 'pages/projects/index.html',
-    'pages/privacy.html', 'pages/projects/aviz-health.html', 'pages/projects/swalook.html',
+    'pages/privacy.html', 'pages/design-system.html', 'pages/404.html', 'pages/500.html',
+    'pages/projects/aviz-health.html', 'pages/projects/swalook.html',
     'pages/projects/genuinest.html', 'pages/projects/vini-tini.html',
     'pages/contact.html', 'pages/book.html', 'pages/now.html', 'pages/uses.html', 'pages/colophon.html', 'pages/changelog.html', 'pages/ai.html']) {
     const title = read(page).match(/<title>(.*?)<\/title>/)[1];

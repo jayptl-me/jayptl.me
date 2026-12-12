@@ -38,7 +38,7 @@ html.deck-open body {
   max-height: min(560px, calc(100vh - 120px));
   display: flex;
   flex-direction: column;
-  border-radius: 20px;
+  border-radius: var(--radius-card);
   background: var(--sf-panel);
   -webkit-backdrop-filter: var(--sf-panel-blur);
   backdrop-filter: var(--sf-panel-blur);
@@ -213,7 +213,7 @@ html.deck-open body {
   height: 34px;
   padding: 0 var(--space-2);
   border: 1px solid var(--sf-border);
-  border-radius: 999px;
+  border-radius: var(--radius-badge);
   background: transparent;
   color: var(--sf-text-dim);
   font: inherit;

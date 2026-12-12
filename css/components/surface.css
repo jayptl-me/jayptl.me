@@ -130,14 +130,14 @@ html[data-theme="dark"] {
 /* ==========================================================================
    CARD FAMILY SURFACE (UI system round 2026-09-30)
    One card material for every content card: clay on the blue ramp in light,
-   glass on the turquoise ramp in dark, 20px corners. Components add their
+   glass on the turquoise ramp in dark, 12px corners. Components add their
    own layout and states on top (case-card, role cards, Beyond cards).
    ========================================================================== */
 .sf-card {
   position: relative;
   min-width: 0;
   border: 1px solid var(--sf-border);
-  border-radius: 20px;
+  border-radius: var(--radius-card);
   background: var(--sf-pill);
   box-shadow: var(--sf-pill-shadow);
 }

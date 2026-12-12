@@ -12,7 +12,7 @@
   display: none;
   gap: var(--space-1);
   padding: var(--space-1);
-  border-radius: 999px;
+  border-radius: var(--radius-panel);
   background: var(--sf-pill);
   -webkit-backdrop-filter: var(--sf-panel-blur);
   backdrop-filter: var(--sf-panel-blur);
@@ -44,7 +44,7 @@
   height: 38px;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-badge);
   background: transparent;
   color: inherit;
   cursor: pointer;

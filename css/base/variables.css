@@ -282,6 +282,16 @@
    --rounded-pill: 50rem;
    /* For guaranteed pill shapes */
 
+   /* Semantic radius tokens */
+   --radius-card: var(--rounded-xl);
+   /* 12px: primary cards, panels, dialogs, drawers */
+   --radius-panel: var(--rounded-lg);
+   /* 8px: nested frames, media bezels, popovers, utility docks */
+   --radius-badge: var(--rounded-md);
+   /* 6px: non-CTA tags, status badges, filter rails, deck tabs, secondary toggles */
+   --radius-cta-pill: var(--rounded-full);
+   /* Full pill: primary calls to action only */
+
    /* ==========================================================================
      SHADOW SYSTEM (Professional Multi-Layer)
      ========================================================================== */

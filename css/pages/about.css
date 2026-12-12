@@ -402,7 +402,7 @@ body {
     align-items: center;
     justify-content: center;
     border: 1px solid var(--sf-border);
-    border-radius: 14px;
+    border-radius: var(--radius-panel);
     background: var(--sf-fog);
 }
 

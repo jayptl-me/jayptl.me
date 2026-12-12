@@ -81,7 +81,7 @@
   width: 34px;
   padding: 0;
   border: 1px solid var(--sf-border);
-  border-radius: 999px;
+  border-radius: var(--radius-cta-pill);
   background: transparent;
   color: var(--sf-text);
   box-shadow: none;

@@ -28,6 +28,7 @@ class ConsentBanner {
         this.consentData = this.getStoredConsent();
         this.banner = null;
         this._focusTimer = null;
+        this.gaLoaded = Boolean(window.__gaLoaded);
 
         this.init();
     }
@@ -631,6 +632,7 @@ For questions about data handling, you can contact me through the portfolio cont
         });
 
         this.gaLoaded = true;
+        window.__gaLoaded = true;
         // analytics.js listens for this and starts its events (it never loads
         // a second copy of the script).
         document.dispatchEvent(new CustomEvent('analytics:ready'));
@@ -755,7 +757,7 @@ For questions about data handling, you can contact me through the portfolio cont
 
 // Initialize consent banner when DOM is ready
 // (or at once, when the page router adds this script after load). Once only.
-const bootConsent = () => { if (!window.consentBanner) window.consentBanner = new ConsentBanner(); };
+const bootConsent = () => { if (!window.consentBanner || window.consentBanner.__lazy) window.consentBanner = new ConsentBanner(); };
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootConsent);
 else bootConsent();
 

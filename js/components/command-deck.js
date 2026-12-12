@@ -21,7 +21,7 @@
 (function () {
     'use strict';
 
-    if (window.CommandDeck) return;
+    if (window.CommandDeck && !window.CommandDeck.__lazy) return;
 
     var EMAIL = 'hello@jayptl.me';
     var CLOSE_MS = 140;

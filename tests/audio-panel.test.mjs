@@ -367,6 +367,160 @@ test('audio panel: a disabled switch label still reads at 4.5:1 in both themes',
     `negative control did not bite: old dark shape measured ${contrast(oldDark, panelBg.dark).toFixed(2)}:1`);
 });
 
+test('audio panel: active switches and volume buttons meet 4.5:1 contrast in both themes', () => {
+  const variables = fs.readFileSync(path.join(root, 'css/base/variables.css'), 'utf8');
+  const theme = fs.readFileSync(path.join(root, 'css/base/theme.css'), 'utf8');
+  const toggle = fs.readFileSync(path.join(root, 'css/components/audio-toggle.css'), 'utf8');
+
+  const blockValue = (css, header, prop) => {
+    const start = css.indexOf(header);
+    assert.notEqual(start, -1, `missing block ${header}`);
+    const open = css.indexOf('{', start);
+    const close = css.indexOf('}', open);
+    const body = css.slice(open + 1, close);
+    const m = body.match(new RegExp(`--${prop}\\s*:\\s*([^;]+);`));
+    assert.ok(m, `missing --${prop} in ${header}`);
+    return m[1].trim();
+  };
+  const varValue = (css, name) => {
+    const m = css.match(new RegExp(`--${name}\\s*:\\s*([^;]+);`));
+    assert.ok(m, `missing --${name}`);
+    return m[1].trim();
+  };
+  const expandHex = (hex) => {
+    const h = hex.replace('#', '');
+    if (h.length === 3) return '#' + h.split('').map((c) => c + c).join('');
+    return '#' + h;
+  };
+  const hexToRgb = (hex) => {
+    const h = expandHex(hex).replace('#', '');
+    return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  };
+  const rgbToHex = (rgb) => '#' + rgb.map((c) => Math.round(c).toString(16).padStart(2, '0')).join('');
+  const blendRgb = (fg, bg, alpha) => fg.map((c, i) => alpha * c + (1 - alpha) * bg[i]);
+  const channel = (c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  const luminance = (rgb) => 0.2126 * channel(rgb[0]) + 0.7152 * channel(rgb[1]) + 0.0722 * channel(rgb[2]);
+  const contrastRgb = (a, b) => {
+    const la = luminance(a);
+    const lb = luminance(b);
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  };
+
+  // Resolve a theme token from theme.css down to its hex colour in variables.css.
+  const resolveThemeToken = (themeName, prop) => {
+    const header = themeName === 'dark' ? 'html[data-theme="dark"]' : 'html[data-theme="light"]';
+    const raw = blockValue(theme, header, prop);
+    if (/^#[0-9a-f]{3,6}$/i.test(raw)) return expandHex(raw);
+    const v = raw.match(/var\((--[a-z0-9-]+)\)/i);
+    assert.ok(v, `unresolved theme token --${prop} (${themeName}): ${raw}`);
+    const hex = varValue(variables, v[1].slice(2));
+    assert.match(hex, /^#[0-9a-f]{6}$/i, `unresolved variable ${v[1]} -> ${hex}`);
+    return hex;
+  };
+
+  const themeTokens = {
+    light: {
+      'theme-primary': resolveThemeToken('light', 'theme-primary'),
+      'theme-primary-active': resolveThemeToken('light', 'theme-primary-active')
+    },
+    dark: {
+      'theme-primary': resolveThemeToken('dark', 'theme-primary'),
+      'theme-primary-active': resolveThemeToken('dark', 'theme-primary-active')
+    }
+  };
+
+  // Resolve a CSS colour declaration (hex, var(--token[, fallback]), or
+  // rgba(r, g, b, a) / rgba(var(--*-rgb), a)) into an opaque RGB tuple
+  // composited over `surfaceRgb`.
+  const resolvePaint = (value, themeName, surfaceRgb) => {
+    const trimmed = value.trim();
+    const rgbaVar = trimmed.match(/^rgba?\(\s*var\((--[a-z0-9-]+)\)(?:\s*,\s*([0-9.]+))?\s*\)$/i);
+    if (rgbaVar) {
+      const rgbStr = varValue(variables, rgbaVar[1].slice(2));
+      const parts = rgbStr.split(',').map((n) => parseFloat(n.trim()));
+      assert.equal(parts.length, 3, `expected 3 RGB channels for ${rgbaVar[1]}, got: ${rgbStr}`);
+      const alpha = rgbaVar[2] !== undefined ? parseFloat(rgbaVar[2]) : 1;
+      return alpha < 1 ? blendRgb(parts, surfaceRgb, alpha) : parts;
+    }
+    const rgba = trimmed.match(/^rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)(?:\s*,\s*([0-9.]+))?\s*\)$/i);
+    if (rgba) {
+      const rgb = [parseFloat(rgba[1]), parseFloat(rgba[2]), parseFloat(rgba[3])];
+      const alpha = rgba[4] !== undefined ? parseFloat(rgba[4]) : 1;
+      return alpha < 1 ? blendRgb(rgb, surfaceRgb, alpha) : rgb;
+    }
+    if (/^#[0-9a-f]{3,6}$/i.test(trimmed)) return hexToRgb(trimmed);
+    const varMatch = trimmed.match(/^var\((--[a-z0-9-]+)(?:\s*,\s*([^)]+))?\)$/i);
+    assert.ok(varMatch, `unsupported colour value: ${trimmed}`);
+    const token = varMatch[1].slice(2);
+    if (themeTokens[themeName][token]) return hexToRgb(themeTokens[themeName][token]);
+    return hexToRgb(varValue(variables, token));
+  };
+
+  const ruleBody = (pattern, label) => {
+    const m = toggle.match(pattern);
+    assert.ok(m, `missing ${label} rule`);
+    return m[1];
+  };
+  const decl = (body, prop) => {
+    const m = body.match(new RegExp(`(?:^|[\\s;])${prop}\\s*:\\s*([^;]+);`, 'i'));
+    assert.ok(m, `missing ${prop} declaration`);
+    return m[1].trim();
+  };
+
+  const switchRules = {
+    light: ruleBody(/html\[data-theme="light"\]\s+\.audio-switch\.is-on:not\(\[aria-disabled="true"\]\)\s*\{([^}]*)\}/, 'light active switch'),
+    dark: ruleBody(/html\[data-theme="dark"\]\s+\.audio-switch\.is-on:not\(\[aria-disabled="true"\]\)[^{]*\{([^}]*)\}/, 'dark active switch')
+  };
+  const segRules = {
+    light: ruleBody(/html\[data-theme="light"\]\s+\.audio-seg-btn\.is-on\s*\{([^}]*)\}/, 'light active volume button'),
+    dark: ruleBody(/html\[data-theme="dark"\]\s+\.audio-seg-btn\.is-on[^{]*\{([^}]*)\}/, 'dark active volume button')
+  };
+
+  const panelSurface = {
+    light: hexToRgb('#ffffff'),
+    dark: hexToRgb('#000000')
+  };
+
+  for (const mode of ['light', 'dark']) {
+    const swBg = resolvePaint(decl(switchRules[mode], 'background'), mode, panelSurface[mode]);
+    const swFg = resolvePaint(decl(switchRules[mode], 'color'), mode, swBg);
+    const swRatio = contrastRgb(swFg, swBg);
+    assert.ok(swRatio >= 4.5,
+      `${mode} .audio-switch.is-on contrast ${swRatio.toFixed(2)}:1 (${rgbToHex(swFg)} on ${rgbToHex(swBg)}) must be >= 4.5:1`);
+
+    const segBg = resolvePaint(decl(segRules[mode], 'background'), mode, panelSurface[mode]);
+    const segFg = resolvePaint(decl(segRules[mode], 'color'), mode, segBg);
+    const segRatio = contrastRgb(segFg, segBg);
+    assert.ok(segRatio >= 4.5,
+      `${mode} .audio-seg-btn.is-on contrast ${segRatio.toFixed(2)}:1 (${rgbToHex(segFg)} on ${rgbToHex(segBg)}) must be >= 4.5:1`);
+  }
+
+  // Light-mode edge case: translucent panel (rgba(255,255,255,0.92)) over shaded
+  // light surfaces (--skeu-bg, --neutral-300) must still keep active volume text >= 4.5:1.
+  for (const bgToken of ['skeu-bg', 'neutral-300']) {
+    const pageRgb = hexToRgb(varValue(variables, bgToken));
+    const panelOverPage = blendRgb([255, 255, 255], pageRgb, 0.92);
+    const segBg = resolvePaint(decl(segRules.light, 'background'), 'light', panelOverPage);
+    const segFg = resolvePaint(decl(segRules.light, 'color'), 'light', segBg);
+    const ratio = contrastRgb(segFg, segBg);
+    assert.ok(ratio >= 4.5,
+      `light .audio-seg-btn.is-on over --${bgToken} contrast ${ratio.toFixed(2)}:1 must be >= 4.5:1`);
+  }
+
+  // Negative controls: the previous light-mode pairings (#fff on --primary-500 and
+  // --primary-600 on 14% blue tint over white) both failed WCAG 2.2 SC 1.4.3.
+  const oldSwitchRatio = contrastRgb(hexToRgb('#ffffff'), hexToRgb(varValue(variables, 'primary-500')));
+  const oldSegBg = blendRgb([33, 150, 243], panelSurface.light, 0.14);
+  const oldSegRatio = contrastRgb(hexToRgb(varValue(variables, 'primary-600')), oldSegBg);
+  assert.ok(oldSwitchRatio < 4.5,
+    `negative control did not bite: old light switch measured ${oldSwitchRatio.toFixed(2)}:1`);
+  assert.ok(oldSegRatio < 4.5,
+    `negative control did not bite: old light volume button measured ${oldSegRatio.toFixed(2)}:1`);
+});
+
 test('audio panel, cascade: a locked row that is On still paints the read-only word', () => {
   // The defect this guards: `.audio-switch.is-on` painted the pill at (0,3,1),
   // so it out-ranked the read-only shape `.audio-switch[aria-disabled="true"]`

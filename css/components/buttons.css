@@ -74,7 +74,7 @@
     box-shadow: var(--sf-pill-shadow);
 }
 
-html[data-theme="dark"] .pill-btn.pill-btn--filled {
+html[data-theme="dark"] .pill-btn.pill-btn--filled:not(:disabled):not([aria-disabled="true"]) {
     --pill-ink: var(--accent-300);
     background: linear-gradient(135deg, rgba(var(--accent-500-rgb), 0.28), rgba(var(--accent-500-rgb), 0.12));
     color: var(--accent-300);
@@ -82,7 +82,7 @@ html[data-theme="dark"] .pill-btn.pill-btn--filled {
 }
 
 @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .pill-btn.pill-btn--filled {
+    :root:not([data-theme="light"]) .pill-btn.pill-btn--filled:not(:disabled):not([aria-disabled="true"]) {
         --pill-ink: var(--accent-300);
         background: linear-gradient(135deg, rgba(var(--accent-500-rgb), 0.28), rgba(var(--accent-500-rgb), 0.12));
         color: var(--accent-300);
@@ -194,10 +194,19 @@ a.pill-btn:active {
 
 .pill-btn:disabled,
 .pill-btn[aria-disabled="true"] {
-    opacity: 0.45;
+    opacity: 1;
+    background: var(--theme-surface-secondary);
+    color: var(--sf-text-dim);
+    border-color: var(--theme-border-strong);
     cursor: not-allowed;
     box-shadow: none;
     transform: none;
+}
+
+.pill-btn.pill-btn--quiet:disabled,
+.pill-btn.pill-btn--quiet[aria-disabled="true"] {
+    background: transparent;
+    border-color: transparent;
 }
 
 /* ---- Loading, success, error (Ink Status in the icon slot) ------------- */

@@ -432,10 +432,19 @@ test('audio panel: active switches and volume buttons meet 4.5:1 contrast in bot
     }
   };
 
-  // Resolve a CSS colour declaration (hex, var(--token[, fallback]), or rgba(...))
-  // into an opaque RGB tuple composited over `surfaceRgb`.
+  // Resolve a CSS colour declaration (hex, var(--token[, fallback]), or
+  // rgba(r, g, b, a) / rgba(var(--*-rgb), a)) into an opaque RGB tuple
+  // composited over `surfaceRgb`.
   const resolvePaint = (value, themeName, surfaceRgb) => {
     const trimmed = value.trim();
+    const rgbaVar = trimmed.match(/^rgba?\(\s*var\((--[a-z0-9-]+)\)(?:\s*,\s*([0-9.]+))?\s*\)$/i);
+    if (rgbaVar) {
+      const rgbStr = varValue(variables, rgbaVar[1].slice(2));
+      const parts = rgbStr.split(',').map((n) => parseFloat(n.trim()));
+      assert.equal(parts.length, 3, `expected 3 RGB channels for ${rgbaVar[1]}, got: ${rgbStr}`);
+      const alpha = rgbaVar[2] !== undefined ? parseFloat(rgbaVar[2]) : 1;
+      return alpha < 1 ? blendRgb(parts, surfaceRgb, alpha) : parts;
+    }
     const rgba = trimmed.match(/^rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)(?:\s*,\s*([0-9.]+))?\s*\)$/i);
     if (rgba) {
       const rgb = [parseFloat(rgba[1]), parseFloat(rgba[2]), parseFloat(rgba[3])];
@@ -647,7 +656,7 @@ test('audio panel, cascade: a locked row that is On still paints the read-only w
   // The guard must not touch the live pill: an unlocked On row keeps its paint.
   const liveLight = winner(row('light', false), 'color');
   const liveDark = winner(row('dark', false), 'color');
-  assert.equal(liveLight, '#fff', `the live light On pill lost its text colour (${liveLight})`);
+  assert.equal(liveLight, 'var(--white)', `the live light On pill lost its text colour (${liveLight})`);
   assert.match(liveDark, /var\(--accent-300/, `the live dark On pill lost its text colour (${liveDark})`);
 });
 

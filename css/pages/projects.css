@@ -133,7 +133,7 @@
 @media (min-width: 600px) {
     .feature-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 20px;
+        gap: var(--space-6);
     }
 
     .feature-card[data-wide] {
@@ -162,7 +162,7 @@
 
 @media (min-width: 1440px) {
     .feature-grid {
-        gap: 28px;
+        gap: var(--space-8);
     }
 }
 
@@ -172,7 +172,7 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    scroll-margin-top: 110px;
+    scroll-margin-top: calc(var(--space-16) + var(--space-12));
     transition:
         transform 180ms var(--ease-snap),
         box-shadow 180ms var(--ease-snap),
@@ -235,7 +235,7 @@
     aspect-ratio: 16 / 10;
     max-width: 100%;
     overflow: hidden;
-    padding: 14px 14px 0;
+    padding: var(--space-4) var(--space-4) 0;
     border-bottom: 1px solid var(--sf-border);
     background-color: var(--sf-fog);
     background-image:
@@ -246,7 +246,7 @@
 
 @media (min-width: 1024px) {
     .feature-cover {
-        padding: 20px 20px 0;
+        padding: var(--space-6) var(--space-6) 0;
     }
 }
 
@@ -262,9 +262,9 @@
 .feature-frame-bar {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
     height: 16px;
-    padding: 0 8px;
+    padding: 0 var(--space-2);
     border-bottom: 1px solid var(--sf-border);
 }
 
@@ -313,13 +313,13 @@
     display: flex;
     flex-direction: column;
     flex: 1;
-    gap: 10px;
-    padding: 16px 16px 18px;
+    gap: var(--space-2);
+    padding: var(--space-4);
 }
 
 @media (min-width: 1024px) {
     .case-card-body {
-        padding: 18px 20px 20px;
+        padding: var(--space-6);
     }
 }
 
@@ -334,7 +334,7 @@
     flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: 4px 12px;
+    gap: var(--space-1) var(--space-4);
 }
 
 .case-card-title {
@@ -393,14 +393,14 @@
 .case-card-tags {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--space-2);
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
 .case-card-tags .tag {
-    padding: 5px 9px;
+    padding: var(--space-1) var(--space-2);
     border-radius: 999px;
     border: 1px solid var(--sf-border);
     background: var(--sf-fog);
@@ -417,8 +417,8 @@
     z-index: 3;
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    margin: 4px 0 0;
+    gap: var(--space-2);
+    margin: var(--space-1) 0 0;
 }
 
 /* ---- The archive -------------------------------------------------------------- */
@@ -455,9 +455,9 @@
 .archive .arch-head {
     grid-template-columns: 3rem minmax(0, 1fr) auto;
     align-items: center;
-    gap: 2px 12px;
+    gap: var(--space-1) var(--space-4);
     min-height: 56px;
-    padding: 12px;
+    padding: var(--space-4);
 }
 
 .arch-year {
@@ -469,7 +469,7 @@
 
 .arch-name {
     display: grid;
-    gap: 2px;
+    gap: var(--space-1);
     min-width: 0;
 }
 
@@ -516,8 +516,8 @@
 
 .archive .arch-body {
     display: grid;
-    gap: 14px;
-    padding: 0 12px 16px;
+    gap: var(--space-4);
+    padding: 0 var(--space-4) var(--space-4);
 }
 
 .arch-cover {
@@ -570,7 +570,7 @@
 .arch-detail {
     display: grid;
     align-content: start;
-    gap: 10px;
+    gap: var(--space-2);
     min-width: 0;
 }
 
@@ -583,14 +583,14 @@
 }
 
 .arch-links {
-    margin: 2px 0 0;
+    margin: var(--space-1) 0 0;
 }
 
 @media (min-width: 600px) {
     .archive .arch-head {
         grid-template-columns: 3.5rem minmax(0, 1.3fr) minmax(0, 1fr) auto;
-        gap: 4px 16px;
-        padding: 12px 16px;
+        gap: var(--space-1) var(--space-4);
+        padding: var(--space-4);
     }
 
     .archive .arch-head .arch-stack {
@@ -605,8 +605,8 @@
 
     .archive .arch-body {
         grid-template-columns: 200px minmax(0, 1fr);
-        gap: 20px;
-        padding: 2px 16px 18px;
+        gap: var(--space-6);
+        padding: var(--space-1) var(--space-4) var(--space-4);
     }
 }
 
@@ -614,12 +614,12 @@
     .archive-cols,
     .archive .arch-head {
         grid-template-columns: 4rem minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.3fr) 6.5rem 16px;
-        gap: 4px 18px;
+        gap: var(--space-1) var(--space-4);
     }
 
     .archive-cols {
         display: grid;
-        padding: 0 16px 10px;
+        padding: 0 var(--space-4) var(--space-2);
         font-family: var(--font-mono);
         font-size: var(--text-xs);
         font-weight: 600;
@@ -653,8 +653,8 @@
 
     .archive .arch-body {
         grid-template-columns: 240px minmax(0, 1fr);
-        gap: 24px;
-        padding: 4px 16px 20px calc(4rem + 34px);
+        gap: var(--space-6);
+        padding: var(--space-1) var(--space-4) var(--space-6) calc(var(--space-16) + var(--space-8));
     }
 }
 

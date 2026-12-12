@@ -39,8 +39,8 @@
 .metric {
   display: inline-flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 10px 14px;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-4);
   border: 1px solid var(--theme-border);
   border-radius: 12px;
   background: var(--theme-surface-secondary);
@@ -94,8 +94,8 @@
   border-radius: inherit;
   background: repeating-linear-gradient(
     to bottom,
-    rgba(3, 30, 62, 0.05) 0,
-    rgba(3, 30, 62, 0.05) 1px,
+    color-mix(in srgb, var(--primary-900) 5%, transparent) 0,
+    color-mix(in srgb, var(--primary-900) 5%, transparent) 1px,
     transparent 1px,
     transparent 3px
   );
@@ -103,18 +103,18 @@
 html[data-theme="dark"] .scanlines::after {
   background: repeating-linear-gradient(
     to bottom,
-    rgba(0, 184, 204, 0.045) 0,
-    rgba(0, 184, 204, 0.045) 1px,
+    rgba(var(--accent-500-rgb), 0.045) 0,
+    rgba(var(--accent-500-rgb), 0.045) 1px,
     transparent 1px,
     transparent 3px
   );
 }
 @media (prefers-color-scheme: dark) {
-  .scanlines::after {
+  :root:not([data-theme="light"]) .scanlines::after {
     background: repeating-linear-gradient(
       to bottom,
-      rgba(0, 184, 204, 0.045) 0,
-      rgba(0, 184, 204, 0.045) 1px,
+      rgba(var(--accent-500-rgb), 0.045) 0,
+      rgba(var(--accent-500-rgb), 0.045) 1px,
       transparent 1px,
       transparent 3px
     );

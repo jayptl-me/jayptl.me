@@ -202,7 +202,7 @@ html[data-theme="dark"] .card-glass .card-body p {
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    padding: 2px;
+    padding: var(--rounded-sm);
     -webkit-mask:
         linear-gradient(#fff 0 0) content-box,
         linear-gradient(#fff 0 0);

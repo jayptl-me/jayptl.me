@@ -120,6 +120,7 @@
             '</div>' +
             '<div class="rsheet-body" tabindex="0" role="document" aria-labelledby="rsheetTitle"></div>';
         document.body.appendChild(dialog);
+        if (window.Gel) window.Gel.scan(dialog);
         body = dialog.querySelector('.rsheet-body');
         shadow = body.attachShadow({ mode: 'open' });
 
@@ -188,6 +189,7 @@
         var dl = dialog.querySelector('.rsheet-download');
         dl.href = tile.getAttribute('href');
         dl.setAttribute('download', tile.getAttribute('download') || '');
+        if (window.Gel) window.Gel.scan(dl);
 
         body.setAttribute('data-theme', darkTheme() ? 'dark' : 'light');
         var old = shadow.querySelector('.sheet');

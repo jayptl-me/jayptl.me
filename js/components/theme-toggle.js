@@ -132,8 +132,9 @@ class ThemeToggle {
                     window.dispatchEvent(new CustomEvent('themechange', { detail: { theme } }));
                 };
 
+                const isNoop = document.documentElement.getAttribute('data-theme') === theme;
                 const reduceMotion = window.SiteMotion.isReduced();
-                const canViewTransition = Boolean(document.startViewTransition && !reduceMotion && opts.animate !== false);
+                const canViewTransition = Boolean(!isNoop && document.startViewTransition && !reduceMotion && opts.animate !== false);
 
                 if (!canViewTransition) {
                     setDOMTheme();
@@ -198,9 +199,9 @@ class ThemeToggle {
             }
         };
 
-        // Initialize theme from stored or system pref
+        // Initialize theme from stored or system pref without startup animation
         const initial = manager.getCurrentTheme();
-        manager.applyTheme(initial);
+        manager.applyTheme(initial, { animate: false });
 
         // Also react to system changes if user hasn't explicitly set a preference
         if (mediaQuery.addEventListener) {

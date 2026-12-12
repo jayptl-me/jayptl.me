@@ -15,8 +15,8 @@ const src = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 const GLOBALS = [
   'window', 'document', 'navigator', 'location', 'history', 'performance',
   'requestAnimationFrame', 'cancelAnimationFrame', 'getComputedStyle',
-  'IntersectionObserver', 'MutationObserver', 'DOMParser', 'CustomEvent',
-  'fetch', 'setTimeout', 'clearTimeout'
+  'IntersectionObserver', 'MutationObserver', 'ResizeObserver', 'DOMParser', 'CustomEvent',
+  'fetch', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'localStorage'
 ];
 
 function makeWindow({ reduced = false, observer = true } = {}) {
@@ -29,6 +29,8 @@ function makeWindow({ reduced = false, observer = true } = {}) {
   window.requestAnimationFrame = (cb) => setTimeout(cb, 0);
   window.setTimeout = setTimeout;
   window.clearTimeout = clearTimeout;
+  window.setInterval = setInterval;
+  window.clearInterval = clearInterval;
   Object.defineProperty(window, 'CSS', { value: { supports: () => true }, configurable: true });
   if (!observer) Object.defineProperty(window, 'MutationObserver', { value: undefined, configurable: true });
   const calls = [];
@@ -36,6 +38,7 @@ function makeWindow({ reduced = false, observer = true } = {}) {
     calls.push({ el: this, to: frames[1].scale, opts });
     return { cancel() {}, set onfinish(fn) { this._f = fn; } };
   };
+  run(window, 'js/components/site-motion.js');
   return { window, document: window.document, calls };
 }
 
@@ -165,42 +168,272 @@ test('gel, negative control: without the already-injected check, a rescan double
   assert.deepEqual(injectionViolations(env.document, ['filled']), ['filled: 2 shadow, 2 body']);
 });
 
-test('gel: a router swap gets fresh layers on page:ready (no observer needed)', () => {
+test('gel: a router swap gets fresh layers on page:ready (scoped to main and footer)', () => {
   const { window, document } = page({ observer: false });
-  document.body.innerHTML = '<main><p><a class="pill-btn pill-btn--filled" id="next" href="/x">Next</a></p>' +
-    '<div class="talk-chip"><a class="pill-btn pill-btn--filled" id="nextchip" href="/book">Book</a></div></main>';
-  assert.deepEqual(injectionViolations(document, ['next']), ['next: 0 shadow, 0 body'], 'negative control: nothing before page:ready');
-  window.dispatchEvent(new window.CustomEvent('page:ready'));
-  assert.deepEqual(injectionViolations(document, ['next']), []);
-  assert.deepEqual(bareViolations(document, ['nextchip']), []);
+  document.body.innerHTML =
+    '<header><button class="pill-btn pill-btn--outline" id="shellbtn" type="button">Shell</button></header>' +
+    '<main><p><a class="pill-btn pill-btn--filled" id="next" href="/x">Next</a></p>' +
+    '<div class="talk-chip"><a class="pill-btn pill-btn--filled" id="nextchip" href="/book">Book</a></div></main>' +
+    '<footer><a class="pill-btn pill-btn--outline" id="footbtn" href="/contact">Contact</a></footer>';
+  const squishy = window.Squish.SQUISHY;
+  const scanned = [];
+  const origDocQsa = window.Document.prototype.querySelectorAll;
+  const origElQsa = window.Element.prototype.querySelectorAll;
+  window.Document.prototype.querySelectorAll = function (sel) {
+    if (sel === squishy) scanned.push(this);
+    return origDocQsa.call(this, sel);
+  };
+  window.Element.prototype.querySelectorAll = function (sel) {
+    if (sel === squishy) scanned.push(this);
+    return origElQsa.call(this, sel);
+  };
+  try {
+    assert.deepEqual(injectionViolations(document, ['next', 'footbtn']), ['next: 0 shadow, 0 body', 'footbtn: 0 shadow, 0 body'], 'negative control: nothing before page:ready');
+    window.dispatchEvent(new window.CustomEvent('page:ready'));
+    assert.deepEqual(injectionViolations(document, ['next', 'footbtn']), []);
+    assert.deepEqual(bareViolations(document, ['nextchip', 'shellbtn']), []);
+    const main = document.querySelector('main');
+    const footer = document.querySelector('body > footer');
+    assert.deepEqual(scanned, [main, footer], 'page:ready scans only swapped <main> and <footer> once, never document or persistent shell chrome');
+  } finally {
+    window.Document.prototype.querySelectorAll = origDocQsa;
+    window.Element.prototype.querySelectorAll = origElQsa;
+  }
 });
 
-test('gel: controls built later by script get layers, and a host that loses them gets them back', async () => {
-  const { document } = page();
-  const btn = document.createElement('button');
-  btn.className = 'audio-toggle';
-  btn.id = 'audio';
-  btn.innerHTML = '<svg></svg>';
-  document.body.appendChild(btn);
-  await tick();
-  assert.deepEqual(injectionViolations(document, ['audio']), []);
-  const deck = document.getElementById('deck1');
-  deck.textContent = '03';
-  await tick();
-  assert.deepEqual(injectionViolations(document, ['deck1']), []);
-  assert.equal(deck.textContent, '03');
+function assertSingleLayers(el, label) {
+  const n = layers(el);
+  assert.equal(n.shadow, 1, `${label}: expected 1 .gel-shadow, got ${n.shadow}`);
+  assert.equal(n.body, 1, `${label}: expected 1 .gel-body, got ${n.body}`);
+  const [a, b] = el.children;
+  assert.ok(a.classList.contains('gel-shadow') && b.classList.contains('gel-body'), `${label}: layers are first`);
+  assert.equal(a.getAttribute('aria-hidden'), 'true', `${label}: shadow aria-hidden`);
+  assert.equal(b.getAttribute('aria-hidden'), 'true', `${label}: body aria-hidden`);
+  assert.ok(el.classList.contains('has-gel'), `${label}: has-gel class`);
+}
+
+test('gel: Gel.scan handles a single gel-eligible element directly and all five dynamic builders inject layers', async () => {
+  // 1. Direct element root scan
+  {
+    const { window, document } = page();
+    const btn = document.createElement('button');
+    btn.className = 'audio-toggle';
+    btn.id = 'direct';
+    btn.innerHTML = '<svg></svg>';
+    document.body.appendChild(btn);
+    assert.deepEqual(injectionViolations(document, ['direct']), ['direct: 0 shadow, 0 body'], 'no observer injects before explicit scan');
+    window.Gel.scan(btn);
+    assert.deepEqual(injectionViolations(document, ['direct']), []);
+  }
+
+  // 2. navbar.js + docked audio-toggle.js
+  {
+    const env = makeWindow();
+    env.document.body.innerHTML = '<main></main>';
+    run(env.window, 'js/components/press-state.js');
+    run(env.window, 'js/components/navbar.js');
+    const nav = env.document.getElementById('glassNav');
+    assert.ok(nav, 'navbar.js inserted #glassNav');
+    const navPills = [...nav.querySelectorAll('.mobile-all-projects, .mobile-social-pill')];
+    assert.ok(navPills.length >= 5, 'navbar built mobile pills');
+    for (const el of navPills) assertSingleLayers(el, `navbar ${el.className}`);
+    const navTheme = nav.querySelector('.theme-toggle');
+    assert.ok(navTheme && !navTheme.classList.contains('has-gel'), 'navbar icon-only theme toggle stays bare');
+
+    run(env.window, 'js/components/audio-toggle.js');
+    const audioBtn = env.document.getElementById('audioToggle');
+    assert.ok(audioBtn, 'audio-toggle.js inserted docked #audioToggle');
+    assertSingleLayers(audioBtn, 'audio-toggle docked');
+  }
+
+  // 3. audio-toggle.js floating fallback (no #glassNav)
+  {
+    const env = makeWindow();
+    env.document.body.innerHTML = '<main></main>';
+    run(env.window, 'js/components/press-state.js');
+    run(env.window, 'js/components/audio-toggle.js');
+    const audioBtn = env.document.getElementById('audioToggle');
+    assert.ok(audioBtn && audioBtn.classList.contains('audio-toggle--floating'), 'audio-toggle.js inserted floating #audioToggle');
+    assertSingleLayers(audioBtn, 'audio-toggle floating');
+  }
+
+  // 4. slot-picker.js (.day-pill and .slot-pill)
+  {
+    const env = makeWindow();
+    const slotIso = new Date(Date.now() + 3600 * 1000).toISOString();
+    env.window.SiteApi = {
+      enabled: () => true,
+      get: async () => ({ slots: [slotIso] })
+    };
+    const mounts = {};
+    env.window.Mount = { register: (name, mod) => { mounts[name] = mod; } };
+    env.document.body.innerHTML =
+      '<div id="bookHost">' +
+        '<div class="book-off"></div>' +
+        '<div class="book-on" hidden>' +
+          '<div class="slot-days"></div>' +
+          '<div class="slot-times"></div>' +
+          '<p class="slot-tz"></p>' +
+          '<form class="book-form" hidden><input name="email"><p class="book-picked"></p></form>' +
+        '</div>' +
+        '<p class="book-status"></p>' +
+        '<div class="book-done" hidden></div>' +
+        '<div class="book-cancel" hidden></div>' +
+      '</div>';
+    run(env.window, 'js/components/press-state.js');
+    run(env.window, 'js/components/slot-picker.js');
+    mounts['slot-picker'].mount(env.document.getElementById('bookHost'));
+    await tick(20);
+    const dayPills = [...env.document.querySelectorAll('.day-pill')];
+    const slotPills = [...env.document.querySelectorAll('.slot-pill')];
+    assert.ok(dayPills.length > 0, 'slot-picker built .day-pill labels');
+    assert.ok(slotPills.length > 0, 'slot-picker built .slot-pill labels');
+    for (const el of dayPills) assertSingleLayers(el, 'slot-picker .day-pill');
+    for (const el of slotPills) assertSingleLayers(el, 'slot-picker .slot-pill');
+  }
+
+  // 5. stretch-rail.js (.rail-chip-btn)
+  {
+    const env = makeWindow();
+    env.document.body.innerHTML =
+      '<div id="railHost"><fieldset class="stretch-rail"><legend>Filter</legend>' +
+        '<span class="stretch-rail-thumb"></span>' +
+        '<input type="radio" name="r" id="r0" checked><label for="r0"><span class="stretch-rail-label">All</span><span class="stretch-rail-count">4</span></label>' +
+        '<input type="radio" name="r" id="r1"><label for="r1"><span class="stretch-rail-label">Web</span><span class="stretch-rail-count">2</span></label>' +
+      '</fieldset></div>';
+    run(env.window, 'js/components/press-state.js');
+    run(env.window, 'js/components/stretch-rail.js');
+    env.window.StretchRail.mount(env.document.getElementById('railHost'));
+    const chipBtn = env.document.querySelector('.rail-chip-btn');
+    assert.ok(chipBtn, 'stretch-rail built .rail-chip-btn');
+    assertSingleLayers(chipBtn, 'stretch-rail .rail-chip-btn');
+  }
+
+  // 6. resume-sheet.js (.rsheet-download gets gel, .rsheet-close stays bare)
+  {
+    const env = makeWindow();
+    env.window.HTMLDialogElement = env.window.HTMLDialogElement || function HTMLDialogElement() {};
+    env.window.fetch = async () => ({
+      ok: true,
+      text: async () => '<html><body><main class="sheet"><p>Resume body</p></main></body></html>'
+    });
+    env.document.body.innerHTML =
+      '<main><a class="resume-track" href="/assets/resumes/swe.pdf" download="swe.pdf"><span class="resume-track-name">SWE</span></a></main>';
+    const origCreate = env.document.createElement.bind(env.document);
+    env.document.createElement = function (tag, opts) {
+      const node = origCreate(tag, opts);
+      if (String(tag).toLowerCase() === 'dialog') {
+        node.showModal = function () { this.open = true; };
+        node.close = function () { this.open = false; };
+      }
+      if (String(tag).toLowerCase() === 'link') {
+        setTimeout(() => node.dispatchEvent(new env.window.Event('load')), 0);
+      }
+      return node;
+    };
+    run(env.window, 'js/components/press-state.js');
+    run(env.window, 'js/components/resume-sheet.js');
+    env.document.querySelector('.resume-track').click();
+    await tick(30);
+    const dl = env.document.querySelector('.rsheet-download');
+    const closeBtn = env.document.querySelector('.rsheet-close');
+    assert.ok(dl, 'resume-sheet built .rsheet-download');
+    assertSingleLayers(dl, 'resume-sheet .rsheet-download');
+    assert.ok(closeBtn && !closeBtn.classList.contains('has-gel') && !closeBtn.querySelector('.gel-shadow, .gel-body'), 'resume-sheet quiet close pill stays bare');
+  }
 });
 
-test('gel, negative control: with no observer, a control built later stays bare until page:ready', async () => {
-  const { window, document } = page({ observer: false });
-  const btn = document.createElement('button');
-  btn.className = 'audio-toggle';
-  btn.id = 'audio';
-  document.body.appendChild(btn);
-  await tick();
-  assert.deepEqual(injectionViolations(document, ['audio']), ['audio: 0 shadow, 0 body'], 'so the test above proves the observer did it');
-  window.dispatchEvent(new window.CustomEvent('page:ready'));
-  assert.deepEqual(injectionViolations(document, ['audio']), []);
+test('gel regression: unrelated DOM workload triggers 0 querySelectorAll(SQUISHY) calls (and fails if a global MutationObserver is reintroduced)', async (t) => {
+  async function runWorkload(source) {
+    const env = makeWindow();
+    env.document.body.innerHTML = '<main id="host"></main>';
+    run(env.window, null, source);
+    const squishy = env.window.Squish.SQUISHY;
+    let calls = 0;
+    const origDocQsa = env.window.Document.prototype.querySelectorAll;
+    const origElQsa = env.window.Element.prototype.querySelectorAll;
+    env.window.Document.prototype.querySelectorAll = function (sel) {
+      if (sel === squishy) calls++;
+      return origDocQsa.call(this, sel);
+    };
+    env.window.Element.prototype.querySelectorAll = function (sel) {
+      if (sel === squishy) calls++;
+      return origElQsa.call(this, sel);
+    };
+    try {
+      const host = env.document.getElementById('host');
+      // 1. pixel-swap.js: 300-rect SVG <clipPath>
+      const NS = 'http://www.w3.org/2000/svg';
+      const svg = env.document.createElementNS(NS, 'svg');
+      const clip = env.document.createElementNS(NS, 'clipPath');
+      for (let i = 0; i < 300; i++) {
+        clip.appendChild(env.document.createElementNS(NS, 'rect'));
+      }
+      svg.appendChild(clip);
+      host.appendChild(svg);
+
+      // 2. commit-field.js: 365-cell .cf-wrap
+      const wrap = env.document.createElement('div');
+      wrap.className = 'cf-wrap';
+      for (let i = 0; i < 365; i++) {
+        const cell = env.document.createElement('span');
+        cell.className = 'cf-cell';
+        wrap.appendChild(cell);
+      }
+      host.appendChild(wrap);
+
+      // 3. gooey-nav.js: 10 nested .gooey-particle spans
+      const effect = env.document.createElement('span');
+      effect.className = 'gooey-effect';
+      host.appendChild(effect);
+      for (let i = 0; i < 10; i++) {
+        const p = env.document.createElement('span');
+        p.className = 'gooey-particle';
+        p.appendChild(env.document.createElement('span'));
+        effect.appendChild(p);
+      }
+
+      // 4. command-deck.js: 40 nested .deck-row items
+      const list = env.document.createElement('div');
+      list.className = 'deck-list';
+      host.appendChild(list);
+      for (let i = 0; i < 40; i++) {
+        const row = env.document.createElement('div');
+        row.className = 'deck-row';
+        row.appendChild(env.document.createElement('span'));
+        list.appendChild(row);
+      }
+
+      await tick();
+      return calls;
+    } finally {
+      env.window.Document.prototype.querySelectorAll = origDocQsa;
+      env.window.Element.prototype.querySelectorAll = origElQsa;
+    }
+  }
+
+  const currentSource = src('js/components/press-state.js');
+  assert.doesNotMatch(currentSource, /\bMutationObserver\b/, 'press-state.js must not instantiate a MutationObserver');
+  const afterCalls = await runWorkload(currentSource);
+  assert.equal(afterCalls, 0, `expected 0 querySelectorAll(SQUISHY) calls on unrelated DOM workload, got ${afterCalls}`);
+
+  // Planted negative control: reintroducing the old global MutationObserver must trigger 51+ calls.
+  const reintroduced = currentSource.replace(
+    'window.Gel = { scan: gelScan };',
+    'new MutationObserver(function (records) {' +
+      'for (var i = 0; i < records.length; i++) {' +
+        'var r = records[i];' +
+        'for (var j = 0; j < r.addedNodes.length; j++) {' +
+          'var n = r.addedNodes[j];' +
+          'if (n.nodeType === 1 && n.firstElementChild) gelScan(n);' +
+        '}' +
+      '}' +
+    '}).observe(document.documentElement, { childList: true, subtree: true });\n' +
+    'window.Gel = { scan: gelScan };'
+  );
+  const beforeCalls = await runWorkload(reintroduced);
+  assert.ok(beforeCalls >= 51, `negative control: global MutationObserver should trigger 51+ calls, got ${beforeCalls}`);
+  t.diagnostic(`unrelated DOM workload querySelectorAll(SQUISHY): before=${beforeCalls}, after=${afterCalls}`);
 });
 
 /* ---- Scripts that write a pill's label ------------------------------- */
@@ -452,7 +685,7 @@ test('gel, negative control: a hover tint, a coarse-pointer hover, a moved host 
   const drop = CSS.replace('box-shadow: none;\n}', 'box-shadow: 0 8px 16px -7px rgba(33, 150, 243, 0.45);\n}');
   assert.notEqual(drop, CSS, 'the planted drop shadow must change the CSS');
   assert.ok(hoverViolations(drop).includes('gel paints a drop shadow'), hoverViolations(drop).join('; '));
-  const bleed = CSS.replace('--g-ink: #0d47a1;', '--g-bleed: 0 8px 16px -7px rgba(33, 150, 243, 0.45);\n    --g-ink: #0d47a1;');
+  const bleed = CSS.replace('--g-ink: var(--primary-900);', '--g-bleed: 0 8px 16px -7px rgba(33, 150, 243, 0.45);\n    --g-ink: var(--primary-900);');
   assert.notEqual(bleed, CSS, 'the planted bleed must change the CSS');
   assert.ok(hoverViolations(bleed).includes('gel paints a drop shadow'), hoverViolations(bleed).join('; '));
   const flatFill = CSS.replace('--g-caustic-hover: 0.7;', '--g-caustic-hover: 0.6;');
@@ -479,15 +712,58 @@ test('gel, negative control: --pill-ink on the bare host is caught', () => {
 
 /* ---- Ramps and contrast ------------------------------------------------ */
 
+function parseTokens(css) {
+  const out = {};
+  for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/gi)) {
+    out[m[1]] = m[2].trim();
+  }
+  return out;
+}
+
+const VARS_LIGHT = (() => {
+  const varsCss = src('css/base/variables.css');
+  const rootEnd = varsCss.indexOf('/* Dark mode');
+  const lightVars = parseTokens(rootEnd > 0 ? varsCss.slice(0, rootEnd) : varsCss);
+  const surfCss = src('css/components/surface.css');
+  const darkStart = surfCss.indexOf('html[data-theme="dark"]');
+  const lightSurf = parseTokens(darkStart > 0 ? surfCss.slice(0, darkStart) : surfCss);
+  return { ...lightVars, ...lightSurf };
+})();
+
+const VARS_DARK = (() => {
+  const varsCss = src('css/base/variables.css');
+  const surfCss = src('css/components/surface.css');
+  const darkSurfMatch = surfCss.match(/html\[data-theme="dark"\]\s*\{([\s\S]*?)\}/);
+  const darkSurf = darkSurfMatch ? parseTokens(darkSurfMatch[1]) : {};
+  return { ...VARS_LIGHT, ...parseTokens(varsCss), ...darkSurf };
+})();
+
+function resolveTokens(s, theme = 'light') {
+  const dict = theme === 'dark' ? VARS_DARK : VARS_LIGHT;
+  let out = s;
+  for (let i = 0; i < 6 && out.includes('var('); i++) {
+    out = out.replace(/var\(\s*(--[a-z0-9-]+)\s*(?:,\s*([^)]+))?\)/gi, (full, name, fb) =>
+      dict[name] !== undefined ? dict[name] : (fb !== undefined ? fb.trim() : full)
+    );
+  }
+  out = out.replace(/color-mix\(\s*in\s+srgb\s*,\s*(#[0-9a-f]{6})\s+([\d.]+)%\s*,\s*transparent\s*\)/gi, (_, hex, pct) => {
+    const [r, g, b] = rgba(hex);
+    return `rgba(${r}, ${g}, ${b}, ${Number(pct) / 100})`;
+  });
+  return out;
+}
+
 function recipe(css, name) {
   const m = new RegExp(`/\\* recipe: ${name} \\*/\\s*[^{]+\\{([^}]*)\\}`, 'g');
   const all = [...css.matchAll(m)].map((x) => x[1].replace(/\s+/g, ' ').trim());
   return all;
 }
 
-function vars(block) {
+function vars(block, theme = 'light') {
   const out = {};
-  for (const m of block.matchAll(/(--g-[a-z-]+)\s*:\s*([^;]+);/g)) out[m[1]] = m[2].trim();
+  for (const m of block.matchAll(/(--g-[a-z-]+)\s*:\s*([^;]+);/g)) {
+    out[m[1]] = resolveTokens(m[2].trim(), theme);
+  }
   return out;
 }
 
@@ -506,7 +782,11 @@ function rgba(s) {
 
 // The body gradient's colour at a height, laid over the page.
 function bodyAt(gradient, pct, page) {
-  const stops = [...gradient.matchAll(/(rgba?\([^)]*\)|#[0-9a-f]{6})\s+([\d.]+)%/gi)].map((m) => ({ c: rgba(m[1]), p: Number(m[2]) }));
+  const rawStops = [...gradient.matchAll(/(rgba?\([^)]*\)|#[0-9a-f]{6})(?:\s+([\d.]+)%)?/gi)];
+  const stops = rawStops.map((m, idx) => ({
+    c: rgba(m[1]),
+    p: m[2] !== undefined ? Number(m[2]) : (rawStops.length > 1 ? (idx / (rawStops.length - 1)) * 100 : 0)
+  }));
   let a = stops[0];
   let b = stops[stops.length - 1];
   for (let i = 0; i < stops.length - 1; i++) {
@@ -552,9 +832,9 @@ test('gel: each recipe is defined, and the dark recipes match their no-attribute
 });
 
 test('gel, negative control: a drifted fallback copy or a missing recipe is caught', () => {
-  const parts = CSS.split('--g-ink: #80e2ea;');
+  const parts = CSS.split('--g-ink: var(--accent-200);');
   assert.equal(parts.length, 3, 'two dark-clear inks to plant against');
-  const drifted = parts[0] + '--g-ink: #80e2ea;' + parts[1] + '--g-ink: #4dd6e2;' + parts[2];
+  const drifted = parts[0] + '--g-ink: var(--accent-200);' + parts[1] + '--g-ink: var(--accent-300);' + parts[2];
   assert.deepEqual(recipeViolations(drifted), ['dark-clear: the two copies drifted']);
   assert.ok(recipeViolations(CSS.replace('/* recipe: light-fill */', '')).includes('light-fill is missing'));
 });
@@ -562,21 +842,79 @@ test('gel, negative control: a drifted fallback copy or a missing recipe is caug
 test('gel: every label clears 4.5:1 on its own gel, in both themes', (t) => {
   const found = {};
   for (const [name, pageBg] of RECIPES) {
-    found[name] = labelContrast(vars(recipe(CSS, name)[0]), pageBg);
+    const theme = name.startsWith('dark') ? 'dark' : 'light';
+    found[name] = labelContrast(vars(recipe(CSS, name)[0], theme), pageBg);
     assert.ok(found[name] >= 4.5, `${name}: ${found[name]}`);
   }
   // An active deck or stack tab is about 20px tall: its label covers 20% to 80% of the height.
-  found['light-fill tab'] = tabContrast(vars(recipe(CSS, 'light-fill')[0]));
+  found['light-fill tab'] = tabContrast(vars(recipe(CSS, 'light-fill')[0], 'light'));
   assert.ok(found['light-fill tab'] >= 4.5, `light-fill tab: ${found['light-fill tab']}`);
   // Recorded so a reader can see the numbers this guard computed.
   t.diagnostic(`label contrast ${JSON.stringify(found)}`);
 });
 
+test('gel: disabled controls use semantic tokens without highlights and clear 4.5:1 in both themes', (t) => {
+  const clean = strip(CSS);
+  const disabledMatch = clean.match(/\.has-gel:is\(:disabled,\s*\[aria-disabled="true"\]\)\s*\{([^}]*)\}/);
+  assert.ok(disabledMatch, 'missing .has-gel:is(:disabled, [aria-disabled="true"]) override');
+  const block = disabledMatch[1];
+  assert.match(block, /--g-ink\s*:\s*var\(--sf-text-dim\)/);
+  assert.match(block, /--g-body\s*:\s*var\(--theme-surface-secondary\)/);
+  assert.match(block, /--g-rim\s*:\s*inset 0 0 0 1px var\(--theme-border-strong\)/);
+  assert.match(
+    clean,
+    /\.has-gel:is\(:disabled,\s*\[aria-disabled="true"\]\)\s*>\s*\.gel-body::before,\s*\.has-gel:is\(:disabled,\s*\[aria-disabled="true"\]\)\s*>\s*\.gel-body::after\s*\{[^}]*opacity\s*:\s*0/,
+    'disabled gel controls must hide .gel-body::before and ::after highlights'
+  );
+
+  // Resolve the semantic tokens for light and dark from variables.css, theme.css, and surface.css.
+  const varsCss = src('css/base/variables.css');
+  const themeCss = src('css/base/theme.css');
+  const surfaceCss = src('css/components/surface.css');
+  const readTokens = (cssText, selectorPattern) => {
+    const out = {};
+    for (const m of cssText.matchAll(selectorPattern)) {
+      for (const d of m[1].matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/gi)) out[d[1]] = d[2].trim();
+    }
+    return out;
+  };
+  const base = readTokens(varsCss, /:root\s*\{([^}]*)\}/g);
+  const lightTokens = {
+    ...base,
+    ...readTokens(themeCss, /:root\s*\{([^}]*)\}/g),
+    ...readTokens(surfaceCss, /:root,\s*html\[data-theme="light"\]\s*\{([^}]*)\}/g),
+  };
+  const darkTokens = {
+    ...base,
+    ...readTokens(themeCss, /html\[data-theme="dark"\]\s*\{([^}]*)\}/g),
+    ...readTokens(surfaceCss, /html\[data-theme="dark"\]\s*\{([^}]*)\}/g),
+  };
+  const resolveColor = (tokens, name) => {
+    let cur = tokens[name];
+    for (let i = 0; i < 6 && cur && cur.startsWith('var('); i++) {
+      const ref = cur.match(/var\((--[a-z0-9-]+)/i)?.[1];
+      cur = ref ? tokens[ref] : null;
+    }
+    return cur;
+  };
+
+  const lightInk = rgba(resolveColor(lightTokens, '--sf-text-dim'));
+  const lightBg = rgba(resolveColor(lightTokens, '--theme-surface-secondary'));
+  const darkInk = rgba(resolveColor(darkTokens, '--sf-text-dim'));
+  const darkBg = rgba(resolveColor(darkTokens, '--theme-surface-secondary'));
+  const lightRatio = +ratio(lum(lightInk), lum(lightBg)).toFixed(2);
+  const darkRatio = +ratio(lum(darkInk), lum(darkBg)).toFixed(2);
+
+  assert.ok(lightRatio >= 4.5, `disabled gel light contrast ${lightRatio}:1 must be >= 4.5:1`);
+  assert.ok(darkRatio >= 4.5, `disabled gel dark contrast ${darkRatio}:1 must be >= 4.5:1`);
+  t.diagnostic(`disabled gel contrast ${JSON.stringify({ light: lightRatio, dark: darkRatio })}`);
+});
+
 test('gel, negative control: a lighter body under the label fails the contrast guard', () => {
-  const v = vars(recipe(CSS, 'light-fill')[0]);
+  const v = vars(recipe(CSS, 'light-fill')[0], 'light');
   const today = { ...v, '--g-body': 'linear-gradient(180deg, rgba(33, 150, 243, 1) 0%, rgba(33, 150, 243, 1) 100%)' };
   assert.ok(labelContrast(today, WHITE) < 4.5, 'the plain #2196f3 fill under white ink is caught');
-  const dim = { ...vars(recipe(CSS, 'dark-clear')[0]), '--g-ink': '#1a3a40' };
+  const dim = { ...vars(recipe(CSS, 'dark-clear')[0], 'dark'), '--g-ink': '#1a3a40' };
   assert.ok(labelContrast(dim, BLACK) < 4.5, 'a dim ink on dark glass is caught');
   const { '--g-body-tab': _tab, ...noTab } = v;
   assert.ok(tabContrast(noTab) < 4.5, 'a tab painted with the tall-pill body is caught');
@@ -586,12 +924,10 @@ test('gel, negative control: a lighter body under the label fails the contrast g
 // so a blue or turquoise outside the named ramp values is caught too: light fails on any
 // saturated colour at hue 170 to 198 (turquoise), dark on any at hue 200 to 250 (blue).
 //
-// One named exception, on purpose: the dark clear gel's navy body, rgba(22, 36, 48) to
-// rgba(10, 17, 25). It is the site's own dark obsidian glass, the same family as the
-// surface AGENTS.md specifies for dark mode, linear-gradient(135deg, rgba(14, 22, 33, 0.78),
-// rgba(8, 13, 20, 0.88)), hue about 208 to 214. It is a near-black slate, not the blue
-// ramp, and Jay's coordinator ruled on 2026-11-05 to keep it. Do not flag it as blue.
-const OBSIDIAN = [[22, 36, 48], [10, 17, 25]];
+// One named exception, on purpose: the dark clear gel's obsidian glass body from --sf-pill,
+// rgba(14, 22, 33, 0.78) to rgba(8, 13, 20, 0.88), hue about 208 to 214. It is a near-black
+// slate, not the blue ramp, and Jay's coordinator ruled on 2026-11-05 to keep it. Do not flag it as blue.
+const OBSIDIAN = [[14, 22, 33], [8, 13, 20]];
 
 function hueSat([r, g, b]) {
   const max = Math.max(r, g, b) / 255;
@@ -606,9 +942,10 @@ function hueSat([r, g, b]) {
   return { h, s };
 }
 
-function colours(block) {
-  return [...block.matchAll(/rgba?\((\d+),\s*(\d+),\s*(\d+)/g)].map((m) => [Number(m[1]), Number(m[2]), Number(m[3])])
-    .concat([...block.matchAll(/#([0-9a-f]{6})\b/gi)].map((m) => [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16))));
+function colours(block, theme = 'light') {
+  const resolved = resolveTokens(block, theme);
+  return [...resolved.matchAll(/rgba?\((\d+),\s*(\d+),\s*(\d+)/g)].map((m) => [Number(m[1]), Number(m[2]), Number(m[3])])
+    .concat([...resolved.matchAll(/#([0-9a-f]{6})\b/gi)].map((m) => [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16))));
 }
 
 function rampViolations(css) {
@@ -616,7 +953,7 @@ function rampViolations(css) {
   const isObsidian = (c) => OBSIDIAN.some((o) => o.every((x, i) => x === c[i]));
   for (const name of ['light-fill', 'light-clear']) {
     for (const block of recipe(css, name)) {
-      for (const c of colours(block)) {
+      for (const c of colours(block, 'light')) {
         const { h, s } = hueSat(c);
         if (s > 0.2 && h >= 170 && h <= 198) v.push(`${name} carries turquoise rgb(${c.join(', ')})`);
       }
@@ -624,7 +961,7 @@ function rampViolations(css) {
   }
   for (const name of ['dark-fill', 'dark-clear']) {
     for (const block of recipe(css, name)) {
-      for (const c of colours(block)) {
+      for (const c of colours(block, 'dark')) {
         const { h, s } = hueSat(c);
         if (s > 0.2 && h >= 200 && h <= 250 && !isObsidian(c)) v.push(`${name} carries blue rgb(${c.join(', ')})`);
       }
@@ -635,7 +972,7 @@ function rampViolations(css) {
 
 test('gel: light carries no turquoise and dark carries no blue (the obsidian navy is the named exception)', () => {
   assert.deepEqual(rampViolations(CSS), []);
-  const darkClear = colours(recipe(CSS, 'dark-clear')[0]);
+  const darkClear = colours(recipe(CSS, 'dark-clear')[0], 'dark');
   assert.ok(OBSIDIAN.every((o) => darkClear.some((c) => c.every((x, i) => x === o[i]))), 'the obsidian exception is still in use, or drop it');
 });
 

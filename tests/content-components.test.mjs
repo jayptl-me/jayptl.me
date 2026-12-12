@@ -282,7 +282,7 @@ test('pill links keep their text color on hover (global a:hover would hide it)',
   // The pill family owns this since the 2026-09-30 UI system round.
   const css = src('css/components/buttons.css');
   assert.match(css, /a\.pill-btn\.pill-btn--filled:hover,\na\.pill-btn\.pill-btn--filled:focus-visible \{\n    color: var\(--sf-accent-ink\);/);
-  assert.match(src('css/components/navbar.css'), /html\[data-theme="light"\] \.nav-cta-btn:hover \{\n    color: #ffffff;/);
+  assert.match(src('css/components/navbar.css'), /html\[data-theme="light"\] \.nav-cta-btn:hover \{\n    color: var\(--white\);/);
 });
 
 test('every class the new home sections use has a style rule', () => {

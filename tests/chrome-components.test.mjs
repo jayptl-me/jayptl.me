@@ -441,6 +441,16 @@ test('command deck: Enter on .deck-esc does not navigate and closes returning fo
   const escBtn = document.querySelector('.deck-esc');
   assert.equal(document.activeElement, input);
 
+  // .deck-esc accessible name starts with visible "Esc" text and includes close context (WCAG 2.5.3)
+  assert.equal(escBtn.hasAttribute('aria-label'), false, '.deck-esc must not override visible text with aria-label');
+  assert.equal(escBtn.getAttribute('aria-keyshortcuts'), 'Escape', '.deck-esc must declare aria-keyshortcuts="Escape"');
+  const escSrOnly = escBtn.querySelector('.sr-only');
+  assert.ok(escSrOnly, '.deck-esc must provide .sr-only context');
+  const escAccessibleName = escBtn.textContent.replace(/\s+/g, ' ').trim();
+  assert.ok(escAccessibleName.startsWith('Esc'), '.deck-esc accessible name must start with "Esc"');
+  assert.ok(escAccessibleName.includes('close command deck'), '.deck-esc accessible name must include "close command deck"');
+  assert.equal(escAccessibleName, 'Esc, close command deck');
+
   // Shift+Tab from input wraps to .deck-esc; Tab from .deck-esc wraps back to input
   input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
   assert.equal(document.activeElement, escBtn);

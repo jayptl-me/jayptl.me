@@ -73,13 +73,17 @@ class CustomCursor {
         // without input), never start the loop at all.
         this._firstMoveArmed = true;
         const onFirstMove = (e) => {
-            this.targetX = e.clientX;
-            this.targetY = e.clientY;
             if (this._idleCallback) {
                 try { cancelIdleCallback(this._idleCallback); } catch { /* noop */ }
                 this._idleCallback = null;
             }
             start();
+            this.currentX = this.targetX = e.clientX;
+            this.currentY = this.targetY = e.clientY;
+            this.followerX = e.clientX;
+            this.followerY = e.clientY;
+            this.setCursorVars(e.clientX, e.clientY);
+            this.setFollowerVars(e.clientX, e.clientY);
             this.kick();
             window.removeEventListener('mousemove', onFirstMove);
             this._firstMoveArmed = false;
@@ -458,8 +462,9 @@ class CustomCursor {
     }
 }
 
-// Auto-initialize when DOM is ready (gated: fine pointer, no touch, no reduced motion)
-document.addEventListener('DOMContentLoaded', () => {
+// Auto-initialize when DOM is ready (or immediately when lazy-loaded after load)
+const bootCursor = () => {
+    if (window.customCursor) return;
     let ok = true;
     try {
         if (('ontouchstart' in window) || navigator.maxTouchPoints > 0) ok = false;
@@ -475,6 +480,8 @@ document.addEventListener('DOMContentLoaded', () => {
             window.customCursor.setState(state);
         }
     };
-});
+};
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootCursor);
+else bootCursor();
 
 })();

@@ -13,6 +13,12 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { walkFilesSync } = require('./lib/fs-walk');
+const {
+  HOME_STYLE_PRELOAD,
+  PRIMARY_FONT_STACKS,
+  extractPreloads,
+  requiredFontPreloadsFor
+} = require('./font-preloads');
 
 const root = process.cwd();
 const dist = path.join(root, 'dist');
@@ -150,6 +156,104 @@ function checkFontDuplicates() {
   else warn(message);
 }
 
+function fontsInCssText(css) {
+  const fonts = new Set();
+  const re = /url\(\s*['"]?(\/assets\/fonts\/[^'")]+)['"]?\s*\)/g;
+  let match;
+  while ((match = re.exec(css))) fonts.add(match[1]);
+  return fonts;
+}
+
+function fallbackMetricViolations(css) {
+  const violations = [];
+  const faces = new Map();
+  const faceRe = /@font-face\s*\{([^{}]*)\}/g;
+  let match;
+  while ((match = faceRe.exec(css))) {
+    const body = match[1];
+    const fam = /font-family\s*:\s*([^;]+)/i.exec(body);
+    if (!fam) continue;
+    const name = fam[1].split(',')[0].trim().replace(/^["']|["']$/g, '');
+    faces.set(name, body);
+  }
+
+  for (const { token, fallback } of PRIMARY_FONT_STACKS) {
+    const tokenRe = new RegExp(`${token}\\s*:\\s*([^;}\\n]+)`);
+    const tokenMatch = tokenRe.exec(css);
+    if (!tokenMatch) {
+      violations.push(`missing ${token} custom property in dist/css/main.css`);
+      continue;
+    }
+    const families = tokenMatch[1]
+      .split(',')
+      .map((part) => part.trim().replace(/^["']|["']$/g, ''));
+    if (!families.includes(fallback)) {
+      violations.push(`${token} does not reference metric-adjusted fallback '${fallback}'`);
+    }
+    const body = faces.get(fallback);
+    if (!body) {
+      violations.push(`missing @font-face for '${fallback}'`);
+      continue;
+    }
+    if (!/local\(/i.test(body)) violations.push(`'${fallback}' missing local(...) src`);
+    for (const desc of ['size-adjust', 'ascent-override', 'descent-override', 'line-gap-override']) {
+      if (!new RegExp(`(?:^|[;\\s])${desc}\\s*:`, 'i').test(body)) {
+        violations.push(`'${fallback}' missing ${desc} descriptor`);
+      }
+    }
+  }
+  return violations;
+}
+
+function fontPreloadViolations(distDir, mainCss) {
+  const violations = [];
+  const declaredFonts = fontsInCssText(mainCss);
+  const htmlFiles = walkFilesSync(distDir, { extensions: ['.html'] });
+
+  for (const file of htmlFiles) {
+    const html = fs.readFileSync(file, 'utf8');
+    if (!/<head\b[^>]*>/i.test(html)) continue;
+    const rel = path.relative(distDir, file).split(path.sep).join('/');
+    const preloads = extractPreloads(html);
+    const fontPreloads = preloads.filter((p) => (p.as || '').toLowerCase() === 'font');
+    const fontHrefs = new Set(fontPreloads.map((p) => p.href));
+
+    for (const reqHref of requiredFontPreloadsFor(rel)) {
+      if (!fontHrefs.has(reqHref)) {
+        violations.push(`${rel}: missing required font preload ${reqHref}`);
+      }
+    }
+
+    for (const preload of fontPreloads) {
+      if (!preload.href) continue;
+      if (!declaredFonts.has(preload.href)) {
+        violations.push(`${rel}: preloaded font ${preload.href} is not declared in dist/css/main.css`);
+      }
+      if (!Object.prototype.hasOwnProperty.call(preload, 'crossorigin')) {
+        violations.push(`${rel}: font preload ${preload.href} missing crossorigin attribute`);
+      }
+    }
+
+    if (rel === 'index.html') {
+      const hasMainCssPreload = preloads.some(
+        (p) => (p.as || '').toLowerCase() === 'style' && p.href === HOME_STYLE_PRELOAD
+      );
+      if (!hasMainCssPreload) {
+        violations.push(`${rel}: missing style preload for ${HOME_STYLE_PRELOAD}`);
+      }
+    }
+  }
+  return violations;
+}
+
+function checkFontPreloadsAndFallbacks() {
+  const mainCssPath = path.join(dist, 'css', 'main.css');
+  if (!fs.existsSync(mainCssPath)) return;
+  const mainCss = fs.readFileSync(mainCssPath, 'utf8');
+  for (const msg of fontPreloadViolations(dist, mainCss)) fail(msg);
+  for (const msg of fallbackMetricViolations(mainCss)) fail(msg);
+}
+
 let failed = false;
 let warned = false;
 
@@ -224,6 +328,7 @@ function main() {
   }
 
   checkFontDuplicates();
+  checkFontPreloadsAndFallbacks();
 
   if (failed) {
     console.log('\nPERF_BUDGET_FAIL');
@@ -237,5 +342,6 @@ if (require.main === module) main();
 
 module.exports = {
   mediaBytesIn, MEDIA_MEASURED, MEDIA_WARN, MEDIA_CEILING,
-  MEDIA_FLOOR_WARN, MEDIA_FLOOR_CEILING
+  MEDIA_FLOOR_WARN, MEDIA_FLOOR_CEILING,
+  fontPreloadViolations, fallbackMetricViolations
 };

@@ -35,12 +35,13 @@
     <meta property="og:image" content="https://jayptl.me/assets/share-card.png">
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Jay Patel, software engineer: full-stack, mobile and applied AI. jayptl.me" />
+    <meta property="og:image:alt" content="Jay Patel, software engineer: full-stack, mobile and applied AI portfolio at jayptl.me" />
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Jay Patel, Software Engineer: Full-Stack, Mobile &amp; Applied AI | Gujarat, India">
     <meta name="twitter:description"
         content="Software engineer from Anand, Gujarat, India: full-stack, mobile, and applied AI. 31 shipped projects across Flutter, Next.js, AI, and backend systems.">
     <meta name="twitter:image" content="https://jayptl.me/assets/share-card.png">
+    <meta name="twitter:image:alt" content="Jay Patel, software engineer: full-stack, mobile and applied AI portfolio at jayptl.me" />
 
     <!-- Google Search Console Verification -->
     <meta name="google-site-verification" content="WRSBYcfmzOThZ42IcC3dColvfP6XC7D791PNuq87SC0">
@@ -160,6 +161,9 @@ try{new PerformanceObserver(function(l){l.getEntries().forEach(function(p){if(!s
                     "@id": "https://jayptl.me/#profilepage",
                     "url": "https://jayptl.me/",
                     "name": "Jay Patel, Software Engineer: Full-Stack, Mobile & Applied AI | Gujarat, India",
+                    "description": "Jay Patel is a software engineer from Anand, Gujarat, India, working across full-stack, mobile, and applied AI. 31 shipped projects across mobile (Flutter), full-stack web (Next.js/TypeScript/Bun), AI, and backend systems.",
+                    "inLanguage": "en",
+                    "dateModified": "2026-12-10",
                     "isPartOf": { "@id": "https://jayptl.me/#website" },
                     "mainEntity": { "@id": "https://jayptl.me/#person" }
                 },
@@ -294,7 +298,6 @@ try{new PerformanceObserver(function(l){l.getEntries().forEach(function(p){if(!s
             /* Light theme (default) */
             --theme-bg: var(--white);
             --theme-text: var(--gray-900);
-            --theme-primary: var(--primary-500);
             --theme-gradient-text: linear-gradient(135deg, var(--primary-600, #1e88e5), var(--accent-500, #00b8cc));
         }
 
@@ -346,7 +349,6 @@ try{new PerformanceObserver(function(l){l.getEntries().forEach(function(p){if(!s
             :root {
                 --theme-bg: var(--white);
                 --theme-text: var(--gray-900);
-                --theme-primary: var(--primary-500);
                 --theme-gradient-text: linear-gradient(135deg, var(--primary-700, #1976d2), var(--primary-500, #2196f3));
             }
 
@@ -365,9 +367,7 @@ try{new PerformanceObserver(function(l){l.getEntries().forEach(function(p){if(!s
         html[data-theme="light"] {
             --theme-bg: var(--white);
             --theme-text: var(--gray-900);
-            --theme-primary: var(--primary-500);
             --theme-gradient-text: linear-gradient(135deg, var(--primary-700, #1976d2), var(--primary-500, #2196f3));
-            --hud-label: var(--primary-600);
             --hud-readout: var(--neutral-800);
             --hud-bracket: var(--primary-500);
             /* Ensure RGB background value resets when switching from dark to light for translucent UI elements (e.g., preloader percentage chip) */
@@ -580,10 +580,10 @@ try{new PerformanceObserver(function(l){l.getEntries().forEach(function(p){if(!s
                 <div class="home-intro-copy">
                     <p class="hud-label">01 · <span class="sr-only">About</span></p>
                     <h2 id="introHeading" class="section-title">Full-stack, mobile, and applied AI, one engineer who <span data-ink="squiggle">ships the whole story</span>.</h2>
-                    <p class="home-intro-lead">I'm a full-stack engineer from Anand, Gujarat. I've shipped 31 projects across <span data-stack="typescript">TypeScript</span>, <span data-stack="flutter">Dart/Flutter</span>, <span data-stack="python">Python</span>, and <span data-stack="solidity">Solidity</span>, mobile, web, backend, and self-hosted infrastructure I run in a home lab.</p>
+                    <p class="home-intro-lead">I'm a full-stack engineer from Anand, Gujarat. I've shipped <span class="font-mono tabular-nums">31</span> projects across <span data-stack="typescript">TypeScript</span>, <span data-stack="flutter">Dart/Flutter</span>, <span data-stack="python">Python</span>, and <span data-stack="solidity">Solidity</span>, mobile, web, backend, and self-hosted infrastructure I run in a home lab.</p>
                     <p class="home-intro-more">If it ships, I can build it, design it, plan it, film it, and make the launch trailer for it.</p>
                     <div class="talk-chip home-intro-talk">
-                        <a class="talk-chip-book pill-btn pill-btn--filled" href="/book">Book 15 min</a>
+                        <a class="talk-chip-book pill-btn pill-btn--filled" href="/book"><span>Book <span class="font-mono tabular-nums">15</span> min</span></a>
                         <button class="talk-chip-copy pill-btn pill-btn--outline" type="button" data-copy="hello@jayptl.me">Copy email</button>
                     </div>
                     <ul class="links-row home-socials" aria-label="Elsewhere">
@@ -631,10 +631,10 @@ try{new PerformanceObserver(function(l){l.getEntries().forEach(function(p){if(!s
                         </summary>
                         <div class="role-body">
                             <ul>
-                                <li><strong>Genuinest, Founding Engineer (Contract)</strong>, Jan 2026 to present. Core Flutter app and a Bun + Hono API with JWT rotation and OpenAPI docs; led the move off high-cost cloud to Docker, Coolify, Traefik, and a 20TB MinIO cluster. <a href="/projects/genuinest">Case study</a></li>
-                                <li><strong>Swalook CRM, Full-Stack Developer</strong>, Jan 2026 to present. Ground-up overhaul into a Next.js 16 Turborepo; Bun + Hono + Drizzle on PostgreSQL with Redis and BullMQ; 35+ REST endpoints documented with OpenAPI. <a href="/projects/swalook">Case study</a></li>
-                                <li><strong>Aviz Health, Full-Stack Developer</strong>, Dec 2025 to present. Three Flutter apps and a Next.js 16 admin console on Bun + Hono + MongoDB; Agora video, Cashfree payments, Google Maps, ambulance SOS dispatch. Live on Google Play. <a href="/projects/aviz-health">Case study</a></li>
-                                <li><strong>Earlier clients</strong>: Aorta (hotel booking, 2024 to 2025), BhawBhaw (pet-services marketplace, 2024 to 2025), Niti Health (healthcare ERP, 2024), Dpizza Time (food ordering, 2023).</li>
+                                <li><strong>Genuinest, Founding Engineer (Contract)</strong>, Jan <span class="font-mono tabular-nums">2026</span> to present. Core Flutter app and a Bun + Hono API with JWT rotation and OpenAPI docs; led the move off high-cost cloud to Docker, Coolify, Traefik, and a <span class="font-mono tabular-nums">20TB</span> MinIO cluster. <a href="/projects/genuinest">Case study</a></li>
+                                <li><strong>Swalook CRM, Full-Stack Developer</strong>, Jan <span class="font-mono tabular-nums">2026</span> to present. Ground-up overhaul into a Next.js <span class="font-mono tabular-nums">16</span> Turborepo; Bun + Hono + Drizzle on PostgreSQL with Redis and BullMQ; <span class="font-mono tabular-nums">35+</span> REST endpoints documented with OpenAPI. <a href="/projects/swalook">Case study</a></li>
+                                <li><strong>Aviz Health, Full-Stack Developer</strong>, Dec <span class="font-mono tabular-nums">2025</span> to present. Three Flutter apps and a Next.js <span class="font-mono tabular-nums">16</span> admin console on Bun + Hono + MongoDB; Agora video, Cashfree payments, Google Maps, ambulance SOS dispatch. Live on Google Play. <a href="/projects/aviz-health">Case study</a></li>
+                                <li><strong>Earlier clients</strong>: Aorta (hotel booking, <span class="font-mono tabular-nums">2024</span> to <span class="font-mono tabular-nums">2025</span>), BhawBhaw (pet-services marketplace, <span class="font-mono tabular-nums">2024</span> to <span class="font-mono tabular-nums">2025</span>), Niti Health (healthcare ERP, <span class="font-mono tabular-nums">2024</span>), Dpizza Time (food ordering, <span class="font-mono tabular-nums">2023</span>).</li>
                             </ul>
                             <ul class="role-stack" aria-label="Stack">
                                 <li><span data-stack="flutter">Flutter</span></li>
@@ -654,13 +654,13 @@ try{new PerformanceObserver(function(l){l.getEntries().forEach(function(p){if(!s
                         </summary>
                         <div class="role-body">
                             <ul>
-                                <li>Built the platform from scratch: React 19, Vite, TypeScript, TanStack Query frontend on a Bun + Hono + Mongoose backend.</li>
-                                <li>Engineered Puppeteer scraping pipelines that seeded compliance data for 195 countries across payroll, benefits, tax, and entity formation.</li>
+                                <li>Built the platform from scratch: React <span class="font-mono tabular-nums">19</span>, Vite, TypeScript, TanStack Query frontend on a Bun + Hono + Mongoose backend.</li>
+                                <li>Engineered Puppeteer scraping pipelines that seeded compliance data for <span class="font-mono tabular-nums">195</span> countries across payroll, benefits, tax, and entity formation.</li>
                                 <li>Integrated Google Gemini for provider matching and compliance insights.</li>
                                 <li>Cut API latency with session token validation, Prometheus metrics, and Zod request validation; shipped consent-aware GA4 analytics.</li>
                             </ul>
                             <ul class="role-stack" aria-label="Stack">
-                                <li><span data-stack="react">React 19</span></li>
+                                <li><span data-stack="react">React <span class="font-mono tabular-nums">19</span></span></li>
                                 <li><span data-stack="typescript">TypeScript</span></li>
                                 <li><span data-stack="bun">Bun + Hono</span></li>
                                 <li><span data-stack="ai">Gemini</span></li>
@@ -701,10 +701,10 @@ try{new PerformanceObserver(function(l){l.getEntries().forEach(function(p){if(!s
                     </div>
                     <div class="work-deck-controls">
                         <div class="work-deck-pills" role="tablist" aria-label="Projects">
-                            <button type="button" class="work-deck-pill is-active" data-workdeck-pill role="tab" aria-selected="true" aria-label="Aviz Health">01</button>
-                            <button type="button" class="work-deck-pill" data-workdeck-pill role="tab" aria-selected="false" aria-label="Swalook CRM">02</button>
-                            <button type="button" class="work-deck-pill" data-workdeck-pill role="tab" aria-selected="false" aria-label="Genuinest">03</button>
-                            <button type="button" class="work-deck-pill" data-workdeck-pill role="tab" aria-selected="false" aria-label="Vini and Tini">04</button>
+                            <button type="button" class="work-deck-pill is-active" data-workdeck-pill role="tab" aria-selected="true" aria-label="01 Aviz Health">01</button>
+                            <button type="button" class="work-deck-pill" data-workdeck-pill role="tab" aria-selected="false" aria-label="02 Swalook CRM">02</button>
+                            <button type="button" class="work-deck-pill" data-workdeck-pill role="tab" aria-selected="false" aria-label="03 Genuinest">03</button>
+                            <button type="button" class="work-deck-pill" data-workdeck-pill role="tab" aria-selected="false" aria-label="04 Vini and Tini">04</button>
                         </div>
                     </div>
                 </div>
@@ -718,11 +718,11 @@ try{new PerformanceObserver(function(l){l.getEntries().forEach(function(p){if(!s
                             <div class="work-deck-caption">
                                 <p class="work-deck-kicker">Live on Play</p>
                                 <h3 class="work-deck-title"><a href="/projects/aviz-health">Aviz Health</a></h3>
-                                <p class="work-deck-tagline">A connected healthcare ecosystem: three Flutter apps, a Next.js 16 mission control and a Bun + Hono backend for near-instant bookings and ambulance SOS dispatch.</p>
+                                <p class="work-deck-tagline">A connected healthcare ecosystem: three Flutter apps, a Next.js <span class="font-mono tabular-nums">16</span> mission control and a Bun + Hono backend for near-instant bookings and ambulance SOS dispatch.</p>
                                 <p class="work-deck-when"><time datetime="2025-12">Dec 2025 to now</time></p>
                             </div>
                         </article>
-                        <article class="work-deck-sheet" data-workdeck-sheet data-side="next" data-title="Swalook CRM" data-when="Jan 2026 to now" style="--workdeck-shot-position: 50% 30%;">
+                        <article class="work-deck-sheet" data-workdeck-sheet data-side="next" data-title="Swalook CRM" data-when="Jan 2026 to now" style="--workdeck-shot-position: 50% 30%;" inert>
                             <div class="work-deck-shot"><div class="work-deck-shot-move" data-workdeck-shot-move><img src="/assets/case-studies/swalook-crm/deck/billing-demo.webp" width="2000" height="1256" alt="Swalook CRM: the salon billing screen" loading="lazy" decoding="async"></div></div>
                             <span class="work-deck-shade" data-workdeck-shade aria-hidden="true"></span>
                             <span class="work-deck-spine work-deck-spine--prev" aria-hidden="true"></span>
@@ -730,11 +730,11 @@ try{new PerformanceObserver(function(l){l.getEntries().forEach(function(p){if(!s
                             <div class="work-deck-caption">
                                 <p class="work-deck-kicker">In production</p>
                                 <h3 class="work-deck-title"><a href="/projects/swalook">Swalook CRM</a></h3>
-                                <p class="work-deck-tagline">A ground-up overhaul of an enterprise salon platform: a Next.js 16 monorepo, 35+ documented API endpoints, Redis caching and a Flutter app with AR previews.</p>
+                                <p class="work-deck-tagline">A ground-up overhaul of an enterprise salon platform: a Next.js <span class="font-mono tabular-nums">16</span> monorepo, <span class="font-mono tabular-nums">35+</span> documented API endpoints, Redis caching and a Flutter app with AR previews.</p>
                                 <p class="work-deck-when"><time datetime="2026-01">Jan 2026 to now</time></p>
                             </div>
                         </article>
-                        <article class="work-deck-sheet" data-workdeck-sheet data-side="next" data-title="Genuinest" data-when="Jan 2026 to now" style="--workdeck-shot-position: 50% 50%;">
+                        <article class="work-deck-sheet" data-workdeck-sheet data-side="next" data-title="Genuinest" data-when="Jan 2026 to now" style="--workdeck-shot-position: 50% 50%;" inert>
                             <div class="work-deck-shot"><div class="work-deck-shot-move" data-workdeck-shot-move><img src="/assets/case-studies/genuinest/deck/app-screens.jpg" width="2080" height="1200" alt="Genuinest: the community commerce app screens" loading="lazy" decoding="async"></div></div>
                             <span class="work-deck-shade" data-workdeck-shade aria-hidden="true"></span>
                             <span class="work-deck-spine work-deck-spine--prev" aria-hidden="true"></span>
@@ -742,11 +742,11 @@ try{new PerformanceObserver(function(l){l.getEntries().forEach(function(p){if(!s
                             <div class="work-deck-caption">
                                 <p class="work-deck-kicker">Founding engineer, contract</p>
                                 <h3 class="work-deck-title"><a href="/projects/genuinest">Genuinest</a></h3>
-                                <p class="work-deck-tagline">A Flutter product on Bun + Hono, then moved off big cloud bills to Docker, Coolify, Traefik and a 20TB self-hosted MinIO cluster.</p>
+                                <p class="work-deck-tagline">A Flutter product on Bun + Hono, then moved off big cloud bills to Docker, Coolify, Traefik and a <span class="font-mono tabular-nums">20TB</span> self-hosted MinIO cluster.</p>
                                 <p class="work-deck-when"><time datetime="2026-01">Jan 2026 to now</time></p>
                             </div>
                         </article>
-                        <article class="work-deck-sheet" data-workdeck-sheet data-side="next" data-title="Vini and Tini" data-when="2026" style="--workdeck-shot-position: 50% 50%;">
+                        <article class="work-deck-sheet" data-workdeck-sheet data-side="next" data-title="Vini and Tini" data-when="2026" style="--workdeck-shot-position: 50% 50%;" inert>
                             <div class="work-deck-shot"><div class="work-deck-shot-move" data-workdeck-shot-move><img src="/assets/case-studies/vini-tini/deck/model-card.jpg" width="2080" height="1200" alt="Vini and Tini: the model card" loading="lazy" decoding="async"></div></div>
                             <span class="work-deck-shade" data-workdeck-shade aria-hidden="true"></span>
                             <span class="work-deck-spine work-deck-spine--prev" aria-hidden="true"></span>
@@ -754,13 +754,13 @@ try{new PerformanceObserver(function(l){l.getEntries().forEach(function(p){if(!s
                             <div class="work-deck-caption">
                                 <p class="work-deck-kicker">On HuggingFace</p>
                                 <h3 class="work-deck-title"><a href="/projects/vini-tini">Vini &amp; Tini</a></h3>
-                                <p class="work-deck-tagline">Two small language models trained from scratch: Vini, a BitNet b1.58 edge assistant, and Tini, a dense TypeScript coder.</p>
+                                <p class="work-deck-tagline">Two small language models trained from scratch: Vini, a BitNet b<span class="font-mono tabular-nums">1.58</span> edge assistant, and Tini, a dense TypeScript coder.</p>
                                 <p class="work-deck-when"><time datetime="2026">2026</time></p>
                             </div>
                         </article>
                     </div>
                 </div>
-                <p class="work-deck-live" data-workdeck-live role="status" aria-live="polite">Aviz Health, sheet 1 of 4, Dec 2025 to now</p>
+                <p class="work-deck-live font-mono tabular-nums" data-workdeck-live role="status" aria-live="polite">Aviz Health, sheet 1 of 4, Dec 2025 to now</p>
                 <div class="work-deck-foot"><a class="work-all-link" href="/projects">View the full project index</a></div>
             </div>
         </section>
@@ -790,7 +790,7 @@ try{new PerformanceObserver(function(l){l.getEntries().forEach(function(p){if(!s
                 <p class="hud-label">05 · <span class="sr-only">Shipping cadence</span></p>
                 <h2 id="cadenceHeading" class="section-title">Shipping cadence</h2>
                 <figure class="commit-field" data-component="commit-field">
-                    <figcaption>GitHub contributions over the last 12 months, from <a href="https://github.com/jayptl-me" target="_blank" rel="noopener noreferrer">github.com/jayptl-me</a>, saved when the site was built.</figcaption>
+                    <figcaption>GitHub contributions over the last <span class="font-mono tabular-nums">12</span> months, from <a href="https://github.com/jayptl-me" target="_blank" rel="noopener noreferrer">github.com/jayptl-me</a>, saved when the site was built.</figcaption>
                 </figure>
             </div>
         </section>
@@ -817,7 +817,7 @@ try{new PerformanceObserver(function(l){l.getEntries().forEach(function(p){if(!s
                 <p class="home-closing-lede">Open to full-time roles, contract builds, and forward deployed engineering. Based in Anand, India, working in IST.</p>
                 <p class="hand hand--md home-closing-note">fifteen minutes, no slides <span data-ink="loop-arrow"></span></p>
                 <div class="talk-chip home-closing-chip">
-                    <a class="talk-chip-book pill-btn pill-btn--filled clay-glare" href="/book" data-pull>Book 15 min</a>
+                    <a class="talk-chip-book pill-btn pill-btn--filled clay-glare" href="/book" data-pull><span>Book <span class="font-mono tabular-nums">15</span> min</span></a>
                     <button class="talk-chip-copy pill-btn pill-btn--outline" type="button" data-copy="hello@jayptl.me">Copy email</button>
                 </div>
             </div>

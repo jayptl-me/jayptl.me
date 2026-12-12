@@ -43,17 +43,27 @@ const possibleOf = (ranges) => ranges.reduce((s, r) => s + (r.to - r.from + 1), 
 
 function createUptimeStore(redis) {
   /**
-   * Heartbeats for several windows at once: every BITCOUNT in one
+   * Heartbeats for several windows at once: every unique BITCOUNT in one
    * pipeline, one round trip however many days are asked for.
    */
   async function minutesMany(windows) {
     const groups = windows.map(([fromMs, toMs, sinceMs]) => minuteRanges(fromMs, toMs, sinceMs));
-    const flat = groups.flat();
-    const counts = flat.length ? await redis.pipeline(flat.map((r) => ['BITCOUNT', r.key, r.from, r.to, 'BIT'])) : [];
-    let i = 0;
-    return groups.map((ranges) => {
+    const unique = [];
+    const indexByRange = new Map();
+    const groupIndices = groups.map((ranges) => ranges.map((r) => {
+      const id = `${r.key}:${r.from}:${r.to}`;
+      let idx = indexByRange.get(id);
+      if (idx === undefined) {
+        idx = unique.length;
+        indexByRange.set(id, idx);
+        unique.push(r);
+      }
+      return idx;
+    }));
+    const counts = unique.length ? await redis.pipeline(unique.map((r) => ['BITCOUNT', r.key, r.from, r.to, 'BIT'])) : [];
+    return groups.map((ranges, g) => {
       let up = 0;
-      for (let k = 0; k < ranges.length; k++) up += Number(counts[i++]) || 0;
+      for (const idx of groupIndices[g]) up += Number(counts[idx]) || 0;
       return { up, possible: possibleOf(ranges) };
     });
   }

@@ -1,0 +1,61 @@
+/* ==========================================================================
+   METRIC-ADJUSTED FALLBACK FONT FACES
+   System-local fallback faces tuned to match the advance width and vertical
+   metrics (ascent, descent, line-gap) of the five self-hosted Engineer Notebook
+   and hero webfonts so font-display: swap transitions without layout shifts.
+   ========================================================================== */
+
+@font-face {
+  font-family: 'space-grotesk-fallback';
+  font-style: normal;
+  font-weight: 400 700;
+  src: local('Arial'), local('Helvetica Neue'), local('Liberation Sans'), local('DejaVu Sans');
+  size-adjust: 104.24%;
+  ascent-override: 94.01%;
+  descent-override: 27.82%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'plex-sans-fallback';
+  font-style: normal;
+  font-weight: 400 700;
+  src: local('Arial'), local('Helvetica Neue'), local('Liberation Sans'), local('DejaVu Sans');
+  size-adjust: 99.4%;
+  ascent-override: 103.62%;
+  descent-override: 28.17%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'plex-mono-fallback';
+  font-style: normal;
+  font-weight: 400 700;
+  src: local('Courier New'), local('Liberation Mono'), local('DejaVu Sans Mono'), local('Menlo'), local('Consolas');
+  size-adjust: 99.98%;
+  ascent-override: 103.02%;
+  descent-override: 28%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'audiowide-fallback';
+  font-style: normal;
+  font-weight: 400;
+  src: local('Arial'), local('Helvetica Neue'), local('Liberation Sans'), local('DejaVu Sans');
+  size-adjust: 123.55%;
+  ascent-override: 80.13%;
+  descent-override: 23.47%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'architects-daughter-fallback';
+  font-style: normal;
+  font-weight: 400;
+  src: local('Arial'), local('Helvetica Neue'), local('Liberation Sans'), local('DejaVu Sans');
+  size-adjust: 102.25%;
+  ascent-override: 96.82%;
+  descent-override: 39.12%;
+  line-gap-override: 0%;
+}

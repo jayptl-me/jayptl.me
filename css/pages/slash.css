@@ -74,7 +74,7 @@
 
 .slash-list .ink--check {
     color: var(--doodle-line);
-    margin-right: 4px;
+    margin-right: var(--space-1);
 }
 
 .slash-page .commit-field,
@@ -87,7 +87,7 @@
 @media (max-width: 599.98px) {
     .slash-facts > div {
         grid-template-columns: 1fr;
-        gap: 2px;
+        gap: var(--space-1);
     }
 }
 
@@ -132,7 +132,7 @@
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
     margin-inline: calc(-1 * var(--page-gutter, 16px));
-    padding: 2px var(--page-gutter, 16px) 6px;
+    padding: var(--space-1) var(--page-gutter, 16px) var(--space-2);
 }
 
 .slot-days::-webkit-scrollbar {
@@ -179,9 +179,9 @@
     display: grid;
     justify-items: center;
     align-content: center;
-    gap: 2px;
+    gap: var(--space-1);
     min-height: var(--pick-h);
-    padding: 8px 12px;
+    padding: var(--space-2) var(--space-4);
     border: 1px solid var(--sf-border);
     border-radius: 14px;
     background: var(--sf-pill);
@@ -288,14 +288,14 @@ input:disabled + .day-pill {
 
 .book-label {
     display: grid;
-    gap: 6px;
+    gap: var(--space-2);
     font-weight: 500;
 }
 
 .book-label input,
 .book-label textarea {
     min-height: 48px;
-    padding: 10px 12px;
+    padding: var(--space-2) var(--space-4);
     border: 1px solid var(--sf-border);
     border-radius: 10px;
     background: var(--theme-bg);

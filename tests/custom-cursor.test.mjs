@@ -60,15 +60,27 @@ test('main.css wires the cursor sheet and the built css carries its rules', () =
   assert.match(built, /\.custom-cursor\b/, 'built css/main.css must contain the cursor rules');
 });
 
-test('every page wires custom-cursor.js and loads it through the built shell bundle', () => {
-  // Wiring is a source fact: built HTML pages replace the 28 shared deferred
-  // shell scripts with /js/shell.bundle.js, which carries custom-cursor.js.
+test('every page wires custom-cursor.js and lazy-loads it through the built shell bundle', () => {
+  // Source HTML pages keep individual <script defer> tags for local dev/tests;
+  // built HTML pages load /js/shell.bundle.js, which lazy-loads
+  // /js/components/custom-cursor.js on first fine-pointer mousemove.
   assert.ok(PAGES.length >= 12, 'page list must stay comprehensive');
   const bundlePath = path.join(dist, 'js/shell.bundle.js');
   assert.ok(fs.existsSync(bundlePath), 'dist/js/shell.bundle.js must exist');
   const bundle = read('js/shell.bundle.js');
-  assert.match(bundle, /\bcustomCursor\b/, 'built dist/js/shell.bundle.js must contain custom-cursor.js');
-  assert.match(bundle, /\bsetCursorState\b/, 'built dist/js/shell.bundle.js must expose setCursorState');
+  assert.match(
+    bundle,
+    /custom-cursor\.js/,
+    'built dist/js/shell.bundle.js must carry the lazy loader for custom-cursor.js'
+  );
+  assert.doesNotMatch(
+    bundle,
+    /cursor-follower/,
+    'built dist/js/shell.bundle.js must not eagerly bundle custom-cursor.js'
+  );
+  const cursorAsset = read('js/components/custom-cursor.js');
+  assert.match(cursorAsset, /\bcustomCursor\b/, 'dist/js/components/custom-cursor.js must expose customCursor');
+  assert.match(cursorAsset, /\bsetCursorState\b/, 'dist/js/components/custom-cursor.js must expose setCursorState');
 
   for (const page of PAGES) {
     const sourceHtml = fs.readFileSync(path.join(root, page), 'utf8');

@@ -326,6 +326,7 @@
                 // Portal the panel onto body so ancestor backdrop-filter and
                 // mobile drawer clipping on #glassNav never trap fixed layout.
                 document.body.appendChild(panel);
+                if (window.Gel) window.Gel.scan(btn);
                 sync(btn, panel);
                 return true;
             } catch { /* fall through to floating */ }
@@ -337,6 +338,7 @@
             panel.classList.add('audio-panel--floating');
             document.body.appendChild(btn);
             document.body.appendChild(panel);
+            if (window.Gel) window.Gel.scan(btn);
             sync(btn, panel);
             return true;
         } catch {

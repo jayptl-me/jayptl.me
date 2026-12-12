@@ -13,15 +13,22 @@ html.rsheet-open body {
   overflow: hidden;
 }
 
-/* What shows around the sunk page: deep blue in light, black in dark */
+/* What shows around the sunk page: deep bezel in light, black in dark */
 html.rsheet-open,
 html.rsheet-open body {
-  background: #0f1b2a;
+  background: var(--sf-bezel);
 }
 
 html[data-theme="dark"].rsheet-open,
 html[data-theme="dark"].rsheet-open body {
-  background: #000000;
+  background: var(--black);
+}
+
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]).rsheet-open,
+  html:not([data-theme="light"]).rsheet-open body {
+    background: var(--black);
+  }
 }
 
 /* The page behind: main, the site footer and the navbar */
@@ -102,8 +109,8 @@ html.rsheet-dragging .edge-blur {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 20px 16px 12px;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-4) var(--space-4);
   border-bottom: 1px solid var(--sf-border);
   touch-action: none;
   cursor: grab;
@@ -119,7 +126,7 @@ html.rsheet-dragging .edge-blur {
   left: 50%;
   width: 40px;
   height: 5px;
-  margin-left: -20px;
+  margin-left: calc(var(--space-10) * -0.5);
   border-radius: var(--rounded-sm);
   background: var(--sf-text-dim);
   opacity: 0.5;
@@ -142,11 +149,18 @@ html.rsheet-dragging .edge-blur {
   flex: 1;
   overflow: auto;
   overscroll-behavior: contain;
-  background: #ffffff;
+  background: var(--theme-bg);
 }
 
-.rsheet-body[data-theme="dark"] {
-  background: #0b1219;
+.rsheet-body[data-theme="dark"],
+html[data-theme="dark"] .rsheet-body {
+  background: var(--sf-bezel);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .rsheet-body {
+    background: var(--sf-bezel);
+  }
 }
 
 .rsheet-body:focus-visible {

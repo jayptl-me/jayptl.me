@@ -2,8 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const {
+  BASE_FONT_PRELOADS,
+  HOME_FONT_PRELOADS,
+  HOME_STYLE_PRELOAD,
+  extractPreloads,
+  injectPreloadsIntoHtml
+} = require('../scripts/font-preloads.js');
+const {
+  fontPreloadViolations,
+  fallbackMetricViolations
+} = require('../scripts/perf-budget.js');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const fontDir = path.join(root, 'assets', 'fonts');
@@ -349,4 +364,89 @@ test('font faces: a declared weight range reads as one face', () => {
   assert.deepEqual(faces, [
     { family: 'plex-sans', min: 400, max: 700, file: '/assets/fonts/plex-sans-400-700.woff2' }
   ]);
+});
+
+test('font preloads: every built HTML page with <head> carries critical font preloads and homepage preloads main.css', () => {
+  const distDir = path.join(root, 'dist');
+  const mainCss = fs.readFileSync(path.join(distDir, 'css', 'main.css'), 'utf8');
+  const htmlFiles = walk(distDir, /\.html$/);
+  const withHead = htmlFiles.filter((file) => /<head\b[^>]*>/i.test(fs.readFileSync(file, 'utf8')));
+  assert.ok(withHead.length >= 50, `expected built HTML pages in dist/, got ${withHead.length}`);
+
+  assert.deepEqual(fontPreloadViolations(distDir, mainCss), []);
+
+  // Secondary faces must stay unpreloaded so they load on demand.
+  const secondary = new Set([
+    '/assets/fonts/architects-daughter-400.woff2',
+    '/assets/fonts/plex-mono-600.woff2'
+  ]);
+  for (const file of withHead) {
+    const html = fs.readFileSync(file, 'utf8');
+    const rel = path.relative(distDir, file).split(path.sep).join('/');
+    const preloads = extractPreloads(html);
+    const fontPreloads = preloads.filter((p) => (p.as || '').toLowerCase() === 'font');
+    const expected = rel === 'index.html' ? HOME_FONT_PRELOADS : BASE_FONT_PRELOADS;
+    assert.deepEqual(
+      fontPreloads.map((p) => p.href).sort(),
+      expected.slice().sort(),
+      `${rel}: unexpected preloaded font set`
+    );
+    for (const p of fontPreloads) {
+      assert.equal(p.type, 'font/woff2', `${rel}: ${p.href} missing type="font/woff2"`);
+      assert.ok(Object.prototype.hasOwnProperty.call(p, 'crossorigin'), `${rel}: ${p.href} missing crossorigin`);
+      assert.ok(!secondary.has(p.href), `${rel}: secondary font ${p.href} should not be preloaded`);
+    }
+  }
+
+  const homeHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+  const homeStylePreloads = extractPreloads(homeHtml).filter(
+    (p) => (p.as || '').toLowerCase() === 'style' && p.href === HOME_STYLE_PRELOAD
+  );
+  assert.equal(homeStylePreloads.length, 1, 'dist/index.html must preload /css/main.css as style');
+});
+
+test('font preloads: injector is idempotent and skips non-HTML documents without <head>', () => {
+  const sample = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>T</title></head><body></body></html>';
+  const once = injectPreloadsIntoHtml(sample, { isHome: true });
+  assert.equal(once.injected, 4);
+  const twice = injectPreloadsIntoHtml(once.html, { isHome: true });
+  assert.equal(twice.injected, 0);
+  assert.equal(twice.html, once.html);
+
+  const verification = 'google-site-verification: googlee57e004af9024243.html\n';
+  const skipped = injectPreloadsIntoHtml(verification, { isHome: false });
+  assert.equal(skipped.injected, 0);
+  assert.equal(skipped.html, verification);
+});
+
+test('font preloads, negative control: missing critical preload or unknown font URL is caught', (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'font-preload-neg-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const mainCss = "@font-face{font-family:'plex-sans';src:url('/assets/fonts/plex-sans-400.woff2')}@font-face{font-family:'space-grotesk';src:url('/assets/fonts/space-grotesk-400.woff2')}";
+
+  fs.writeFileSync(
+    path.join(tmp, 'about.html'),
+    '<!DOCTYPE html><html><head><meta charset="UTF-8"><link rel="preload" href="/assets/fonts/ghost-900.woff2" as="font" type="font/woff2" crossorigin></head><body></body></html>'
+  );
+
+  const violations = fontPreloadViolations(tmp, mainCss);
+  assert.ok(violations.some((v) => v.includes('missing required font preload /assets/fonts/plex-sans-400.woff2')));
+  assert.ok(violations.some((v) => v.includes('missing required font preload /assets/fonts/space-grotesk-400.woff2')));
+  assert.ok(violations.some((v) => v.includes('ghost-900.woff2 is not declared in dist/css/main.css')));
+});
+
+test('font fallbacks: source and built CSS define metric-adjusted fallbacks for every primary font stack', () => {
+  const sourceCombined =
+    fs.readFileSync(path.join(root, 'css', 'base', 'fonts-fallbacks.css'), 'utf8') +
+    '\n' +
+    fs.readFileSync(path.join(root, 'css', 'base', 'fonts.css'), 'utf8');
+  assert.deepEqual(fallbackMetricViolations(sourceCombined), []);
+
+  const builtMainCss = fs.readFileSync(path.join(root, 'dist', 'css', 'main.css'), 'utf8');
+  assert.deepEqual(fallbackMetricViolations(builtMainCss), []);
+
+  // Negative control: dropping size-adjust from a fallback face is caught.
+  const broken = sourceCombined.replace(/size-adjust:\s*99\.4%;/, '');
+  const violations = fallbackMetricViolations(broken);
+  assert.ok(violations.some((v) => v.includes("'plex-sans-fallback' missing size-adjust")));
 });

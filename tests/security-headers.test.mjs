@@ -19,8 +19,16 @@ const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist');
 const headers = require('../scripts/security-headers.js');
-const { SECURITY_HEADERS, CONTENT_SECURITY_POLICY, META_CONTENT_SECURITY_POLICY } = headers;
+const {
+  SECURITY_HEADERS,
+  CONTENT_SECURITY_POLICY,
+  META_CONTENT_SECURITY_POLICY,
+  PRELOADER_SCRIPT_HASH,
+  THEME_SCRIPT_HASH,
+  THEME_INLINE_SCRIPT
+} = headers;
 const { checkInlineScriptHashes } = require('../scripts/validate.js');
+const { minify_sync: minifyJsSync } = require('terser');
 
 function builtHtml(dir = dist) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -57,21 +65,37 @@ const policyHashes = (policy) => scriptSrc(policy).filter((s) => /^'sha(256|384|
 
 const SOURCE_HOME = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const SOURCE_HOME_SCRIPTS = inlineScripts(SOURCE_HOME);
+const SOURCE_THEME_MINIFIED = minifyJsSync(
+  fs.readFileSync(path.join(root, 'js/theme-detection.js'), 'utf8').replace(/\r\n?/g, '\n'),
+  {
+    compress: { dead_code: true, drop_console: false, drop_debugger: true, pure_funcs: ['console.debug'], passes: 2 },
+    mangle: { safari10: true },
+    format: { comments: false },
+    sourceMap: false
+  }
+).code;
 
-// What a built page may carry: only the home page has an inline script, exactly one,
-// and its hash must be in the policy's script-src.
+// What a built page may carry:
+// - index.html: exactly one inline script, matching the home preloader hash.
+// - every other page: at most one inline script, matching the minified subpage theme hash.
 function pageViolations(rel, html, policy) {
   const v = [];
   const scripts = inlineScripts(html);
   const allowed = policyHashes(policy);
+  const homeHash = sha256(SOURCE_HOME_SCRIPTS[0]);
+  const themeHash = sha256(SOURCE_THEME_MINIFIED);
   if (rel === 'index.html') {
     if (scripts.length !== 1) v.push(`${rel}: ${scripts.length} inline scripts, exactly one (the preloader hold) is allowed`);
-  } else if (scripts.length) {
-    v.push(`${rel}: ${scripts.length} inline script(s); only the home preloader script is allowed (D-81)`);
-  }
-  for (const body of scripts) {
-    const hash = sha256(body);
-    if (!allowed.includes(hash)) v.push(`${rel}: inline script ${hash} is not in script-src`);
+    for (const body of scripts) {
+      const hash = sha256(body);
+      if (hash !== homeHash || !allowed.includes(hash)) v.push(`${rel}: inline script ${hash} is not in script-src for index.html`);
+    }
+  } else {
+    if (scripts.length > 1) v.push(`${rel}: ${scripts.length} inline scripts; at most one (the hashed theme script) is allowed`);
+    for (const body of scripts) {
+      const hash = sha256(body);
+      if (hash !== themeHash || !allowed.includes(hash)) v.push(`${rel}: inline script ${hash} is not allowed on subpages`);
+    }
   }
   if (/\son[a-z]+="/i.test(html)) v.push(`${rel}: inline event handler, which the CSP blocks`);
   return v;
@@ -129,6 +153,16 @@ test('.htaccess matches the shared security headers', () => {
       `.htaccess ${name} differs from scripts/security-headers.js`
     );
   }
+  assert.match(
+    file,
+    /RewriteCond %\{HTTPS\} off\r?\n\s*RewriteRule \^\(\.\*\)\$ https:\/\/jayptl\.me%\{REQUEST_URI\} \[L,R=301\]/,
+    '.htaccess must redirect HTTP traffic to canonical https://jayptl.me%{REQUEST_URI}'
+  );
+  assert.doesNotMatch(
+    file,
+    /RewriteRule[^\n]*%\{HTTP_HOST\}/,
+    '.htaccess must not reflect %{HTTP_HOST} in a RewriteRule'
+  );
 });
 
 test('dist/.htaccess carries every shared security header', () => {
@@ -139,6 +173,16 @@ test('dist/.htaccess carries every shared security header', () => {
       `dist/.htaccess ${name} differs from scripts/security-headers.js`
     );
   }
+  assert.match(
+    file,
+    /RewriteCond %\{HTTPS\} off\r?\n\s*RewriteRule \^\(\.\*\)\$ https:\/\/jayptl\.me%\{REQUEST_URI\} \[L,R=301\]/,
+    'dist/.htaccess must redirect HTTP traffic to canonical https://jayptl.me%{REQUEST_URI}'
+  );
+  assert.doesNotMatch(
+    file,
+    /RewriteRule[^\n]*%\{HTTP_HOST\}/,
+    'dist/.htaccess must not reflect %{HTTP_HOST} in a RewriteRule'
+  );
 });
 
 test('CSP has no unsafe-inline or unsafe-eval for scripts', () => {
@@ -148,30 +192,61 @@ test('CSP has no unsafe-inline or unsafe-eval for scripts', () => {
   assert.doesNotMatch(META_CONTENT_SECURITY_POLICY, /frame-ancestors/);
 });
 
-test('CSP allows exactly one inline script hash: the home preloader script as written in index.html', () => {
+test('CSP allows exactly two inline script hashes: the home preloader script and the minified subpage theme script', () => {
   assert.equal(SOURCE_HOME_SCRIPTS.length, 1, 'index.html must carry exactly one inline script');
-  const expected = sha256(SOURCE_HOME_SCRIPTS[0]);
-  assert.deepEqual(policyHashes(CONTENT_SECURITY_POLICY), [expected], `script-src must list ${expected} and no other hash`);
-  assert.deepEqual(policyHashes(META_CONTENT_SECURITY_POLICY), [expected]);
+  const expectedHome = sha256(SOURCE_HOME_SCRIPTS[0]);
+  const expectedTheme = sha256(SOURCE_THEME_MINIFIED);
+  assert.equal(PRELOADER_SCRIPT_HASH, expectedHome);
+  assert.equal(THEME_SCRIPT_HASH, expectedTheme);
+  assert.equal(THEME_INLINE_SCRIPT, SOURCE_THEME_MINIFIED);
+  assert.deepEqual(
+    policyHashes(CONTENT_SECURITY_POLICY),
+    [expectedHome, expectedTheme],
+    `script-src must list ${expectedHome} and ${expectedTheme} and no other hash`
+  );
+  assert.deepEqual(policyHashes(META_CONTENT_SECURITY_POLICY), [expectedHome, expectedTheme]);
 });
 
-test('every built page carries the CSP meta tag; only the home page has an inline script, and it is the hashed one', () => {
+test('every built page carries the CSP meta tag and only its permitted hashed inline script; all 52 subpages inline theme detection before main.css', () => {
   const pages = builtHtml().filter((file) => /<head[^>]*>/i.test(fs.readFileSync(file, 'utf8')));
   assert.ok(pages.length > 10);
   const problems = [];
+  let subpageCount = 0;
   for (const file of pages) {
     const html = fs.readFileSync(file, 'utf8');
     const rel = path.relative(dist, file).split(path.sep).join('/');
     if (!html.includes(`content="${META_CONTENT_SECURITY_POLICY}"`)) problems.push(`${rel} is missing the CSP meta tag`);
+    if (/<script\b[^>]*\bsrc=["']?\/js\/theme-detection\.js["']?/i.test(html)) {
+      problems.push(`${rel} still loads external /js/theme-detection.js`);
+    }
     problems.push(...pageViolations(rel, html, CONTENT_SECURITY_POLICY));
+    if (rel !== 'index.html' && !rel.startsWith('assets/resumes/html/')) {
+      subpageCount += 1;
+      const headEnd = html.search(/<\/head>/i);
+      const head = html.slice(0, headEnd);
+      const scripts = inlineScripts(head);
+      if (scripts.length !== 1) {
+        problems.push(`${rel}: expected 1 inline theme script in <head>, found ${scripts.length}`);
+      } else {
+        const scriptPos = head.indexOf(scripts[0]);
+        const mainCssPos = head.search(/<link\b[^>]*\brel=["']?stylesheet["']?[^>]*\bhref=["']?\/css\/main\.css["']?[^>]*>|<link\b[^>]*\bhref=["']?\/css\/main\.css["']?[^>]*\brel=["']?stylesheet["']?[^>]*>/i);
+        if (mainCssPos < 0) problems.push(`${rel}: missing /css/main.css stylesheet in <head>`);
+        else if (scriptPos > mainCssPos) problems.push(`${rel}: inline theme script appears after /css/main.css`);
+      }
+    }
   }
+  assert.equal(subpageCount, 52, `expected 52 built subpages, found ${subpageCount}`);
   assert.deepEqual(problems, []);
 });
 
-test('the built home script is byte-identical to the source script (the minifier leaves it alone)', () => {
-  const built = inlineScripts(fs.readFileSync(path.join(dist, 'index.html'), 'utf8'));
-  assert.equal(built.length, 1);
-  assert.equal(sha256(built[0]), sha256(SOURCE_HOME_SCRIPTS[0]));
+test('the built home and subpage inline scripts are byte-identical to their hashed sources (the minifier leaves them alone)', () => {
+  const builtHome = inlineScripts(fs.readFileSync(path.join(dist, 'index.html'), 'utf8'));
+  assert.equal(builtHome.length, 1);
+  assert.equal(sha256(builtHome[0]), sha256(SOURCE_HOME_SCRIPTS[0]));
+
+  const builtAbout = inlineScripts(fs.readFileSync(path.join(dist, 'about/index.html'), 'utf8'));
+  assert.equal(builtAbout.length, 1);
+  assert.equal(sha256(builtAbout[0]), sha256(SOURCE_THEME_MINIFIED));
 });
 
 test('the deploy gate (scripts/validate.js) re-hashes what ships and finds the built dist clean', () => {
@@ -208,24 +283,56 @@ test('negative control: a one-character change to the home script fails the hash
   assert.ok(headers.inlineScriptViolations('index.html', SOURCE_HOME.replace(body, edited)).some((x) => /not allowed/.test(x)));
 });
 
+test('negative control: a one-character change, duplicate, or unhashed subpage inline script fails the deploy gate', () => {
+  const aboutHtml = fs.readFileSync(path.join(dist, 'about/index.html'), 'utf8');
+  const [body] = inlineScripts(aboutHtml);
+  const edited = body.replace('user-theme-preference', 'user-theme-preferencX');
+  assert.notEqual(edited, body);
+  const alteredPage = aboutHtml.replace(body, edited);
+  const duplicatedPage = aboutHtml.replace('</head>', `<script>${body}</script></head>`);
+  const extraPage = aboutHtml.replace('</body>', '<script>void 0</script></body>');
+
+  assert.ok(headers.inlineScriptViolations('about/index.html', alteredPage).some((x) => /not allowed/.test(x)));
+  assert.ok(headers.inlineScriptViolations('about/index.html', duplicatedPage).some((x) => /2 inline scripts/.test(x)));
+  assert.ok(headers.inlineScriptViolations('about/index.html', extraPage).some((x) => /not allowed/.test(x)));
+
+  const dir = tempDist({
+    'about/index.html': alteredPage,
+    'privacy/index.html': duplicatedPage,
+    'design-system/index.html': extraPage
+  });
+  try {
+    const problems = checkInlineScriptHashes(dir);
+    assert.ok(problems.some((x) => /about\/index\.html: inline script .* not allowed/.test(x)));
+    assert.ok(problems.some((x) => /privacy\/index\.html: 2 inline scripts/.test(x)));
+    assert.ok(problems.some((x) => /design-system\/index\.html: inline script .* not allowed/.test(x)));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('negative control: any other inline script fails, on the home page or any other page', () => {
   const extra = SOURCE_HOME.replace('</body>', '<script>void 0</script></body>');
   assert.ok(pageViolations('index.html', extra, CONTENT_SECURITY_POLICY).some((x) => /2 inline scripts/.test(x)));
   const empty = SOURCE_HOME.replace('</body>', '<script></script></body>');
   assert.ok(pageViolations('index.html', empty, CONTENT_SECURITY_POLICY).length > 0);
   const copied = `<html><head></head><body><script>${SOURCE_HOME_SCRIPTS[0]}</script></body></html>`;
-  assert.ok(pageViolations('about/index.html', copied, CONTENT_SECURITY_POLICY).some((x) => /only the home preloader/.test(x)));
+  assert.ok(pageViolations('about/index.html', copied, CONTENT_SECURITY_POLICY).some((x) => /not allowed on subpages/.test(x)));
   const handler = SOURCE_HOME.replace('<body', '<body onload="x()"');
   assert.ok(pageViolations('index.html', handler, CONTENT_SECURITY_POLICY).some((x) => /event handler/.test(x)));
 });
 
-test('build and deploy gate: the home hash is allowed on the home page only', () => {
+test('build and deploy gate: the home hash is allowed on index.html only and the theme hash on subpages only', () => {
   assert.deepEqual(headers.inlineScriptViolations('index.html', SOURCE_HOME), []);
-  const copied = `<html><head></head><body><script>${SOURCE_HOME_SCRIPTS[0]}</script></body></html>`;
-  assert.ok(headers.inlineScriptViolations('about/index.html', copied).some((x) => /only the home page/.test(x)));
-  const dir = tempDist({ 'index.html': SOURCE_HOME, 'about/index.html': copied });
+  const copiedHome = `<html><head></head><body><script>${SOURCE_HOME_SCRIPTS[0]}</script></body></html>`;
+  assert.ok(headers.inlineScriptViolations('about/index.html', copiedHome).some((x) => /not allowed on subpages/.test(x)));
+  const themeOnHome = `<html><head><script>${THEME_INLINE_SCRIPT}</script></head><body></body></html>`;
+  assert.ok(headers.inlineScriptViolations('index.html', themeOnHome).some((x) => /not allowed on index\.html/.test(x)));
+  const dir = tempDist({ 'index.html': themeOnHome, 'about/index.html': copiedHome });
   try {
-    assert.ok(checkInlineScriptHashes(dir).some((x) => /about\/index\.html/.test(x)));
+    const problems = checkInlineScriptHashes(dir);
+    assert.ok(problems.some((x) => /index\.html/.test(x)));
+    assert.ok(problems.some((x) => /about\/index\.html/.test(x)));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -22,7 +22,23 @@
         return window.SoundManager || null;
     }
 
+    function soundOn() {
+        if (window.ShellUtils && typeof window.ShellUtils.soundOn === 'function') {
+            return window.ShellUtils.soundOn();
+        }
+        try {
+            var s = sm();
+            return Boolean(s && typeof s.getPrefs === 'function' && s.getPrefs().master);
+        } catch {
+            return false;
+        }
+    }
+
     function tick(kind) {
+        if (window.ShellUtils && typeof window.ShellUtils.playSound === 'function') {
+            window.ShellUtils.playSound(kind);
+            return;
+        }
         try {
             var s = sm();
             if (!s) return;
@@ -32,6 +48,7 @@
             if (kind === 'release' && s.playReleaseSound) s.playReleaseSound();
             if (kind === 'drop' && s.playDropSound) s.playDropSound();
             if (kind === 'success' && s.playSuccessSound) s.playSuccessSound();
+            if (kind === 'lightsaberIgnite' && s.playLightsaberIgnite) s.playLightsaberIgnite();
         } catch { /* noop */ }
     }
 
@@ -439,8 +456,7 @@
         function onClick() {
             var s = sm();
             if (!s) return;
-            var on = false;
-            try { on = Boolean(s.getPrefs().master); } catch { on = false; }
+            var on = soundOn();
             if (!on) {
                 if (note) {
                     note.hidden = false;
@@ -450,14 +466,14 @@
                     s.setMasterEnabled(true);
                     btn.removeAttribute('data-armed');
                     if (note) note.textContent = 'sound on';
-                    setTimeout(function () { try { s.playLightsaberIgnite(); } catch { /* noop */ } }, 120);
+                    setTimeout(function () { tick('lightsaberIgnite'); }, 120);
                 } else {
                     btn.setAttribute('data-armed', 'true');
                 }
                 return;
             }
             if (note) note.hidden = true;
-            try { s.playLightsaberIgnite(); } catch { /* noop */ }
+            tick('lightsaberIgnite');
         }
         btn.addEventListener('click', onClick);
         return { destroy: function () { btn.removeEventListener('click', onClick); } };

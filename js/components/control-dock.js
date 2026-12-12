@@ -33,11 +33,17 @@
     }
 
     function stepperHolds() {
+        if (window.ShellUtils && typeof window.ShellUtils.stepperHolds === 'function') {
+            return window.ShellUtils.stepperHolds();
+        }
         var overlay = document.querySelector('.text-reveal-container');
         return Boolean(overlay && !overlay.classList.contains('released'));
     }
 
     function soundOn() {
+        if (window.ShellUtils && typeof window.ShellUtils.soundOn === 'function') {
+            return window.ShellUtils.soundOn();
+        }
         try {
             return Boolean(window.SoundManager && window.SoundManager.getPrefs().master);
         } catch {

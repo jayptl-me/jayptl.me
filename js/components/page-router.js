@@ -43,6 +43,9 @@
     }
 
     function isHomeDocument(doc) {
+        if (window.ShellUtils && typeof window.ShellUtils.isHomeDocument === 'function') {
+            return window.ShellUtils.isHomeDocument(doc);
+        }
         try {
             return Boolean(doc.getElementById('preloader') || doc.querySelector('.text-reveal-container'));
         } catch {

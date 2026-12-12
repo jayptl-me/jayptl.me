@@ -821,7 +821,7 @@
             if (this.initialized) return;
 
             try {
-                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                const AudioContext = window.AudioContext;
                 if (!AudioContext) {
                     console.warn('Web Audio API not supported');
                     this.isEnabled = false;
@@ -965,7 +965,7 @@
         bake(paletteName, name) {
             var key = paletteName + '|' + name;
             if (this.bakeFailed || this.baked[key] || this.baking[key]) return false;
-            var Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+            var Off = window.OfflineAudioContext;
             var palette = PALETTES[paletteName];
             var recipe = palette && palette.events[name];
             if (!Off || typeof recipe !== 'function') return false;

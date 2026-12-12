@@ -1222,7 +1222,7 @@ class ScrollRevealComponent {
     }
 
     getScrollPercentage() {
-        const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+        const scrollTop = window.scrollY || document.documentElement.scrollTop;
         const documentHeight = document.documentElement.scrollHeight - window.innerHeight;
         return Math.min((scrollTop / documentHeight) * 100, 100);
     }

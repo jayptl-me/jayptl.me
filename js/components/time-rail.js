@@ -51,13 +51,11 @@
     function listen(mq, fn) {
         if (!mq) return;
         if (typeof mq.addEventListener === 'function') mq.addEventListener('change', fn);
-        else if (typeof mq.addListener === 'function') mq.addListener(fn);
     }
 
     function unlisten(mq, fn) {
         if (!mq) return;
         if (typeof mq.removeEventListener === 'function') mq.removeEventListener('change', fn);
-        else if (typeof mq.removeListener === 'function') mq.removeListener(fn);
     }
 
     function mount(host) {

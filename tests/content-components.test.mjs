@@ -30,6 +30,7 @@ function makeWindow({ reduced = true } = {}) {
   window.cancelAnimationFrame = () => {};
   window.setTimeout = setTimeout;
   window.clearTimeout = clearTimeout;
+  run(window, 'js/components/site-motion.js');
   return { window, document: window.document };
 }
 

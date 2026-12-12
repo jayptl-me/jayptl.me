@@ -38,6 +38,7 @@ function makeWindow({ reduced = false, observer = true } = {}) {
     calls.push({ el: this, to: frames[1].scale, opts });
     return { cancel() {}, set onfinish(fn) { this._f = fn; } };
   };
+  run(window, 'js/components/site-motion.js');
   return { window, document: window.document, calls };
 }
 

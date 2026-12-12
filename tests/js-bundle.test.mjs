@@ -163,14 +163,18 @@ test('js bundle: bundleJsInDist writes bundle and skips HTML files without share
   );
 });
 
-test('js bundle: real SHELL_SCRIPTS list keeps shell-lazy.js and mount.js in dependency order and excludes lazy modules', () => {
-  assert.equal(SHELL_SCRIPTS.length, 24);
+test('js bundle: real SHELL_SCRIPTS list keeps site-motion.js first, shell-lazy.js and mount.js in dependency order, and excludes lazy modules', () => {
+  assert.equal(SHELL_SCRIPTS.length, 25);
+  assert.equal(
+    SHELL_SCRIPTS[0],
+    '/js/components/site-motion.js',
+    'site-motion.js must be at index 0 of SHELL_SCRIPTS ahead of navbar.js and every consumer'
+  );
   assert.equal(LAZY_SHELL_SCRIPTS.length, 5);
   assert.deepEqual(AUDIO_SCRIPTS, [
     '/js/components/sound-manager.js',
     '/js/components/audio-score.js'
   ]);
-
   const mountIdx = SHELL_SCRIPTS.indexOf('/js/components/mount.js');
   assert.ok(mountIdx >= 0, 'mount.js must be in SHELL_SCRIPTS');
 
@@ -222,12 +226,19 @@ test('js bundle: built dist/js/shell.bundle.js and dist/js/audio.bundle.js prese
   const built = fs.readFileSync(bundlePath, 'utf8');
   assert.ok(built.length > 50000, 'shell.bundle.js should contain the core shell scripts');
 
+  // Verify SiteMotion is defined before Mount and consumers (survives Terser minification).
+  const siteMotionDef = built.indexOf('window.SiteMotion=');
+  const siteMotionDefUnminified = built.indexOf('window.SiteMotion =');
+  const siteMotionPos = siteMotionDef !== -1 ? siteMotionDef : siteMotionDefUnminified;
+  assert.ok(siteMotionPos >= 0, 'shell.bundle.js must define window.SiteMotion');
+
   // Verify Mount is defined before footer-landscape registers with it (survives Terser minification).
   const mountDef = built.indexOf('window.Mount=');
   const mountDefUnminified = built.indexOf('window.Mount =');
   const mountPos = mountDef !== -1 ? mountDef : mountDefUnminified;
   const footerPos = built.indexOf('footer-landscape');
   assert.ok(mountPos >= 0, 'shell.bundle.js must define window.Mount');
+  assert.ok(siteMotionPos < mountPos, 'window.SiteMotion must precede window.Mount in dist/js/shell.bundle.js');
   assert.ok(footerPos > mountPos, 'window.Mount must precede footer-landscape in dist/js/shell.bundle.js');
 
   // Regression guard: none of the five extracted lazy modules may be bundled into shell.bundle.js.

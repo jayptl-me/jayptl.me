@@ -25,7 +25,7 @@
     function allowed() {
         try {
             return window.matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)').matches &&
-                !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                !window.SiteMotion.isReduced();
         } catch {
             return false;
         }

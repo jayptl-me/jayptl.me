@@ -32,7 +32,6 @@
         try { return window.matchMedia(q).matches; } catch { return false; }
     }
 
-    function reduced() { return media('(prefers-reduced-motion: reduce)'); }
     function fine() { return media('(hover: hover) and (pointer: fine)'); }
 
     function mount(host) {
@@ -78,7 +77,7 @@
             var to = box(i);
             var from = fromBox || (st.current >= 0 ? box(st.current) : null);
             place(i);
-            if (!from || reduced() || !thumb.animate || (from.x === to.x && from.w === to.w)) return;
+            if (!from || window.SiteMotion.isReduced() || !thumb.animate || (from.x === to.x && from.w === to.w)) return;
             var right = to.x > from.x;
             var spanX = right ? from.x : to.x;
             var spanW = right ? to.x + to.w - from.x : from.x + from.w - to.x;
@@ -102,7 +101,7 @@
         /* ---- Drag on fine pointers ---------------------------------- */
 
         function enableDrag() {
-            if (st.ghost || !fine() || reduced()) return;
+            if (st.ghost || !fine() || window.SiteMotion.isReduced()) return;
             st.ghost = document.createElement('span');
             st.ghost.className = 'stretch-rail-ghost';
             st.ghost.setAttribute('aria-hidden', 'true');

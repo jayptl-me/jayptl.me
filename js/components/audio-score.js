@@ -29,14 +29,6 @@
         }
     }
 
-    function reducedMotion() {
-        try {
-            return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        } catch {
-            return false;
-        }
-    }
-
     // Home section to motif name. Generic anchors can use
     // data-audio-motif="work" style attributes on any page.
     var SELECTOR_TO_MOTIF = [
@@ -139,7 +131,7 @@
     function playRiser() {
         try {
             var sm = sound();
-            if (sm && masterOn() && !reducedMotion()) sm.playRiser();
+            if (sm && masterOn() && !window.SiteMotion.isReduced()) sm.playRiser();
         } catch { /* noop */ }
     }
 

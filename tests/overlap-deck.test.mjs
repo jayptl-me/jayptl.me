@@ -113,6 +113,7 @@ function deckEnv(opts = {}) {
   // happy-dom reports no layout, so the cached step is set the way a 1040px
   // track reports it in a browser.
   Object.defineProperty(track, 'offsetWidth', { value: 1040, configurable: true });
+  run(window, 'js/components/site-motion.js');
   run(window, 'js/components/overlap-deck.js');
   const api = {
     ...env, window, document, track,

@@ -52,7 +52,7 @@ class CustomCursor {
                 return;
             }
             // Reduced motion: skip decorative cursor loop entirely
-            if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            if (window.SiteMotion.isReduced()) {
                 return;
             }
         } catch { /* conservative: continue */ }
@@ -469,7 +469,7 @@ const bootCursor = () => {
     try {
         if (('ontouchstart' in window) || navigator.maxTouchPoints > 0) ok = false;
         else if (window.matchMedia && !window.matchMedia('(pointer: fine)').matches) ok = false;
-        else if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ok = false;
+        else if (window.SiteMotion.isReduced()) ok = false;
     } catch { /* default to init */ }
     if (!ok) return;
     window.customCursor = new CustomCursor();

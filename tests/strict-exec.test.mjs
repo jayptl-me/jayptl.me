@@ -62,6 +62,7 @@ function setup() {
 
   const run = (rel) => runSource(src(rel));
   const runSource = (text) => new Function(...GLOBALS, text)(...args);
+  run('js/components/site-motion.js');
   const flush = () => frames.splice(0).forEach((cb) => cb(Date.now()));
   const ready = () => document.dispatchEvent(new window.Event('DOMContentLoaded'));
 

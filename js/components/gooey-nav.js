@@ -375,7 +375,7 @@
 
   function init(nav) {
     if (!nav) return;
-    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (window.SiteMotion.isReduced()) return;
 
     ensureSvgFilter();
 

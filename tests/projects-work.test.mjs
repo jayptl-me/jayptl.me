@@ -101,6 +101,7 @@ function page() {
       return typeof v === 'function' && !/^[A-Z]/.test(n) ? v.bind(window) : v;
     }));
   };
+  run('js/components/site-motion.js');
   run('js/components/mount.js');
   run('js/components/projects-filter.js');
   run('js/components/archive-peek.js');
@@ -155,7 +156,7 @@ test('archive: a link to a row opens it', () => {
   window.matchMedia = () => ({ matches: false });
   window.document.body.innerHTML = html.match(/<main[\s\S]*<\/main>/)[0];
   window.HTMLElement.prototype.scrollIntoView = function () {};
-  const fn = new Function(...GLOBALS, src('js/components/mount.js') + '\n' + src('js/components/archive-peek.js'));
+  const fn = new Function(...GLOBALS, src('js/components/site-motion.js') + '\n' + src('js/components/mount.js') + '\n' + src('js/components/archive-peek.js'));
   fn(...GLOBALS.map((n) => (typeof window[n] === 'function' ? window[n].bind(window) : window[n])));
   window.Mount.scan(window.document);
   assert.equal(window.document.getElementById('project-niti-health').open, true);

@@ -40,14 +40,6 @@
     var gestureAt = 0;
     var reduced = false;
 
-    function motionQuery() {
-        try {
-            return window.matchMedia('(prefers-reduced-motion: reduce)');
-        } catch {
-            return null;
-        }
-    }
-
     function maxScroll() {
         var doc = document.documentElement;
         return Math.max(0, doc.scrollHeight - window.innerHeight);
@@ -243,16 +235,11 @@
     }
 
     function init() {
-        var mq = motionQuery();
-        reduced = Boolean(mq && mq.matches);
-        if (mq) {
-            var onChange = function () {
-                reduced = mq.matches;
-                if (reduced) stop();
-            };
-            if (mq.addEventListener) mq.addEventListener('change', onChange);
-            else if (mq.addListener) mq.addListener(onChange);
-        }
+        reduced = window.SiteMotion.isReduced();
+        window.SiteMotion.subscribe(function (e) {
+            reduced = Boolean(e ? e.matches : window.SiteMotion.isReduced());
+            if (reduced) stop();
+        });
         window.addEventListener('wheel', onWheel, { passive: false });
         window.addEventListener('touchstart', onNativeInput, { passive: true });
         window.addEventListener('pointerdown', onNativeInput, { passive: true });

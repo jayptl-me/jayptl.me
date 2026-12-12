@@ -1506,11 +1506,7 @@
          * Check if reduced motion is preferred.
          */
         prefersReducedMotion() {
-            try {
-                return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            } catch {
-                return false;
-            }
+            return window.SiteMotion.isReduced();
         }
     }
 
@@ -1524,8 +1520,7 @@
         try { window.SoundManager.onThemeChange(); } catch { /* noop */ }
     });
 
-    const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
-    motionPreference.addEventListener?.('change', function () {
+    window.SiteMotion.subscribe(function () {
         const sm = window.SoundManager;
         if (sm.initialized) sm.syncAmbience();
     });

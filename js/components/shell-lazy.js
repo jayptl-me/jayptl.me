@@ -195,7 +195,7 @@
 
     /* ---- 4. CustomCursor gate ------------------------------------------- */
 
-    if (!w[CC] && !('ontouchstart' in w) && !nav.maxTouchPoints && mm('(pointer: fine)', 1) && !mm('(prefers-reduced-motion: reduce)')) {
+    if (!w[CC] && !('ontouchstart' in w) && !nav.maxTouchPoints && mm('(pointer: fine)', 1) && !w.SiteMotion.isReduced()) {
         let pt;
         const trk = (e) => { pt = { clientX: e.clientX, clientY: e.clientY }; };
         const off = () => w.removeEventListener(MM, trk);

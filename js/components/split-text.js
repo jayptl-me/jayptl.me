@@ -170,8 +170,7 @@
     function play(host) {
         var state = host && host._splitText;
         if (!state || state.played) return;
-        var reduceMotion = window.matchMedia &&
-            window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var reduceMotion = window.SiteMotion.isReduced();
         if (reduceMotion || !('IntersectionObserver' in window)) {
             finish(host, state);
             return;
@@ -219,8 +218,7 @@
         var hosts = document.querySelectorAll('[data-split]:not([data-split-mounted])');
         hosts.forEach(function (host) { split(host); });
         // Reduced-motion / no-IO: show everything immediately.
-        var reduceMotion = window.matchMedia &&
-            window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var reduceMotion = window.SiteMotion.isReduced();
         if (reduceMotion || !('IntersectionObserver' in window)) {
             hosts.forEach(function (host) { play(host); });
         }

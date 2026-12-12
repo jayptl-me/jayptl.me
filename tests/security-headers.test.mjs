@@ -153,6 +153,16 @@ test('.htaccess matches the shared security headers', () => {
       `.htaccess ${name} differs from scripts/security-headers.js`
     );
   }
+  assert.match(
+    file,
+    /RewriteCond %\{HTTPS\} off\r?\n\s*RewriteRule \^\(\.\*\)\$ https:\/\/jayptl\.me%\{REQUEST_URI\} \[L,R=301\]/,
+    '.htaccess must redirect HTTP traffic to canonical https://jayptl.me%{REQUEST_URI}'
+  );
+  assert.doesNotMatch(
+    file,
+    /RewriteRule[^\n]*%\{HTTP_HOST\}/,
+    '.htaccess must not reflect %{HTTP_HOST} in a RewriteRule'
+  );
 });
 
 test('dist/.htaccess carries every shared security header', () => {
@@ -163,6 +173,16 @@ test('dist/.htaccess carries every shared security header', () => {
       `dist/.htaccess ${name} differs from scripts/security-headers.js`
     );
   }
+  assert.match(
+    file,
+    /RewriteCond %\{HTTPS\} off\r?\n\s*RewriteRule \^\(\.\*\)\$ https:\/\/jayptl\.me%\{REQUEST_URI\} \[L,R=301\]/,
+    'dist/.htaccess must redirect HTTP traffic to canonical https://jayptl.me%{REQUEST_URI}'
+  );
+  assert.doesNotMatch(
+    file,
+    /RewriteRule[^\n]*%\{HTTP_HOST\}/,
+    'dist/.htaccess must not reflect %{HTTP_HOST} in a RewriteRule'
+  );
 });
 
 test('CSP has no unsafe-inline or unsafe-eval for scripts', () => {

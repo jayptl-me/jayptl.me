@@ -95,7 +95,7 @@ textarea,
     transform: translate3d(var(--cx), var(--cy), 0) translate(-50%, -50%) scale(var(--csx), var(--csy));
     transition: transform var(--cursor-duration) var(--cursor-ease), opacity var(--cursor-duration) var(--cursor-ease), background-color var(--cursor-duration) var(--cursor-ease);
     will-change: transform;
-    border: 2px solid rgba(255, 255, 255, 0.3);
+    border: 1px solid rgba(255, 255, 255, 0.3);
     box-shadow:
         0 0 14px var(--cursor-secondary),
         0 0 28px var(--cursor-secondary),
@@ -250,7 +250,7 @@ button,
     left: 0;
     width: var(--cursor-size-default);
     height: var(--cursor-size-default);
-    border: 2px solid var(--cursor-primary);
+    border: 1px solid var(--cursor-primary);
     border-radius: 50%;
     pointer-events: none;
     z-index: calc(var(--z-maximum) - 2);

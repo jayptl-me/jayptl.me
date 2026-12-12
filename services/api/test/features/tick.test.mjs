@@ -59,6 +59,34 @@ test('a declined or deleted invite frees the slot on the next calendar sync', as
   await t.close();
 });
 
+test('calendar sync release invalidates a warm freeBusy cache so freed slots appear immediately', async () => {
+  const t = await boot();
+  const initial = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  const slot = initial.body.slots[2];
+  await t.call('POST', '/v1/book', { body: { name: 'Sync', email: 'sync@example.com', slot, company: '', elapsed: 5000 } });
+
+  // Warm the freeBusy cache while the calendar still reports the booked slot as busy.
+  t.setNow(MON_0830_IST + 61000);
+  t.google.setBusy([{ start: Date.parse(slot), end: Date.parse(slot) + 15 * 60000 }]);
+  const before = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  assert.ok(!before.body.slots.includes(slot));
+  const callsBeforeTick = t.google.busyCalls.length;
+
+  // Guest declines on Google Calendar; tick sync releases the booking and invalidates busyCache.
+  const [evt] = [...t.google.events.values()];
+  evt.declined = true;
+  t.google.setBusy([]);
+  const tick = await t.call('POST', '/v1/tick', { token: 'tick-secret' });
+  assert.equal(tick.body.released, 1);
+
+  // Immediately within the 60s TTL, GET /v1/slots fetches fresh busy intervals and shows the freed slot.
+  const after = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  assert.equal(after.status, 200);
+  assert.equal(t.google.busyCalls.length, callsBeforeTick + 1, 'sync release invalidated freeBusy cache');
+  assert.ok(after.body.slots.includes(slot), 'released slot appears immediately');
+  await t.close();
+});
+
 test('cleanup also drops index entries whose booking already expired on its own', async () => {
   const t = await boot();
   const slot = await firstSlot(t);

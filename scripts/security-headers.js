@@ -10,24 +10,47 @@
  * Reverse-proxy telemetry hosts are allowed in case the edge network injects
  * a performance beacon.
  *
- * Inline scripts: script-src has no 'unsafe-inline'. The one ruled exception
- * (D-81) is the home page's preloader script, the only inline script in
- * index.html. Its sha256 hash is computed here from that script as written,
- * so the policy can never describe a script the page does not carry. The
- * script sits between htmlmin:ignore markers, so the minifier ships it byte
- * for byte. inlineScriptViolations() is the one check: scripts/build.js runs it
- * before stamping, scripts/validate.js runs it again on the minified dist that
- * ships, and tests/security-headers.test.mjs fails when the page, this policy,
- * render.yaml, _headers and .htaccess drift apart.
+ * Inline scripts: script-src has no 'unsafe-inline'. The two ruled exceptions
+ * are:
+ *   1. The home page's preloader script (D-81), the only inline script in
+ *      index.html.
+ *   2. The minified subpage theme-detection script, built from
+ *      js/theme-detection.js and inlined before /css/main.css in <head>.
+ * Both sha256 hashes are computed here from the exact bytes that ship, so the
+ * policy can never describe a script a page does not carry. Each script sits
+ * between htmlmin:ignore markers, so the minifier ships it byte for byte.
+ * inlineScriptViolations() is the one check: scripts/build.js runs it before
+ * stamping, scripts/validate.js runs it again on the minified dist that ships,
+ * and tests/security-headers.test.mjs fails when the pages, this policy,
+ * static host configs and .htaccess drift apart.
  */
 
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { minify_sync: minifyJsSync } = require('terser');
 
 const HOME_PAGE = path.join(__dirname, '..', 'index.html');
-// The built page (relative to dist/) that may carry the hashed script.
+const THEME_SCRIPT_FILE = path.join(__dirname, '..', 'js', 'theme-detection.js');
+// The built page (relative to dist/) that may carry the hashed preloader script.
 const HOME_REL = 'index.html';
+
+const THEME_TERSER_OPTIONS = {
+  compress: {
+    dead_code: true,
+    drop_console: false,
+    drop_debugger: true,
+    pure_funcs: ['console.debug'],
+    passes: 2
+  },
+  mangle: {
+    safari10: true
+  },
+  format: {
+    comments: false
+  },
+  sourceMap: false
+};
 
 /**
  * Bodies of every executable inline script in an HTML string: no src attribute, and
@@ -57,24 +80,56 @@ function preloaderScriptHash() {
   return scriptHash(scripts[0]);
 }
 
-const INLINE_SCRIPT_HASHES = [preloaderScriptHash()];
+/**
+ * Deterministic minified inline snippet generated from js/theme-detection.js.
+ * Normalizes line endings to LF before minifying so the output and hash match
+ * across platforms.
+ */
+function themeDetectionInlineScript() {
+  const source = fs.readFileSync(THEME_SCRIPT_FILE, 'utf8').replace(/\r\n?/g, '\n');
+  const result = minifyJsSync(source, THEME_TERSER_OPTIONS);
+  if (!result || typeof result.code !== 'string' || !result.code.length) {
+    throw new Error('Failed to minify js/theme-detection.js for inline embedding');
+  }
+  if (/<\/script/i.test(result.code)) {
+    throw new Error('Minified js/theme-detection.js must not contain a closing </script sequence');
+  }
+  return result.code;
+}
+
+const THEME_INLINE_SCRIPT = themeDetectionInlineScript();
+const PRELOADER_SCRIPT_HASH = preloaderScriptHash();
+const THEME_SCRIPT_HASH = scriptHash(THEME_INLINE_SCRIPT);
+const INLINE_SCRIPT_HASHES = [PRELOADER_SCRIPT_HASH, THEME_SCRIPT_HASH];
 
 /**
- * What one built page may carry: the home page exactly one inline script, every other
- * page none, and every inline script's hash in script-src. Returns the problems found.
+ * What one built page may carry:
+ * - index.html: exactly one inline script, matching PRELOADER_SCRIPT_HASH (D-81).
+ * - every other page: at most one inline script, matching THEME_SCRIPT_HASH.
+ * Any other inline script, duplicate, or cross-page hash mismatch fails the check.
  */
 function inlineScriptViolations(rel, html) {
   const problems = [];
   const scripts = inlineScripts(html);
   if (rel === HOME_REL) {
-    if (scripts.length !== 1) problems.push(`${rel}: ${scripts.length} inline scripts; exactly one, the preloader hold, is allowed (D-81)`);
-  } else if (scripts.length) {
-    problems.push(`${rel}: ${scripts.length} inline script(s); only the home page may carry the hashed preloader script (D-81)`);
-  }
-  for (const body of scripts) {
-    const hash = scriptHash(body);
-    if (!INLINE_SCRIPT_HASHES.includes(hash)) {
-      problems.push(`${rel}: inline script ${hash} is not allowed by script-src (allowed: ${INLINE_SCRIPT_HASHES.join(' ')})`);
+    if (scripts.length !== 1) {
+      problems.push(`${rel}: ${scripts.length} inline scripts; exactly one, the preloader hold, is allowed (D-81)`);
+    }
+    for (const body of scripts) {
+      const hash = scriptHash(body);
+      if (hash !== PRELOADER_SCRIPT_HASH) {
+        problems.push(`${rel}: inline script ${hash} is not allowed on ${HOME_REL} (allowed: ${PRELOADER_SCRIPT_HASH})`);
+      }
+    }
+  } else {
+    if (scripts.length > 1) {
+      problems.push(`${rel}: ${scripts.length} inline scripts; at most one, the hashed theme script, is allowed`);
+    }
+    for (const body of scripts) {
+      const hash = scriptHash(body);
+      if (hash !== THEME_SCRIPT_HASH) {
+        problems.push(`${rel}: inline script ${hash} is not allowed on subpages (allowed: ${THEME_SCRIPT_HASH})`);
+      }
     }
   }
   return problems;
@@ -121,6 +176,9 @@ module.exports = {
   CONTENT_SECURITY_POLICY,
   META_CONTENT_SECURITY_POLICY,
   SECURITY_HEADERS,
+  PRELOADER_SCRIPT_HASH,
+  THEME_SCRIPT_HASH,
+  THEME_INLINE_SCRIPT,
   INLINE_SCRIPT_HASHES,
   inlineScripts,
   inlineScriptViolations,

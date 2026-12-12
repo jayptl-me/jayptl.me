@@ -502,7 +502,7 @@ test('audio panel, cascade: a locked row that is On still paints the read-only w
   // The guard must not touch the live pill: an unlocked On row keeps its paint.
   const liveLight = winner(row('light', false), 'color');
   const liveDark = winner(row('dark', false), 'color');
-  assert.equal(liveLight, '#fff', `the live light On pill lost its text colour (${liveLight})`);
+  assert.equal(liveLight, 'var(--white)', `the live light On pill lost its text colour (${liveLight})`);
   assert.match(liveDark, /var\(--accent-300/, `the live dark On pill lost its text colour (${liveDark})`);
 });
 

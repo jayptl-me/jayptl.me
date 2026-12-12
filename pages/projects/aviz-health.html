@@ -11,7 +11,7 @@
         content="How Jay Patel designed, engineered, and shipped Aviz Health, a digital healthcare ecosystem with three Flutter apps, a Next.js 16 command center, and a Bun + Hono backend. Live on Google Play as v2.0." />
 
     <!-- Open Graph / Facebook -->
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content="article" />
     <meta property="og:url" content="https://jayptl.me/projects/aviz-health" />
     <meta property="og:title" content="Aviz Health, Case Study | Jay Patel" />
     <meta property="og:description"
@@ -46,9 +46,22 @@
             "headline": "Aviz Health, Case Study",
             "description": "How Jay Patel designed, engineered, and shipped Aviz Health, a digital healthcare ecosystem with three Flutter apps, a Next.js 16 command center, and a Bun + Hono backend. Live on Google Play as v2.0.",
             "url": "https://jayptl.me/projects/aviz-health",
+            "image": "https://jayptl.me/assets/share-card.png",
+            "datePublished": "2026-11-10",
+            "dateModified": "2026-11-10",
             "inLanguage": "en",
-            "author": { "@id": "https://jayptl.me/#person" },
-            "publisher": { "@id": "https://jayptl.me/#person" },
+            "author": {
+                "@type": "Person",
+                "@id": "https://jayptl.me/#person",
+                "name": "Jay Patel",
+                "url": "https://jayptl.me/"
+            },
+            "publisher": {
+                "@type": "Person",
+                "@id": "https://jayptl.me/#person",
+                "name": "Jay Patel",
+                "url": "https://jayptl.me/"
+            },
             "isPartOf": { "@id": "https://jayptl.me/#website" },
             "mainEntityOfPage": "https://jayptl.me/projects/aviz-health"
         }
@@ -80,17 +93,17 @@
 
         <!-- Recruiters' TL;DR -->
         <section class="tldr-card sf-card" aria-label="Summary">
-            <h2>The 60-second version</h2>
+            <h2>The <span class="font-mono tabular-nums font-semibold">60</span>-second version</h2>
             <dl class="tldr-grid">
                 <div><dt>My role</dt><dd>Sole full-stack engineer, architecture, UI/UX, all four apps, backend, and
                         release pipeline</dd></div>
                 <div><dt>The product</dt><dd>A connected healthcare platform linking patients, verified partners, and
                         ground operations</dd></div>
-                <div><dt>The stack</dt><dd>Flutter (User, Partner, Hero apps) · Next.js 16 admin · Bun + Hono +
+                <div><dt>The stack</dt><dd>Flutter (User, Partner, Hero apps) · Next.js <span class="font-mono tabular-nums">16</span> admin · Bun + Hono +
                         MongoDB + Redis</dd></div>
                 <div><dt>Hardest problem</dt><dd>Real-time matching, booking, and ambulance SOS dispatch with near-instant
                         pipelines</dd></div>
-                <div><dt>Status</dt><dd>Shipping on Google Play as version 2.0</dd></div>
+                <div><dt>Status</dt><dd>Shipping on Google Play as version <span class="font-mono tabular-nums">2.0</span></dd></div>
                 <div><dt>Live site</dt><dd><a href="https://avizhealthcare.com/" target="_blank" rel="noopener">avizhealthcare.com</a></dd></div>
                 <div><dt>Killer features</dt><dd>Agora RTC video consultations · Cashfree payments · Google Maps
                         fleet-aware dispatch</dd></div>
@@ -103,7 +116,7 @@
         </figure>
 
         <article class="case-body">
-        <nav class="case-rail" aria-label="Sections">
+        <nav class="case-rail font-mono tabular-nums" aria-label="Sections">
           <a href="#cs-01">01</a>
         <a href="#cs-02">02</a>
         <a href="#cs-03">03</a>
@@ -157,7 +170,7 @@
                     <li><strong>Hero app (aviz_heros):</strong> field-mode. High contrast, oversized controls,
                         task-by-task flows, accept assignment, navigate, update status, because nobody swipes through
                         nested menus while driving.</li>
-                    <li><strong>Admin dashboard (aviz_admin):</strong> mission control. A Next.js 16 console with
+                    <li><strong>Admin dashboard (aviz_admin):</strong> mission control. A Next.js <span class="font-mono tabular-nums">16</span> console with
                         HeroUI components, Zustand state, and Recharts analytics, partner verification workflows, live
                         operations oversight, and the levers to pull when something's on fire.</li>
                 </ul>
@@ -192,8 +205,8 @@
                 <h2><span class="case-section-no hud-readout">05</span> Shipping it</h2>
                 <p>Four surfaces, one release cadence. The monorepo keeps versions in lockstep, a shared-type change
                     lands everywhere together, which is how you avoid the classic multi-app death spiral where the
-                    patient app speaks v2 and the backend only understands v1.7. Aviz is live on Google Play today as
-                    <strong>version 2.0</strong>, with the admin console and partner tooling running in production
+                    patient app speaks <span class="font-mono tabular-nums">v2</span> and the backend only understands <span class="font-mono tabular-nums">v1.7</span>. Aviz is live on Google Play today as
+                    <strong>version <span class="font-mono tabular-nums font-semibold">2.0</span></strong>, with the admin console and partner tooling running in production
                     alongside it.</p>
             </section>
 
@@ -202,7 +215,7 @@
                 <p>Case studies love numbers; most of mine here are contractual, not public. So read this section as a
                     capability manifest instead:</p>
                 <ul>
-                    <li>Took a healthcare platform from empty repo to consumer-grade Play Store release, v2.0, across
+                    <li>Took a healthcare platform from empty repo to consumer-grade Play Store release, <span class="font-mono tabular-nums">v2.0</span>, across
                         four applications.</li>
                     <li>Designed one UX system flexible enough for patients, clinicians, and field crews without
                         fragmenting into four unrelated products.</li>
@@ -216,7 +229,7 @@
             <section class="case-section" id="cs-07">
                 <h2><span class="case-section-no hud-readout">07</span> What I learned</h2>
                 <p>Three things stuck: first, in healthcare, the ground-staff app deserves as much design love as the
-                    glossy patient app, the nurse using it 200 times a day is your power user. Second, Redis in front
+                    glossy patient app, the nurse using it <span class="font-mono tabular-nums">200</span> times a day is your power user. Second, Redis in front
                     of MongoDB is cheap insurance against the exact traffic spike you didn't model. Third, monorepos
                     aren't a trend accessory; with four synchronized apps they're the difference between shipping and
                     archaeology.</p>
@@ -226,7 +239,7 @@
         <aside class="case-talk" aria-label="Get in touch">
             <p class="case-talk-title">Building something like this?</p>
             <div class="talk-chip">
-                <a class="talk-chip-book pill-btn pill-btn--filled" href="/book">Book 15 min</a>
+                <a class="talk-chip-book pill-btn pill-btn--filled" href="/book"><span>Book <span class="font-mono tabular-nums">15</span> min</span></a>
                 <button class="talk-chip-copy pill-btn pill-btn--outline" type="button" data-copy="hello@jayptl.me">Copy email</button>
             </div>
         </aside>

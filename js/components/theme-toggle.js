@@ -106,8 +106,9 @@ class ThemeManager {
             }));
         };
 
+        const isNoop = document.documentElement.getAttribute('data-theme') === theme;
         const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const canViewTransition = Boolean(document.startViewTransition && !reduceMotion && opts.animate !== false);
+        const canViewTransition = Boolean(!isNoop && document.startViewTransition && !reduceMotion && opts.animate !== false);
 
         if (!canViewTransition) {
             setDOMTheme();
@@ -202,7 +203,7 @@ class ThemeManager {
     }
 
     getCurrentTheme() {
-        return document.documentElement.getAttribute('data-theme') || (this.mediaQuery.matches ? 'dark' : 'light');
+        return document.documentElement.getAttribute('data-theme') || this.userPreference || (this.mediaQuery.matches ? 'dark' : 'light');
     }
 }
 
@@ -223,8 +224,8 @@ class ThemeToggle {
         // Listen for theme changes to update ARIA state
         window.addEventListener('themechange', this.onThemeChange);
 
-        // Initialize state
-        this.onThemeChange({ detail: { theme: window.themeManager.getCurrentTheme() } });
+        // Initialize state without startup animation and notify listeners
+        window.themeManager.applyTheme(window.themeManager.getCurrentTheme(), { animate: false });
     }
 
     onDocumentClick(e) {

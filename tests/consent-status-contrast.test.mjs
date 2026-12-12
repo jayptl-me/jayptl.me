@@ -98,7 +98,11 @@ test('consent status badge: resolved token pairs pass WCAG 2.2 AA (>= 4.5:1) in 
   const primary800Light = varsCss.match(/--primary-800:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
   const accent400 = varsCss.match(/--accent-400:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
   const primary50Dark = varsCss.match(/html\[data-theme="dark"\][\s\S]*?--primary-50:\s*(rgba\([^)]+\))/)?.[1];
-  const darkSurface = bannerCss.match(/html\[data-theme="dark"\][\s\S]*?--theme-surface-secondary:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
+  const darkSurfaceVar = themeCss.match(/html\[data-theme="dark"\][\s\S]*?--theme-surface-secondary:\s*(var\((--[^)]+)\)|#[0-9a-fA-F]{3,6})/);
+  const darkSurface = bannerCss.match(/html\[data-theme="dark"\][\s\S]*?--theme-surface-secondary:\s*(#[0-9a-fA-F]{3,6})/)?.[1]
+    || (darkSurfaceVar?.[2]
+      ? varsCss.match(new RegExp(`${darkSurfaceVar[2]}:\\s*(#[0-9a-fA-F]{3,6})`))?.[1]
+      : darkSurfaceVar?.[1]);
 
   assert.ok(primary50Light && primary800Light && accent400 && primary50Dark && darkSurface);
 

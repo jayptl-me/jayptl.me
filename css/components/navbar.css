@@ -14,7 +14,7 @@
     left: 0;
     right: 0;
     width: 100%;
-    padding: calc(12px + env(safe-area-inset-top)) 16px 0;
+    padding: calc(var(--space-4) + env(safe-area-inset-top)) var(--space-4) 0;
     display: flex;
     justify-content: center;
     align-items: flex-start !important;
@@ -64,7 +64,8 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
     max-width: 1060px;
     width: max-content;
     height: 52px;
-    padding: 4px 8px 4px 6px;
+    /* Compact micro-control capsule inset */
+    padding: var(--space-1) var(--space-2) var(--space-1) var(--space-2);
     border-radius: 9999px;
     box-sizing: border-box;
     transition: background var(--duration-200) var(--ease-smooth),
@@ -86,9 +87,10 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
 .nav-identity {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-2);
     text-decoration: none;
-    padding: 3px 12px 3px 4px;
+    /* Compact micro-control identity pod inset */
+    padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
     border-radius: 9999px;
     transition: background var(--duration-fast) var(--ease-smooth),
                 transform var(--duration-fast) var(--ease-smooth);
@@ -200,7 +202,8 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
 .nav-rail {
     display: flex;
     align-items: center;
-    gap: 4px;
+    /* Compact micro-control rail gap */
+    gap: var(--space-1);
 }
 
 .nav-rail-link {
@@ -208,9 +211,10 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
     z-index: 2;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    /* Compact micro-control label/chevron gap */
+    gap: var(--space-1);
     height: 36px;
-    padding: 0 13px;
+    padding: 0 var(--space-4);
     border-radius: 9999px;
     text-decoration: none;
     font-family: var(--font-sans);
@@ -243,7 +247,7 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
     transition: color 0.24s cubic-bezier(0.2, 0.9, 0.25, 1),
                 transform var(--duration-fast) var(--ease-smooth);
     opacity: 0.85;
-    margin-left: 1px;
+    margin-left: 0;
 }
 
 .nav-dropdown.open .dropdown-chevron {
@@ -278,11 +282,12 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
 /* Wide Projects Dropdown */
 .dropdown-menu--wide {
     width: 390px;
-    padding: 12px;
+    padding: var(--space-4);
 }
 
 .dropdown-header {
-    padding: 4px 8px 8px;
+    /* Compact micro-control header inset */
+    padding: var(--space-1) var(--space-2) var(--space-2);
 }
 
 .dropdown-header-title {
@@ -302,8 +307,8 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
 .dropdown-card {
     display: flex;
     align-items: flex-start;
-    gap: 10px;
-    padding: 10px;
+    gap: var(--space-2);
+    padding: var(--space-2);
     border-radius: 12px;
     text-decoration: none;
     transition: all var(--duration-fast) var(--ease-smooth);
@@ -336,15 +341,15 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
     font-size: 11px;
     line-height: 1.2;
     opacity: 0.7;
-    margin-top: 2px;
+    margin-top: var(--space-1);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
 .dropdown-footer {
-    margin-top: 10px;
-    padding-top: 8px;
+    margin-top: var(--space-2);
+    padding-top: var(--space-2);
     border-top: 1px solid rgba(128, 128, 128, 0.15);
 }
 
@@ -352,7 +357,7 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 6px 10px;
+    padding: var(--space-2);
     border-radius: 8px;
     font-size: 12px;
     font-weight: 600;
@@ -364,8 +369,8 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
 .dropdown-item {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 12px;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4);
     border-radius: 10px;
     text-decoration: none;
     font-size: 13px;
@@ -413,7 +418,7 @@ html[data-theme="dark"] .dropdown-switch[aria-checked="true"] .dropdown-switch-s
 
 .dropdown-divider {
     height: 1px;
-    margin: 6px 4px;
+    margin: var(--space-2) var(--space-1);
     background: rgba(128, 128, 128, 0.15);
 }
 
@@ -458,7 +463,8 @@ html[data-theme="dark"] .dropdown-switch[aria-checked="true"] .dropdown-switch-s
     justify-content: center;
     width: 36px;
     height: 36px;
-    padding: 4px;
+    /* Compact micro-control icon inset */
+    padding: var(--space-1);
     border-radius: 50%;
     cursor: pointer;
     box-shadow: none;
@@ -482,7 +488,8 @@ html[data-theme="dark"] .dropdown-switch[aria-checked="true"] .dropdown-switch-s
     background: transparent;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    /* Compact micro-control hamburger bar spacing */
+    gap: var(--space-1);
     flex-direction: column;
     cursor: pointer;
     pointer-events: auto;
@@ -957,8 +964,8 @@ html[data-theme="light"] .nav-toggle:hover {
 /* Mobile Gooey Rail */
 .mobile-gooey-rail-wrap {
     position: relative;
-    padding: 6px 0 8px;
-    margin-bottom: 4px;
+    padding: var(--space-2) 0;
+    margin-bottom: var(--space-1);
     border-bottom: 1px solid rgba(128, 128, 128, 0.16);
     flex-shrink: 0;
 }
@@ -971,7 +978,8 @@ html[data-theme="light"] .nav-toggle:hover {
     width: 100%;
     height: 36px;
     border-radius: 9999px;
-    padding: 2px;
+    /* Compact micro-control rail track inset */
+    padding: var(--space-1);
     box-sizing: border-box;
 }
 
@@ -983,7 +991,8 @@ html[data-theme="light"] .nav-toggle:hover {
     align-items: center;
     justify-content: center;
     height: 32px;
-    padding: 0 4px;
+    /* Compact micro-control mobile link inset */
+    padding: 0 var(--space-1);
     border-radius: 9999px;
     text-decoration: none;
     font-family: var(--font-sans);
@@ -1014,7 +1023,7 @@ html[data-theme="light"] .nav-toggle:hover {
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
-    padding: 2px 2px 14px;
+    padding: var(--space-1) var(--space-1) var(--space-4);
     scrollbar-width: thin;
 }
 
@@ -1078,15 +1087,15 @@ html[data-theme="dark"] .mobile-social-pill[role="switch"][aria-checked="true"] 
 .mobile-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    margin-bottom: 6px;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
 }
 
 .mobile-card {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 7px 10px;
+    gap: var(--space-2);
+    padding: var(--space-2);
     border-radius: 12px;
     text-decoration: none;
     -webkit-tap-highlight-color: transparent;
@@ -1148,7 +1157,7 @@ html[data-theme="dark"] .mobile-social-pill[role="switch"][aria-checked="true"] 
 .mobile-card-desc {
     font-size: 10.5px;
     line-height: 1.2;
-    margin-top: 1px;
+    margin-top: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1158,9 +1167,9 @@ html[data-theme="dark"] .mobile-social-pill[role="switch"][aria-checked="true"] 
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 7px 10px;
-    margin-top: 2px;
-    margin-bottom: 8px;
+    padding: var(--space-2);
+    margin-top: var(--space-1);
+    margin-bottom: var(--space-2);
     border-radius: 10px;
     font-size: 11.5px;
     font-weight: 600;
@@ -1179,28 +1188,28 @@ html[data-theme="dark"] .mobile-social-pill[role="switch"][aria-checked="true"] 
     text-transform: uppercase;
     letter-spacing: 0.08em;
     opacity: 0.65;
-    padding: 0 4px;
-    margin-top: 6px;
-    margin-bottom: 4px;
+    padding: 0 var(--space-1);
+    margin-top: var(--space-2);
+    margin-bottom: var(--space-1);
 }
 
 .mobile-section-label:first-child {
-    margin-top: 2px;
+    margin-top: var(--space-1);
 }
 
 .mobile-social-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 6px;
-    padding-bottom: 2px;
+    gap: var(--space-2);
+    padding-bottom: var(--space-1);
 }
 
 .mobile-social-pill {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    padding: 6px 10px;
+    gap: var(--space-2);
+    padding: var(--space-2);
     height: 32px;
     box-sizing: border-box;
     border-radius: 10px;
@@ -1225,7 +1234,7 @@ html[data-theme="dark"] .mobile-social-pill[role="switch"][aria-checked="true"] 
     height: 36px;
     font-size: 12.5px;
     letter-spacing: 0.02em;
-    margin-top: 2px;
+    margin-top: var(--space-1);
 }
 
 /* --------------------------------------------------------------------------
@@ -1566,11 +1575,10 @@ html[data-theme="light"] {
 .gooey-effect {
     position: absolute;
     left: 0;
-    top: 0;
     /* Optical lift: centers the pill on the text ink rather than the
        item box. Tune in 1px steps; browsers cache /css/ for 30 days,
        so verify with a hard refresh. */
-    margin-top: -1px;
+    top: -1px;
     width: 0;
     height: 0;
     pointer-events: none;
@@ -1870,8 +1878,8 @@ html[data-theme="light"] .gooey-effect.gooey-filter::after {
    -------------------------------------------------------------------------- */
 @media (max-width: 860px) {
     .glass-nav {
-        padding-left: calc(12px + env(safe-area-inset-left));
-        padding-right: calc(12px + env(safe-area-inset-right));
+        padding-left: calc(var(--space-4) + env(safe-area-inset-left));
+        padding-right: calc(var(--space-4) + env(safe-area-inset-right));
     }
 
     .nav-island-container {
@@ -1879,7 +1887,8 @@ html[data-theme="light"] .gooey-effect.gooey-filter::after {
         max-width: 480px;
         height: auto;
         max-height: 52px;
-        padding: 4px 10px;
+        /* Compact micro-control mobile capsule inset */
+        padding: var(--space-1) var(--space-2);
         border-radius: 18px;
         overflow: hidden;
         display: flex;
@@ -1895,7 +1904,8 @@ html[data-theme="light"] .gooey-effect.gooey-filter::after {
         max-height: min(580px, calc(100vh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
         max-height: min(580px, calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
         border-radius: 18px;
-        padding: 4px 10px;
+        /* Compact micro-control mobile capsule inset */
+        padding: var(--space-1) var(--space-2);
         overflow: hidden;
         box-sizing: border-box;
         transition: max-height 320ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -1921,8 +1931,8 @@ html[data-theme="light"] .gooey-effect.gooey-filter::after {
     }
 
     .nav-identity {
-        padding: 0 4px 0 0;
-        gap: 8px;
+        padding: 0 var(--space-1) 0 0;
+        gap: var(--space-2);
     }
 }
 
@@ -1948,7 +1958,7 @@ html[data-theme="light"] .gooey-effect.gooey-filter::after {
     .mobile-rail-link {
         font-size: 11px;
         height: 30px;
-        padding: 0 3px;
+        padding: 0 var(--space-1);
     }
 
     .dropdown-grid {
@@ -1963,12 +1973,12 @@ html[data-theme="light"] .gooey-effect.gooey-filter::after {
 @media (max-width: 440px) {
     .mobile-grid {
         grid-template-columns: 1fr;
-        gap: 5px;
+        gap: var(--space-2);
     }
 
     .mobile-card {
-        padding: 6px 10px;
-        gap: 10px;
+        padding: var(--space-2);
+        gap: var(--space-2);
         border-radius: 10px;
     }
 
@@ -1990,7 +2000,7 @@ html[data-theme="light"] .gooey-effect.gooey-filter::after {
 @media (max-width: 360px) {
     .mobile-rail-link {
         font-size: 10.5px;
-        padding: 0 2px;
+        padding: 0 var(--space-1);
     }
 }
 
@@ -2030,7 +2040,7 @@ html.no-scroll {
     top: 12px;
     left: 12px;
     z-index: var(--z-tooltip);
-    padding: 10px 16px;
+    padding: var(--space-2) var(--space-4);
     border-radius: 9999px;
     font-family: var(--font-sans);
     font-size: 13px;

@@ -31,7 +31,7 @@
 }
 
 .breadcrumb .pill-btn {
-    margin-left: -4px;
+    margin-left: calc(var(--space-1) * -1);
 }
 
 /* ---- Hero ------------------------------------------------------------------ */
@@ -66,7 +66,7 @@
 
 /* Hero tags: the same mono pill tags as the case-file cards. */
 .badge-row .tag {
-    padding: 5px 9px;
+    padding: var(--space-1) var(--space-2);
     border-radius: 999px;
     border: 1px solid var(--sf-border);
     background: var(--sf-fog);
@@ -86,7 +86,7 @@
 /* ---- TL;DR card ------------------------------------------------------------- */
 /* Material from .sf-card (components/surface.css). */
 .tldr-card {
-    padding: 18px;
+    padding: var(--space-4);
     margin: var(--space-8) 0;
 }
 
@@ -173,7 +173,7 @@
 }
 .case-section {
     margin-bottom: var(--space-12);
-    scroll-margin-top: 100px;
+    scroll-margin-top: var(--space-24);
 }
 
 .case-section h2 {
@@ -197,6 +197,9 @@
 }
 
 /* ---- Numbered side-rail (wide screens only) ---------------------------------------- */
+.case-body .case-rail {
+    display: none;
+}
 .case-body .case-rail a {
     text-decoration: none;
 }
@@ -219,7 +222,7 @@
         top: 0;
         display: flex;
         flex-direction: column;
-        gap: 14px;
+        gap: var(--space-4);
         font-family: var(--font-mono);
         font-size: 0.6875rem;
         letter-spacing: 0.1em;
@@ -288,6 +291,11 @@
     margin: 0 0 var(--space-5);
 }
 
+.case-body pre:focus-visible {
+    outline: 2px solid var(--sf-accent);
+    outline-offset: 3px;
+}
+
 .case-body pre code {
     background: none;
     border: none;
@@ -322,7 +330,7 @@
 @media (min-width: 1024px) {
     .case-body .case-rail a {
         position: relative;
-        padding-left: 10px;
+        padding-left: var(--space-2);
     }
     .case-body .case-rail a::before {
         content: "";
@@ -375,5 +383,5 @@
 
 .case-margin .ink--margin {
     color: var(--doodle-line);
-    margin-right: 6px;
+    margin-right: var(--space-2);
 }

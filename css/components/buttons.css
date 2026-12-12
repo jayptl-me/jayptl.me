@@ -74,19 +74,19 @@
     box-shadow: var(--sf-pill-shadow);
 }
 
-html[data-theme="dark"] .pill-btn.pill-btn--filled {
+html[data-theme="dark"] .pill-btn.pill-btn--filled:not(:disabled):not([aria-disabled="true"]) {
     --pill-ink: var(--accent-300);
-    background: linear-gradient(135deg, rgba(0, 184, 204, 0.28), rgba(0, 184, 204, 0.12));
+    background: linear-gradient(135deg, rgba(var(--accent-500-rgb), 0.28), rgba(var(--accent-500-rgb), 0.12));
     color: var(--accent-300);
-    border-color: rgba(0, 184, 204, 0.35);
+    border-color: rgba(var(--accent-500-rgb), 0.35);
 }
 
 @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .pill-btn.pill-btn--filled {
+    :root:not([data-theme="light"]) .pill-btn.pill-btn--filled:not(:disabled):not([aria-disabled="true"]) {
         --pill-ink: var(--accent-300);
-        background: linear-gradient(135deg, rgba(0, 184, 204, 0.28), rgba(0, 184, 204, 0.12));
+        background: linear-gradient(135deg, rgba(var(--accent-500-rgb), 0.28), rgba(var(--accent-500-rgb), 0.12));
         color: var(--accent-300);
-        border-color: rgba(0, 184, 204, 0.35);
+        border-color: rgba(var(--accent-500-rgb), 0.35);
     }
 }
 
@@ -101,7 +101,7 @@ html[data-theme="dark"] .pill-btn.pill-btn--filled {
 .pill-btn.pill-btn--quiet {
     --pill-ink: var(--sf-accent);
     min-height: var(--pill-h);
-    padding: 0 4px;
+    padding: 0 var(--space-1);
     background: transparent;
     color: var(--sf-accent);
     box-shadow: none;
@@ -194,10 +194,19 @@ a.pill-btn:active {
 
 .pill-btn:disabled,
 .pill-btn[aria-disabled="true"] {
-    opacity: 0.45;
+    opacity: 1;
+    background: var(--theme-surface-secondary);
+    color: var(--sf-text-dim);
+    border-color: var(--theme-border-strong);
     cursor: not-allowed;
     box-shadow: none;
     transform: none;
+}
+
+.pill-btn.pill-btn--quiet:disabled,
+.pill-btn.pill-btn--quiet[aria-disabled="true"] {
+    background: transparent;
+    border-color: transparent;
 }
 
 /* ---- Loading, success, error (Ink Status in the icon slot) ------------- */
@@ -214,7 +223,7 @@ a.pill-btn:active {
     position: absolute;
     left: 50%;
     top: 50%;
-    margin: -10px 0 0 -10px;
+    margin: calc(var(--space-5) * -0.5) 0 0 calc(var(--space-5) * -0.5);
     color: var(--pill-ink);
 }
 

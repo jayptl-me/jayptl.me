@@ -139,7 +139,7 @@
   left: calc(var(--rail-x) - 7px);
   width: 14px;
   height: 14px;
-  margin-top: -7px;
+  margin-top: calc(var(--space-2) * -0.875);
   border-radius: 50%;
   background: var(--sf-accent);
   box-shadow: 0 0 0 4px rgba(var(--sf-accent-rgb), 0.18), var(--sf-glow);

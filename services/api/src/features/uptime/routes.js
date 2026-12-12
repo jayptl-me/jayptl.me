@@ -12,12 +12,13 @@ function createUptime(ctx) {
 
   async function refresh(gen) {
     let redisOk = false;
+    let up = { lastTick: null, uptime24h: 0, uptime30d: 0, days: [] };
     try {
-      redisOk = (await store.ping()) === 'PONG';
+      up = await store.uptime(now(), ctx.config.tickFillMinutes);
+      redisOk = true;
     } catch {
       redisOk = false;
     }
-    const up = redisOk ? await store.uptime(now(), ctx.config.tickFillMinutes) : { lastTick: null, uptime24h: 0, uptime30d: 0, days: [] };
     const value = {
       ok: redisOk,
       redis: redisOk,

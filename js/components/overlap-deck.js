@@ -150,6 +150,37 @@
             this.pos = this.target;
             if (!this.reducedMotion) this.render(this.pos);
             this.setActive(Math.round(this.target));
+            this.syncInert();
+        }
+
+        isStacked() {
+            if (this.reducedMotion) return false;
+            try {
+                return !window.matchMedia('(max-width: 599.98px)').matches;
+            } catch {
+                return true;
+            }
+        }
+
+        syncInert() {
+            var stacked = this.isStacked();
+            var active = this.activeIndex >= 0 ? this.activeIndex : clamp(Math.round(this.target), 0, this.total - 1);
+            var activeEl = null;
+            try { activeEl = document.activeElement; } catch { /* noop */ }
+
+            for (var i = 0; i < this.total; i++) {
+                var sheet = this.sheets[i];
+                var shouldBeInert = stacked && i !== active;
+                if (shouldBeInert && activeEl && sheet.contains(activeEl) && this.viewport) {
+                    try {
+                        this.viewport.focus({ preventScroll: true });
+                    } catch {
+                        try { this.viewport.focus(); } catch { /* noop */ }
+                    }
+                    try { activeEl = document.activeElement; } catch { /* noop */ }
+                }
+                sheet.inert = shouldBeInert;
+            }
         }
 
         updateGeometry() {
@@ -249,6 +280,8 @@
                 sheet.classList.toggle('is-active', isActive);
                 sheet.setAttribute('data-side', isActive ? 'active' : (i > next ? 'next' : 'prev'));
             }
+
+            this.syncInert();
 
             for (var p = 0; p < this.pills.length; p++) {
                 var on = p === next;
@@ -413,6 +446,7 @@
             this._resizeTimer = setTimeout(function () {
                 self.updateGeometry();
                 self.render(self.pos);
+                self.syncInert();
             }, 100);
         }
 
@@ -423,8 +457,10 @@
                 try { window.cancelAnimationFrame(this._rafId); } catch { /* noop */ }
                 this.resetStyles();
                 this.setActive(Math.round(this.target));
+                this.syncInert();
             } else {
                 this.render(this.pos);
+                this.syncInert();
             }
         }
 
@@ -433,6 +469,7 @@
                 this.sheets[i].style.transform = '';
                 this.sheets[i].style.zIndex = '';
                 this.sheets[i].style.pointerEvents = '';
+                this.sheets[i].inert = false;
                 var shade = this.sheets[i].querySelector('[data-workdeck-shade]');
                 if (shade) shade.style.opacity = '';
                 var move = this.sheets[i].querySelector('[data-workdeck-shot-move]');

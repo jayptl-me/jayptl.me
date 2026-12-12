@@ -10,8 +10,8 @@
   bottom: clamp(16px, 2.2vw, 28px);
   z-index: var(--z-overlay);
   display: none;
-  gap: 4px;
-  padding: 5px;
+  gap: var(--space-1);
+  padding: var(--space-1);
   border-radius: 999px;
   background: var(--sf-pill);
   -webkit-backdrop-filter: var(--sf-panel-blur);

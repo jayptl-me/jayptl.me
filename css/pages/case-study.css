@@ -291,6 +291,11 @@
     margin: 0 0 var(--space-5);
 }
 
+.case-body pre:focus-visible {
+    outline: 2px solid var(--sf-accent);
+    outline-offset: 3px;
+}
+
 .case-body pre code {
     background: none;
     border: none;

@@ -547,7 +547,7 @@ html[data-theme="dark"] .text-reveal-container::after {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   z-index: var(--z-overlay);
   pointer-events: none;
   max-width: 90vw;
@@ -563,8 +563,8 @@ html[data-theme="dark"] .text-reveal-container::after {
 .stepper-scroll-hint {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 6px;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
   background: transparent;
   border: none;
   box-shadow: none;
@@ -612,12 +612,12 @@ html[data-theme="dark"] .text-reveal-container::after {
 
 /* Final Step State: "SCROLL TO KNOW" */
 .stepper-scroll-hint.is-final {
-  color: var(--accent-400, #26c9d8);
+  color: var(--primary-700);
   opacity: 0.95;
   background: transparent;
   border: none;
   box-shadow: none;
-  text-shadow: 0 0 10px rgba(var(--accent-400-rgb, 38, 201, 216), 0.4);
+  text-shadow: 0 0 10px rgba(var(--primary-500-rgb), 0.35);
   transition: opacity var(--duration-300) var(--ease-snap), text-shadow var(--duration-300) var(--ease-snap);
 }
 
@@ -625,7 +625,7 @@ html[data-theme="dark"] .text-reveal-container::after {
 .reveal-stepper {
   position: relative;
   display: flex;
-  gap: 12px;
+  gap: var(--space-4);
   align-items: center;
   justify-content: center;
   max-width: 85vw;
@@ -634,12 +634,12 @@ html[data-theme="dark"] .text-reveal-container::after {
   background: linear-gradient(160deg,
     rgba(var(--theme-bg-rgb), 0.82) 0%,
     rgba(var(--theme-bg-rgb), 0.65) 60%,
-    rgba(var(--primary-500-rgb, 33, 150, 243), 0.08) 100%
+    rgba(var(--primary-500-rgb), 0.08) 100%
   );
   backdrop-filter: blur(20px) saturate(140%);
   -webkit-backdrop-filter: blur(20px) saturate(140%);
 
-  border: 1px solid color-mix(in oklab, var(--primary-500, #2196f3) 25%, rgba(255, 255, 255, 0.14));
+  border: 1px solid color-mix(in oklab, var(--primary-500) 25%, rgba(255, 255, 255, 0.14));
   border-radius: 9999px;
   padding: 8px 16px;
   z-index: var(--z-overlay);
@@ -704,10 +704,10 @@ html[data-theme="dark"] .text-reveal-item.active .gradient-text {
   height: 3px;
   border-radius: 2px;
   /* Solid brand blue (single hue) instead of dual-stop gradient for consistency */
-  background: rgba(var(--primary-500-rgb, 33, 150, 243), 0.9);
+  background: rgba(var(--primary-500-rgb), 0.9);
   box-shadow:
-    0 0 12px rgba(var(--primary-500-rgb, 33, 150, 243), 0.4),
-    0 0 24px rgba(105, 180, 255, 0.3);
+    0 0 12px rgba(var(--primary-500-rgb), 0.4),
+    0 0 24px rgba(var(--primary-300-rgb), 0.3);
   transition: width 400ms cubic-bezier(0.4, 0, 0.2, 1);
   opacity: 0.9;
 }
@@ -717,10 +717,10 @@ html[data-theme="dark"] .text-reveal-item.active .gradient-text {
 
   .reveal-stepper::before,
   .reveal-stepper::after {
-    background: rgba(var(--accent-400-rgb, 38, 201, 216), 0.9);
+    background: rgba(var(--accent-400-rgb), 0.9);
     box-shadow:
-      0 0 12px rgba(var(--accent-400-rgb, 38, 201, 216), 0.5),
-      0 0 24px rgba(var(--accent-400-rgb, 38, 201, 216), 0.4);
+      0 0 12px rgba(var(--accent-400-rgb), 0.5),
+      0 0 24px rgba(var(--accent-400-rgb), 0.4);
   }
 }
 
@@ -729,7 +729,7 @@ html[data-theme="dark"] .text-reveal-item.active .gradient-text {
   right: 100%;
   margin-right: 16px;
   width: 80%;
-  background: linear-gradient(90deg, transparent, rgba(var(--primary-500-rgb, 33, 150, 243), 0.9));
+  background: linear-gradient(90deg, transparent, rgba(var(--primary-500-rgb), 0.9));
 }
 
 /* Right expanding bar - grows from center outward */
@@ -737,17 +737,17 @@ html[data-theme="dark"] .text-reveal-item.active .gradient-text {
   left: 100%;
   margin-left: 16px;
   width: 80%;
-  background: linear-gradient(90deg, rgba(var(--primary-500-rgb, 33, 150, 243), 0.9), transparent);
+  background: linear-gradient(90deg, rgba(var(--primary-500-rgb), 0.9), transparent);
 }
 
 /* Dark mode: use lighter accent-400 for gradient bars */
 @media (prefers-color-scheme: dark) {
   .reveal-stepper::before {
-    background: linear-gradient(90deg, transparent, rgba(var(--accent-400-rgb, 38, 201, 216), 0.9));
+    background: linear-gradient(90deg, transparent, rgba(var(--accent-400-rgb), 0.9));
   }
 
   .reveal-stepper::after {
-    background: linear-gradient(90deg, rgba(var(--accent-400-rgb, 38, 201, 216), 0.9), transparent);
+    background: linear-gradient(90deg, rgba(var(--accent-400-rgb), 0.9), transparent);
   }
 }
 
@@ -804,9 +804,9 @@ html[data-theme="dark"] .text-reveal-item.active .gradient-text {
 .reveal-stepper.progress-100::before,
 .reveal-stepper.progress-100::after {
   box-shadow:
-    0 0 16px rgba(var(--primary-500-rgb, 33, 150, 243), 0.55),
-    0 0 32px rgba(105, 180, 255, 0.35),
-    0 2px 8px rgba(var(--primary-500-rgb, 33, 150, 243), 0.28);
+    0 0 16px rgba(var(--primary-500-rgb), 0.55),
+    0 0 32px rgba(var(--primary-300-rgb), 0.35),
+    0 2px 8px rgba(var(--primary-500-rgb), 0.28);
   /* Keep width constrained even at 100% progress */
   max-width: 80vw;
 }
@@ -824,18 +824,18 @@ html[data-theme="dark"] .text-reveal-item.active .gradient-text {
   .reveal-stepper.progress-100::before,
   .reveal-stepper.progress-100::after {
     box-shadow:
-      0 0 16px rgba(var(--accent-400-rgb, 38, 201, 216), 0.65),
-      0 0 34px rgba(var(--accent-400-rgb, 38, 201, 216), 0.45),
-      0 2px 10px rgba(var(--accent-400-rgb, 38, 201, 216), 0.35);
+      0 0 16px rgba(var(--accent-400-rgb), 0.65),
+      0 0 34px rgba(var(--accent-400-rgb), 0.45),
+      0 2px 10px rgba(var(--accent-400-rgb), 0.35);
   }
 }
 
 html[data-theme="dark"] .reveal-stepper.progress-100::before,
 html[data-theme="dark"] .reveal-stepper.progress-100::after {
   box-shadow:
-    0 0 16px rgba(var(--accent-400-rgb, 38, 201, 216), 0.65),
-    0 0 34px rgba(var(--accent-400-rgb, 38, 201, 216), 0.45),
-    0 2px 10px rgba(var(--accent-400-rgb, 38, 201, 216), 0.35);
+    0 0 16px rgba(var(--accent-400-rgb), 0.65),
+    0 0 34px rgba(var(--accent-400-rgb), 0.45),
+    0 2px 10px rgba(var(--accent-400-rgb), 0.35);
 }
 
 /* Smooth pulsing effect for full bars */
@@ -897,45 +897,45 @@ html[data-theme="dark"] .reveal-stepper.progress-100::after {
 /* Liquid Active Dot */
 .stepper-dot.active {
   width: 24px !important;
-  background: linear-gradient(90deg, var(--primary-500, #2196f3), var(--primary-400, #42a5f5)) !important;
+  background: linear-gradient(90deg, var(--primary-500), var(--primary-400)) !important;
   border: 1px solid rgba(255, 255, 255, 0.35) !important;
   box-shadow:
-    0 0 16px rgba(var(--primary-500-rgb, 33, 150, 243), 0.55),
-    0 2px 8px rgba(var(--primary-500-rgb, 33, 150, 243), 0.35),
+    0 0 16px rgba(var(--primary-500-rgb), 0.55),
+    0 2px 8px rgba(var(--primary-500-rgb), 0.35),
     inset 0 1px 0 rgba(255, 255, 255, 0.4) !important;
   transform: scale(1) !important;
 }
 
 .stepper-dot.active:hover {
-  background: linear-gradient(90deg, var(--primary-600, #1976d2), var(--primary-500, #2196f3)) !important;
+  background: linear-gradient(90deg, var(--primary-600), var(--primary-500)) !important;
   box-shadow:
-    0 0 20px rgba(var(--primary-500-rgb, 33, 150, 243), 0.7),
-    0 4px 12px rgba(var(--primary-500-rgb, 33, 150, 243), 0.4) !important;
+    0 0 20px rgba(var(--primary-500-rgb), 0.7),
+    0 4px 12px rgba(var(--primary-500-rgb), 0.4) !important;
 }
 
 .stepper-dot:focus-visible {
   outline: none;
   box-shadow:
-    0 0 0 3px rgba(var(--primary-500-rgb, 33, 150, 243), 0.4),
-    0 0 14px rgba(var(--primary-500-rgb, 33, 150, 243), 0.3);
+    0 0 0 3px rgba(var(--primary-500-rgb), 0.4),
+    0 0 14px rgba(var(--primary-500-rgb), 0.3);
   transform: scale(1.15);
 }
 
 .stepper-dot.active:focus-visible {
   box-shadow:
-    0 0 0 3px rgba(var(--primary-500-rgb, 33, 150, 243), 0.5),
-    0 0 20px rgba(var(--primary-500-rgb, 33, 150, 243), 0.6),
-    0 4px 12px rgba(var(--primary-500-rgb, 33, 150, 243), 0.35) !important;
+    0 0 0 3px rgba(var(--primary-500-rgb), 0.5),
+    0 0 20px rgba(var(--primary-500-rgb), 0.6),
+    0 4px 12px rgba(var(--primary-500-rgb), 0.35) !important;
 }
 
 /* Dark mode: use lighter accent-400 for active dots */
 @media (prefers-color-scheme: dark) {
   .reveal-stepper .stepper-dot.active {
-    background: rgba(var(--accent-400-rgb, 38, 201, 216), 0.9) !important;
-    border: 1px solid rgba(var(--accent-400-rgb, 38, 201, 216), 0.4) !important;
+    background: rgba(var(--accent-400-rgb), 0.9) !important;
+    border: 1px solid rgba(var(--accent-400-rgb), 0.4) !important;
     box-shadow:
-      0 0 14px rgba(var(--accent-400-rgb, 38, 201, 216), 0.5),
-      0 2px 8px rgba(var(--accent-400-rgb, 38, 201, 216), 0.25) !important;
+      0 0 14px rgba(var(--accent-400-rgb), 0.5),
+      0 2px 8px rgba(var(--accent-400-rgb), 0.25) !important;
   }
 }
 
@@ -951,14 +951,14 @@ html[data-theme="dark"] .reveal-stepper.progress-100::after {
     background: transparent;
     border: none;
     box-shadow: none;
-    color: var(--primary-700, #1976d2);
+    color: var(--primary-700);
   }
 
   .reveal-stepper {
     background: linear-gradient(160deg,
         rgba(255, 255, 255, 0.94) 0%,
         rgba(255, 255, 255, 0.82) 60%,
-        rgba(var(--primary-500-rgb, 33, 150, 243), 0.08) 100%);
+        rgba(var(--primary-500-rgb), 0.08) 100%);
     backdrop-filter: blur(20px) saturate(140%);
     -webkit-backdrop-filter: blur(20px) saturate(140%);
     border: 1px solid rgba(0, 0, 0, 0.08);
@@ -972,19 +972,19 @@ html[data-theme="dark"] .reveal-stepper.progress-100::after {
   .reveal-stepper::before,
   .reveal-stepper::after {
     box-shadow:
-      0 0 8px rgba(var(--primary-500-rgb, 33, 150, 243), 0.3),
-      0 0 16px rgba(30, 58, 138, 0.2);
+      0 0 8px rgba(var(--primary-500-rgb), 0.3),
+      0 0 16px rgba(var(--primary-600-rgb), 0.2);
   }
 
   .reveal-stepper::before {
     background: linear-gradient(90deg,
         transparent,
-        rgba(var(--primary-500-rgb, 33, 150, 243), 0.9));
+        rgba(var(--primary-500-rgb), 0.9));
   }
 
   .reveal-stepper::after {
     background: linear-gradient(90deg,
-        rgba(var(--primary-500-rgb, 33, 150, 243), 0.9),
+        rgba(var(--primary-500-rgb), 0.9),
         transparent);
   }
 
@@ -994,11 +994,11 @@ html[data-theme="dark"] .reveal-stepper.progress-100::after {
   }
 
   .stepper-dot.active {
-    background: linear-gradient(90deg, var(--primary-600, #1976d2), var(--primary-500, #2196f3)) !important;
+    background: linear-gradient(90deg, var(--primary-600), var(--primary-500)) !important;
     border: 1px solid rgba(255, 255, 255, 0.5) !important;
     box-shadow:
-      0 0 16px rgba(var(--primary-500-rgb, 33, 150, 243), 0.5),
-      0 2px 8px rgba(var(--primary-500-rgb, 33, 150, 243), 0.3),
+      0 0 16px rgba(var(--primary-500-rgb), 0.5),
+      0 2px 8px rgba(var(--primary-500-rgb), 0.3),
       inset 0 1px 0 rgba(255, 255, 255, 0.5) !important;
   }
 
@@ -1008,23 +1008,23 @@ html[data-theme="dark"] .reveal-stepper.progress-100::after {
   }
 
   .stepper-dot.active:hover {
-    background: rgba(var(--primary-500-rgb, 33, 150, 243), 1);
+    background: rgba(var(--primary-500-rgb), 1);
     box-shadow:
-      0 0 20px rgba(var(--primary-500-rgb, 33, 150, 243), 0.5),
-      0 3px 12px rgba(var(--primary-500-rgb, 33, 150, 243), 0.25);
+      0 0 20px rgba(var(--primary-500-rgb), 0.5),
+      0 3px 12px rgba(var(--primary-500-rgb), 0.25);
   }
 
   /* Light Theme Grid Visibility */
   .text-reveal-container::before {
     background:
       repeating-linear-gradient(90deg,
-        rgba(var(--primary-600-rgb, 33, 150, 243), 0.1) 0px,
-        rgba(var(--primary-600-rgb, 33, 150, 243), 0.1) 1px,
+        rgba(var(--primary-600-rgb), 0.1) 0px,
+        rgba(var(--primary-600-rgb), 0.1) 1px,
         transparent 1px,
         transparent 50px),
       repeating-linear-gradient(0deg,
-        rgba(var(--primary-600-rgb, 33, 150, 243), 0.1) 0px,
-        rgba(var(--primary-600-rgb, 33, 150, 243), 0.1) 1px,
+        rgba(var(--primary-600-rgb), 0.1) 0px,
+        rgba(var(--primary-600-rgb), 0.1) 1px,
         transparent 1px,
         transparent 50px);
   }
@@ -1034,10 +1034,10 @@ html[data-theme="dark"] .reveal-stepper.progress-100::after {
     background:
       radial-gradient(circle at 100% 0%,
         rgba(255, 255, 255, 0.8) 0%,
-        rgba(var(--primary-500-rgb, 33, 150, 243), 0.15) 30%,
+        rgba(var(--primary-500-rgb), 0.15) 30%,
         transparent 60%),
       linear-gradient(225deg,
-        rgba(var(--primary-500-rgb, 33, 150, 243), 0.05) 0%,
+        rgba(var(--primary-500-rgb), 0.05) 0%,
         transparent 50%);
   }
 }
@@ -1051,37 +1051,39 @@ html[data-theme="dark"] .reveal-stepper.progress-100::after {
     color: var(--theme-text-secondary);
   }
 
+  :root:not([data-theme="light"]) .stepper-scroll-hint.is-final {
+    color: var(--accent-400);
+    text-shadow: 0 0 10px rgba(var(--accent-400-rgb), 0.4);
+  }
+
   .reveal-stepper {
-    background: linear-gradient(160deg,
-        rgba(14, 20, 32, 0.88) 0%,
-        rgba(10, 15, 26, 0.72) 60%,
-        rgba(var(--accent-400-rgb, 38, 201, 216), 0.10) 100%);
+    background: var(--sf-pill);
     backdrop-filter: blur(20px) saturate(140%);
     -webkit-backdrop-filter: blur(20px) saturate(140%);
-    border: 1px solid rgba(var(--accent-400-rgb, 38, 201, 216), 0.28);
+    border: 1px solid rgba(var(--accent-400-rgb), 0.28);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.18),
       inset 0 -1px 0 rgba(0, 0, 0, 0.3),
       0 14px 40px rgba(0, 0, 0, 0.45),
-      0 0 20px rgba(var(--accent-400-rgb, 38, 201, 216), 0.15);
+      0 0 20px rgba(var(--accent-400-rgb), 0.15);
   }
 
   .reveal-stepper::before,
   .reveal-stepper::after {
     box-shadow:
-      0 0 12px rgba(var(--accent-400-rgb, 38, 201, 216), 0.5),
-      0 0 24px rgba(var(--accent-400-rgb, 38, 201, 216), 0.4);
+      0 0 12px rgba(var(--accent-400-rgb), 0.5),
+      0 0 24px rgba(var(--accent-400-rgb), 0.4);
   }
 
   .reveal-stepper::before {
     background: linear-gradient(90deg,
         transparent,
-        rgba(var(--accent-400-rgb, 38, 201, 216), 0.85));
+        rgba(var(--accent-400-rgb), 0.85));
   }
 
   .reveal-stepper::after {
     background: linear-gradient(90deg,
-        rgba(var(--accent-400-rgb, 38, 201, 216), 0.85),
+        rgba(var(--accent-400-rgb), 0.85),
         transparent);
   }
 
@@ -1091,11 +1093,11 @@ html[data-theme="dark"] .reveal-stepper.progress-100::after {
   }
 
   .stepper-dot.active {
-    background: linear-gradient(90deg, var(--accent-500, #00b8cc), var(--accent-400, #26c9d8)) !important;
+    background: linear-gradient(90deg, var(--accent-500), var(--accent-400)) !important;
     border: 1px solid rgba(255, 255, 255, 0.45) !important;
     box-shadow:
-      0 0 18px rgba(var(--accent-400-rgb, 38, 201, 216), 0.65),
-      0 4px 12px rgba(var(--accent-400-rgb, 38, 201, 216), 0.35),
+      0 0 18px rgba(var(--accent-400-rgb), 0.65),
+      0 4px 12px rgba(var(--accent-400-rgb), 0.35),
       inset 0 1px 0 rgba(255, 255, 255, 0.5) !important;
   }
 
@@ -1110,14 +1112,19 @@ html[data-theme="light"] .stepper-scroll-hint {
   background: transparent;
   border: none;
   box-shadow: none;
-  color: var(--primary-700, #1976d2);
+  color: var(--primary-700);
+}
+
+html[data-theme="light"] .stepper-scroll-hint.is-final {
+  color: var(--primary-700);
+  text-shadow: 0 0 10px rgba(var(--primary-500-rgb), 0.35);
 }
 
 html[data-theme="light"] .reveal-stepper {
   background: linear-gradient(160deg,
       rgba(255, 255, 255, 0.94) 0%,
       rgba(255, 255, 255, 0.82) 60%,
-      rgba(var(--primary-500-rgb, 33, 150, 243), 0.08) 100%);
+      rgba(var(--primary-500-rgb), 0.08) 100%);
   border: 1px solid rgba(0, 0, 0, 0.08);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.95),
@@ -1129,19 +1136,19 @@ html[data-theme="light"] .reveal-stepper {
 html[data-theme="light"] .reveal-stepper::before,
 html[data-theme="light"] .reveal-stepper::after {
   box-shadow:
-    0 0 8px rgba(var(--primary-500-rgb, 33, 150, 243), 0.3),
-    0 0 16px rgba(30, 58, 138, 0.2);
+    0 0 8px rgba(var(--primary-500-rgb), 0.3),
+    0 0 16px rgba(var(--primary-600-rgb), 0.2);
 }
 
 html[data-theme="light"] .reveal-stepper::before {
   background: linear-gradient(90deg,
       transparent,
-      rgba(var(--primary-500-rgb, 33, 150, 243), 0.9));
+      rgba(var(--primary-500-rgb), 0.9));
 }
 
 html[data-theme="light"] .reveal-stepper::after {
   background: linear-gradient(90deg,
-      rgba(var(--primary-500-rgb, 33, 150, 243), 0.9),
+      rgba(var(--primary-500-rgb), 0.9),
       transparent);
 }
 
@@ -1155,11 +1162,11 @@ html[data-theme="light"] .stepper-dot:hover {
 }
 
 html[data-theme="light"] .stepper-dot.active {
-  background: linear-gradient(90deg, var(--primary-600, #1976d2), var(--primary-500, #2196f3)) !important;
+  background: linear-gradient(90deg, var(--primary-600), var(--primary-500)) !important;
   border: 1px solid rgba(255, 255, 255, 0.5) !important;
   box-shadow:
-    0 0 16px rgba(var(--primary-500-rgb, 33, 150, 243), 0.5),
-    0 2px 8px rgba(var(--primary-500-rgb, 33, 150, 243), 0.3),
+    0 0 16px rgba(var(--primary-500-rgb), 0.5),
+    0 2px 8px rgba(var(--primary-500-rgb), 0.3),
     inset 0 1px 0 rgba(255, 255, 255, 0.5) !important;
 }
 
@@ -1170,35 +1177,37 @@ html[data-theme="dark"] .stepper-scroll-hint {
   color: var(--theme-text-secondary);
 }
 
+html[data-theme="dark"] .stepper-scroll-hint.is-final {
+  color: var(--accent-400);
+  text-shadow: 0 0 10px rgba(var(--accent-400-rgb), 0.4);
+}
+
 html[data-theme="dark"] .reveal-stepper {
-  background: linear-gradient(160deg,
-      rgba(14, 20, 32, 0.88) 0%,
-      rgba(10, 15, 26, 0.72) 60%,
-      rgba(var(--accent-400-rgb, 38, 201, 216), 0.10) 100%);
-  border: 1px solid rgba(var(--accent-400-rgb, 38, 201, 216), 0.28);
+  background: var(--sf-pill);
+  border: 1px solid rgba(var(--accent-400-rgb), 0.28);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.18),
     inset 0 -1px 0 rgba(0, 0, 0, 0.3),
     0 14px 40px rgba(0, 0, 0, 0.45),
-    0 0 20px rgba(var(--accent-400-rgb, 38, 201, 216), 0.15);
+    0 0 20px rgba(var(--accent-400-rgb), 0.15);
 }
 
 html[data-theme="dark"] .reveal-stepper::before,
 html[data-theme="dark"] .reveal-stepper::after {
   box-shadow:
-    0 0 12px rgba(var(--accent-400-rgb, 38, 201, 216), 0.5),
-    0 0 24px rgba(var(--accent-400-rgb, 38, 201, 216), 0.4);
+    0 0 12px rgba(var(--accent-400-rgb), 0.5),
+    0 0 24px rgba(var(--accent-400-rgb), 0.4);
 }
 
 html[data-theme="dark"] .reveal-stepper::before {
   background: linear-gradient(90deg,
       transparent,
-      rgba(var(--accent-400-rgb, 38, 201, 216), 0.85));
+      rgba(var(--accent-400-rgb), 0.85));
 }
 
 html[data-theme="dark"] .reveal-stepper::after {
   background: linear-gradient(90deg,
-      rgba(var(--accent-400-rgb, 38, 201, 216), 0.85),
+      rgba(var(--accent-400-rgb), 0.85),
       transparent);
 }
 
@@ -1212,11 +1221,11 @@ html[data-theme="dark"] .stepper-dot:hover {
 }
 
 html[data-theme="dark"] .stepper-dot.active {
-  background: linear-gradient(90deg, var(--accent-500, #00b8cc), var(--accent-400, #26c9d8)) !important;
+  background: linear-gradient(90deg, var(--accent-500), var(--accent-400)) !important;
   border: 1px solid rgba(255, 255, 255, 0.45) !important;
   box-shadow:
-    0 0 18px rgba(var(--accent-400-rgb, 38, 201, 216), 0.65),
-    0 4px 12px rgba(var(--accent-400-rgb, 38, 201, 216), 0.35),
+    0 0 18px rgba(var(--accent-400-rgb), 0.65),
+    0 4px 12px rgba(var(--accent-400-rgb), 0.35),
     inset 0 1px 0 rgba(255, 255, 255, 0.5) !important;
 }
 
@@ -1246,7 +1255,7 @@ html[data-theme="dark"] .stepper-dot.active {
   left: 0;
   right: 0;
   height: 64px;
-  padding: 8px 14px;
+  padding: var(--space-2) var(--space-4);
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
@@ -1270,7 +1279,7 @@ html[data-theme="dark"] .stepper-dot.active {
 .glass-nav .nav-left,
 .glass-nav .nav-right {
   display: flex;
-  gap: 10px;
+  gap: var(--space-2);
   align-items: center;
 }
 
@@ -1312,7 +1321,7 @@ html[data-theme="dark"] .stepper-dot.active {
 
 .glass-nav .nav-link:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px rgba(var(--primary-500-rgb, 33, 150, 243), 0.35);
+  box-shadow: 0 0 0 3px rgba(var(--primary-500-rgb), 0.35);
 }
 
 /* NOTE: icon sizes come from the markup width/height attributes (plus
@@ -1345,7 +1354,7 @@ html[data-theme="dark"] .stepper-dot.active {
 .glass-nav .icon-btn:focus-visible,
 .glass-nav .nav-brand:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px rgba(var(--primary-500-rgb, 33, 150, 243), 0.35);
+  box-shadow: 0 0 0 3px rgba(var(--primary-500-rgb), 0.35);
 }
 
 /* Transition of final 'Jay' to navbar */
@@ -1419,54 +1428,54 @@ body.lock-scroll {
 
 html[data-theme="dark"] .reveal-stepper::before,
 html[data-theme="dark"] .reveal-stepper::after {
-  background: rgba(var(--accent-400-rgb, 38, 201, 216), 0.9);
+  background: rgba(var(--accent-400-rgb), 0.9);
   box-shadow:
-    0 0 12px rgba(var(--accent-400-rgb, 38, 201, 216), 0.5),
-    0 0 24px rgba(var(--accent-400-rgb, 38, 201, 216), 0.4);
+    0 0 12px rgba(var(--accent-400-rgb), 0.5),
+    0 0 24px rgba(var(--accent-400-rgb), 0.4);
 }
 
 html[data-theme="dark"] .reveal-stepper::before {
-  background: linear-gradient(90deg, transparent, rgba(var(--accent-400-rgb, 38, 201, 216), 0.9));
+  background: linear-gradient(90deg, transparent, rgba(var(--accent-400-rgb), 0.9));
 }
 
 html[data-theme="dark"] .reveal-stepper::after {
-  background: linear-gradient(90deg, rgba(var(--accent-400-rgb, 38, 201, 216), 0.9), transparent);
+  background: linear-gradient(90deg, rgba(var(--accent-400-rgb), 0.9), transparent);
 }
 
 html[data-theme="dark"] .stepper-dot.active {
-  background: rgba(var(--accent-400-rgb, 38, 201, 216), 0.9) !important;
-  border: 1px solid rgba(var(--accent-400-rgb, 38, 201, 216), 0.4) !important;
+  background: rgba(var(--accent-400-rgb), 0.9) !important;
+  border: 1px solid rgba(var(--accent-400-rgb), 0.4) !important;
   box-shadow:
-    0 0 14px rgba(var(--accent-400-rgb, 38, 201, 216), 0.5),
-    0 2px 8px rgba(var(--accent-400-rgb, 38, 201, 216), 0.25) !important;
+    0 0 14px rgba(var(--accent-400-rgb), 0.5),
+    0 2px 8px rgba(var(--accent-400-rgb), 0.25) !important;
 }
 
 html[data-theme="dark"] .stepper-dot.active:hover {
-  background: rgba(var(--accent-400-rgb, 38, 201, 216), 1) !important;
+  background: rgba(var(--accent-400-rgb), 1) !important;
   box-shadow:
-    0 0 18px rgba(var(--accent-400-rgb, 38, 201, 216), 0.6),
-    0 4px 12px rgba(var(--accent-400-rgb, 38, 201, 216), 0.3) !important;
+    0 0 18px rgba(var(--accent-400-rgb), 0.6),
+    0 4px 12px rgba(var(--accent-400-rgb), 0.3) !important;
 }
 
 html[data-theme="dark"] .stepper-dot:focus-visible {
   box-shadow:
-    0 0 0 3px rgba(var(--accent-400-rgb, 38, 201, 216), 0.4),
-    0 0 14px rgba(var(--accent-400-rgb, 38, 201, 216), 0.3);
+    0 0 0 3px rgba(var(--accent-400-rgb), 0.4),
+    0 0 14px rgba(var(--accent-400-rgb), 0.3);
 }
 
 html[data-theme="dark"] .stepper-dot.active:focus-visible {
   box-shadow:
-    0 0 0 3px rgba(var(--accent-400-rgb, 38, 201, 216), 0.5),
-    0 0 20px rgba(var(--accent-400-rgb, 38, 201, 216), 0.6),
-    0 4px 12px rgba(var(--accent-400-rgb, 38, 201, 216), 0.35) !important;
+    0 0 0 3px rgba(var(--accent-400-rgb), 0.5),
+    0 0 20px rgba(var(--accent-400-rgb), 0.6),
+    0 4px 12px rgba(var(--accent-400-rgb), 0.35) !important;
 }
 
 html[data-theme="dark"] .reveal-stepper .stepper-dot.active {
-  background: rgba(var(--accent-400-rgb, 38, 201, 216), 0.9) !important;
-  border: 1px solid rgba(var(--accent-400-rgb, 38, 201, 216), 0.4) !important;
+  background: rgba(var(--accent-400-rgb), 0.9) !important;
+  border: 1px solid rgba(var(--accent-400-rgb), 0.4) !important;
   box-shadow:
-    0 0 14px rgba(var(--accent-400-rgb, 38, 201, 216), 0.5),
-    0 2px 8px rgba(var(--accent-400-rgb, 38, 201, 216), 0.25) !important;
+    0 0 14px rgba(var(--accent-400-rgb), 0.5),
+    0 2px 8px rgba(var(--accent-400-rgb), 0.25) !important;
 }
 
 /* ==========================================================================
@@ -1476,31 +1485,31 @@ html[data-theme="dark"] .reveal-stepper .stepper-dot.active {
    specificity + source order, so the stepper pill stays brand blue.
    ========================================================================== */
 html[data-theme="light"] .reveal-stepper .stepper-dot.active {
-  background: rgba(var(--primary-500-rgb, 33, 150, 243), 0.9) !important;
-  border: 1px solid rgba(var(--primary-500-rgb, 33, 150, 243), 0.4) !important;
+  background: rgba(var(--primary-500-rgb), 0.9) !important;
+  border: 1px solid rgba(var(--primary-500-rgb), 0.4) !important;
   box-shadow:
-    0 0 14px rgba(var(--primary-500-rgb, 33, 150, 243), 0.5),
-    0 2px 8px rgba(var(--primary-500-rgb, 33, 150, 243), 0.25) !important;
+    0 0 14px rgba(var(--primary-500-rgb), 0.5),
+    0 2px 8px rgba(var(--primary-500-rgb), 0.25) !important;
 }
 
 html[data-theme="light"] .reveal-stepper .stepper-dot.active:hover {
-  background: rgba(var(--primary-500-rgb, 33, 150, 243), 1) !important;
+  background: rgba(var(--primary-500-rgb), 1) !important;
   box-shadow:
-    0 0 18px rgba(var(--primary-500-rgb, 33, 150, 243), 0.6),
-    0 4px 12px rgba(var(--primary-500-rgb, 33, 150, 243), 0.3) !important;
+    0 0 18px rgba(var(--primary-500-rgb), 0.6),
+    0 4px 12px rgba(var(--primary-500-rgb), 0.3) !important;
 }
 
 html[data-theme="light"] .stepper-dot:focus-visible {
   box-shadow:
-    0 0 0 3px rgba(var(--primary-500-rgb, 33, 150, 243), 0.4),
-    0 0 14px rgba(var(--primary-500-rgb, 33, 150, 243), 0.3);
+    0 0 0 3px rgba(var(--primary-500-rgb), 0.4),
+    0 0 14px rgba(var(--primary-500-rgb), 0.3);
 }
 
 html[data-theme="light"] .stepper-dot.active:focus-visible {
   box-shadow:
-    0 0 0 3px rgba(var(--primary-500-rgb, 33, 150, 243), 0.5),
-    0 0 20px rgba(var(--primary-500-rgb, 33, 150, 243), 0.6),
-    0 4px 12px rgba(var(--primary-500-rgb, 33, 150, 243), 0.35) !important;
+    0 0 0 3px rgba(var(--primary-500-rgb), 0.5),
+    0 0 20px rgba(var(--primary-500-rgb), 0.6),
+    0 4px 12px rgba(var(--primary-500-rgb), 0.35) !important;
 }
 
 /* Phones: thumb-sized step dots (UI system round 2026-09-30). The base 24px

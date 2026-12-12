@@ -609,22 +609,29 @@ function createApp(options = {}) {
   /* ------------------------------ handler ------------------------------- */
 
   const server = http.createServer((req, res) => {
+    // HSTS only makes sense over TLS; edge proxy terminates TLS in front of us.
+    // Set before any writeHead so it lands on every response (including redirects and errors).
+    if (isHttps(req)) {
+      res.setHeader('Strict-Transport-Security', HSTS);
+    }
+
+    const rawPath = (req.url || '/').split('?')[0];
     let requestPath;
     try {
-      requestPath = decodeURIComponent(req.url.split('?')[0]);
+      requestPath = decodeURIComponent(rawPath);
     } catch {
-      requestPath = req.url.split('?')[0];
+      sendBadRequest(req, res);
+      return;
+    }
+
+    if (hasControlChars(requestPath)) {
+      sendBadRequest(req, res);
+      return;
     }
 
     // Remove trailing slash except for root
     if (requestPath !== '/' && requestPath.endsWith('/')) {
       requestPath = requestPath.slice(0, -1);
-    }
-
-    // HSTS only makes sense over TLS; edge proxy terminates TLS in front of us.
-    // Set before any writeHead so it lands on every response (including redirects).
-    if (isHttps(req)) {
-      res.setHeader('Strict-Transport-Security', HSTS);
     }
 
     // Canonical host defense: 301 redirect only www.jayptl.me to apex https://jayptl.me

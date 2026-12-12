@@ -455,4 +455,62 @@ test('buildRedirectLocation validates host, path, and query safely', () => {
   assert.equal(buildRedirectLocation({ pathname: '/about', query: '?a=\0' }), null);
 });
 
+test('server rejects null bytes, control characters, and malformed percent-encoding with 400 and stays healthy', async () => {
+  const badPaths = [
+    '/%00',
+    '/probe%00.txt',
+    '/about%00.html',
+    '/resumes/fde%00.pdf',
+    '/%0d%0a',
+    '/%7f',
+    '/%E0%A4%A'
+  ];
+
+  for (const badPath of badPaths) {
+    const res = await rawRequest(badPath);
+    assert.equal(res.status, 400, `${badPath} should return 400`);
+  }
+
+  const jsonRes = await rawRequest('/%00', { Accept: 'application/json' });
+  assert.equal(jsonRes.status, 400);
+  assert.match(jsonRes.headers['content-type'], /^application\/json/);
+
+  const health = await get('/api/health');
+  assert.equal(health.status, 200);
+});
+
+test('preview server rejects null bytes, control characters, and malformed percent-encoding with 400 and stays healthy', async () => {
+  const { createPreviewServer } = require('../scripts/preview.js');
+  const previewServer = createPreviewServer({ distDir: dist });
+  await new Promise((resolve) => previewServer.listen(0, '127.0.0.1', resolve));
+
+  try {
+    const previewPort = previewServer.address().port;
+    const previewRequest = (reqPath) =>
+      new Promise((resolve, reject) => {
+        const req = http.request(
+          { host: '127.0.0.1', port: previewPort, path: reqPath, method: 'GET' },
+          (res) => {
+            res.resume();
+            resolve({ status: res.statusCode, headers: res.headers });
+          }
+        );
+        req.on('error', reject);
+        req.end();
+      });
+
+    for (const badPath of ['/%00', '/probe%00.txt', '/resumes/fde%00.pdf', '/%0a', '/%7f', '/%E0%A4%A']) {
+      const res = await previewRequest(badPath);
+      assert.equal(res.status, 400, `preview ${badPath} should return 400`);
+      assert.match(res.headers['content-type'], /^text\/plain/);
+    }
+
+    const ok = await previewRequest('/');
+    assert.equal(ok.status, 200);
+  } finally {
+    await new Promise((resolve) => previewServer.close(resolve));
+  }
+});
+
+
 

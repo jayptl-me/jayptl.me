@@ -214,6 +214,7 @@
             chip.appendChild(btn);
             chip.appendChild(panel);
             host.insertBefore(chip, rail);
+            if (window.Gel) window.Gel.scan(chip);
             host.classList.add('has-rail-chip');
             st.chip = { el: chip, btn: btn, panel: panel, glide: glide, opts: opts };
 

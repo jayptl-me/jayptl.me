@@ -211,6 +211,23 @@ test('stepper dots: 24px pitch and non-overlapping 24px (44px on phones) hit are
   assert.ok(phoneBorderOutsetX * 2 <= gap, `phone ::after horizontal outset (${phoneBorderOutsetX}px each side) overlaps across ${gap}px gap`);
 });
 
+test('buttons: disabled pills use semantic surface tokens at full opacity', () => {
+  const css = src('css/components/buttons.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const match = css.match(/\.pill-btn:disabled,\s*\.pill-btn\[aria-disabled="true"\]\s*\{([^}]*)\}/);
+  assert.ok(match, 'missing disabled pill rule in css/components/buttons.css');
+  const body = match[1];
+  const opMatch = body.match(/opacity\s*:\s*([0-9.]+)/);
+  assert.ok(!opMatch || Number(opMatch[1]) >= 1, `.pill-btn:disabled must not use sub-1 opacity, got ${opMatch?.[1]}`);
+  assert.match(body, /background\s*:\s*var\(--theme-surface-secondary\)/, '.pill-btn:disabled must use var(--theme-surface-secondary)');
+  assert.match(body, /color\s*:\s*var\(--sf-text-dim\)/, '.pill-btn:disabled must use var(--sf-text-dim)');
+  assert.match(body, /border-color\s*:\s*var\(--theme-border-strong\)/, '.pill-btn:disabled must use var(--theme-border-strong)');
+  assert.match(
+    css,
+    /\.pill-btn\.pill-btn--quiet:disabled,\s*\.pill-btn\.pill-btn--quiet\[aria-disabled="true"\]\s*\{[^}]*background\s*:\s*transparent[^}]*border-color\s*:\s*transparent/,
+    '.pill-btn--quiet:disabled must keep background and border transparent'
+  );
+});
+
 /* ---- Ink Status and press states (happy-dom) --------------------------- */
 
 const GLOBALS = ['window', 'document', 'requestAnimationFrame', 'setTimeout', 'clearTimeout', 'Promise'];

@@ -91,23 +91,26 @@
 }
 
 .consent-btn-accept:hover,
-.consent-btn-accept:hover,
 .consent-btn-accept:focus {
     background: var(--theme-primary-hover);
     border-color: var(--theme-primary-hover);
     transform: translateY(-1px);
     box-shadow: 0 4px 12px rgba(var(--primary-500-rgb), 0.3);
-    outline: none;
     transition: box-shadow var(--duration-normal) var(--ease-out), transform var(--duration-normal) var(--ease-out);
 }
 
+.consent-btn-accept:focus:not(:focus-visible) {
+    outline: none;
+}
+
 .consent-btn-accept:focus-visible {
-    /* Maintain accessible focus indication using unified focus ring token */
+    /* Maintain accessible focus indication using shared surface accent token */
     background: var(--theme-gradient-primary);
     color: var(--white);
     border-color: transparent;
-    box-shadow: var(--focus-ring), 0 4px 12px rgba(var(--primary-500-rgb), 0.3);
-    outline: none;
+    outline: 2px solid var(--sf-accent);
+    outline-offset: 3px;
+    box-shadow: 0 4px 12px rgba(var(--primary-500-rgb), 0.3);
     transition: box-shadow var(--duration-normal) var(--ease-out);
 }
 
@@ -127,7 +130,15 @@
     background: var(--theme-surface-secondary);
     color: var(--theme-text);
     border-color: var(--theme-border-strong);
+}
+
+.consent-btn-decline:focus:not(:focus-visible) {
     outline: none;
+}
+
+.consent-btn-decline:focus-visible {
+    outline: 2px solid var(--sf-accent);
+    outline-offset: 3px;
 }
 
 .consent-btn-decline:active {
@@ -147,7 +158,15 @@
 .consent-btn-settings:focus {
     background: var(--theme-primary);
     color: var(--white);
+}
+
+.consent-btn-settings:focus:not(:focus-visible) {
     outline: none;
+}
+
+.consent-btn-settings:focus-visible {
+    outline: 2px solid var(--sf-accent);
+    outline-offset: 3px;
 }
 
 /* ========================================================================== */
@@ -175,7 +194,15 @@
 .consent-banner-close:focus {
     background: var(--theme-surface-secondary);
     color: var(--theme-text);
+}
+
+.consent-banner-close:focus:not(:focus-visible) {
     outline: none;
+}
+
+.consent-banner-close:focus-visible {
+    outline: 2px solid var(--sf-accent);
+    outline-offset: 3px;
 }
 
 .consent-banner-close svg {
@@ -234,6 +261,9 @@
     transform: none;
     /* Removed glow; slight elevation intentionally omitted to reduce visual noise */
     box-shadow: none;
+}
+
+.consent-settings-toggle:focus:not(:focus-visible) {
     outline: none;
 }
 
@@ -391,7 +421,15 @@ body.nav-open .consent-settings-toggle {
 .consent-settings-dialog-close:focus {
     background: var(--theme-surface-secondary);
     color: var(--theme-text);
+}
+
+.consent-settings-dialog-close:focus:not(:focus-visible) {
     outline: none;
+}
+
+.consent-settings-dialog-close:focus-visible {
+    outline: 2px solid var(--sf-accent);
+    outline-offset: 3px;
 }
 
 .consent-settings-dialog-close svg,
@@ -635,10 +673,10 @@ html[data-theme="dark"] .consent-status-value.declined {
     outline-offset: -2px;
 }
 
-/* Subtle accessible focus state without glow */
+/* Accessible focus state using shared surface accent token */
 .consent-settings-toggle:focus-visible {
-    outline: 2px solid var(--theme-border-strong);
-    outline-offset: 2px;
+    outline: 2px solid var(--sf-accent);
+    outline-offset: 3px;
 }
 
 .consent-settings-sr-text {
@@ -751,9 +789,8 @@ html[data-theme="dark"] .consent-status-value.declined {
 }
 
 .consent-switch-input:focus-visible+.switch-handle {
-    outline: 2px solid var(--theme-primary);
+    outline: 2px solid var(--sf-accent);
     outline-offset: 2px;
-    box-shadow: 0 0 0 4px rgba(var(--primary-500-rgb), 0.15);
 }
 
 .consent-switch .switch-handle {

@@ -185,57 +185,57 @@
 
 /* recipe: light-clear */
 .has-gel {
-    --g-body: linear-gradient(180deg, rgba(240, 248, 255, 0.82) 0%, rgba(214, 234, 251, 0.8) 60%, rgba(187, 222, 251, 0.82) 100%);
-    --g-rim: inset 0 0 0 1px rgba(33, 150, 243, 0.3), inset 0 1.5px 0 rgba(255, 255, 255, 0.95), inset 0 -6px 9px -5px rgba(33, 150, 243, 0.35), inset 0 0 12px rgba(144, 202, 249, 0.45);
+    --g-body: linear-gradient(180deg, color-mix(in srgb, var(--primary-50) 82%, transparent) 0%, color-mix(in srgb, var(--primary-100) 80%, transparent) 60%, color-mix(in srgb, var(--primary-100) 82%, transparent) 100%);
+    --g-rim: inset 0 0 0 1px rgba(var(--primary-500-rgb), 0.3), inset 0 1.5px 0 rgba(255, 255, 255, 0.95), inset 0 -6px 9px -5px rgba(var(--primary-500-rgb), 0.35), inset 0 0 12px color-mix(in srgb, var(--primary-200) 45%, transparent);
     --g-hl: rgba(255, 255, 255, 0.8);
     --g-hl-tail: rgba(255, 255, 255, 0.15);
     --g-caustic: rgba(255, 255, 255, 0.85);
-    --g-ink: #0d47a1;
-    --g-press-inset: inset 0 3px 8px rgba(33, 150, 243, 0.4), inset 0 0 0 999px rgba(33, 150, 243, 0.12);
+    --g-ink: var(--primary-900);
+    --g-press-inset: inset 0 3px 8px rgba(var(--primary-500-rgb), 0.4), inset 0 0 0 999px rgba(var(--primary-500-rgb), 0.12);
 }
 
 /* recipe: light-fill */
 .has-gel:is(.pill-btn--filled, .audio-toggle.is-on, .is-active, input:checked + .day-pill, input:checked + .slot-pill, .mobile-social-pill.highlight) {
-    --g-body: linear-gradient(180deg, rgba(66, 165, 245, 0.95) 0%, rgba(25, 118, 210, 0.97) 30%, rgba(21, 101, 192, 0.98) 55%, rgba(13, 71, 161, 0.98) 100%);
-    --g-body-tab: linear-gradient(180deg, rgba(21, 101, 192, 0.98) 0%, rgba(13, 71, 161, 0.98) 100%);
-    --g-rim: inset 0 0 0 1px rgba(13, 71, 161, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.55), inset 0 -7px 10px -5px rgba(13, 71, 161, 0.45), inset 0 0 14px 1px rgba(144, 202, 249, 0.5);
+    --g-body: linear-gradient(180deg, rgba(var(--primary-400-rgb), 0.95) 0%, rgba(var(--primary-600-rgb), 0.97) 30%, color-mix(in srgb, var(--primary-800) 98%, transparent) 55%, color-mix(in srgb, var(--primary-900) 98%, transparent) 100%);
+    --g-body-tab: linear-gradient(180deg, color-mix(in srgb, var(--primary-800) 98%, transparent) 0%, color-mix(in srgb, var(--primary-900) 98%, transparent) 100%);
+    --g-rim: inset 0 0 0 1px color-mix(in srgb, var(--primary-900) 22%, transparent), inset 0 1.5px 0 rgba(255, 255, 255, 0.55), inset 0 -7px 10px -5px color-mix(in srgb, var(--primary-900) 45%, transparent), inset 0 0 14px 1px color-mix(in srgb, var(--primary-200) 50%, transparent);
     --g-hl: rgba(255, 255, 255, 0.45);
     --g-hl-h: 48%;
     --g-hl-tail: rgba(255, 255, 255, 0.06);
-    --g-caustic: rgba(144, 202, 249, 0.5);
+    --g-caustic: color-mix(in srgb, var(--primary-200) 50%, transparent);
     --g-caustic-press: 0.7;
     --g-caustic-hover: 0.7;
     --g-hl-hover: 1;
-    --g-ink: #ffffff;
-    --g-press-inset: inset 0 4px 10px rgba(13, 71, 161, 0.55), inset 0 0 0 999px rgba(13, 71, 161, 0.14);
+    --g-ink: var(--white);
+    --g-press-inset: inset 0 4px 10px color-mix(in srgb, var(--primary-900) 55%, transparent), inset 0 0 0 999px color-mix(in srgb, var(--primary-900) 14%, transparent);
 }
 
 /* ---- Dark: liquid glass on the turquoise ramp, as a tinted gel ------------- */
 
 /* recipe: dark-clear */
 html[data-theme="dark"] .has-gel {
-    --g-body: linear-gradient(180deg, rgba(22, 36, 48, 0.78) 0%, rgba(10, 17, 25, 0.86) 100%);
-    --g-rim: inset 0 0 0 1px rgba(0, 184, 204, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -6px 9px -5px rgba(0, 184, 204, 0.26), inset 0 0 12px rgba(0, 184, 204, 0.18);
+    --g-body: var(--sf-pill);
+    --g-rim: inset 0 0 0 1px rgba(var(--accent-500-rgb), 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -6px 9px -5px rgba(var(--accent-500-rgb), 0.26), inset 0 0 12px rgba(var(--accent-500-rgb), 0.18);
     --g-hl: rgba(255, 255, 255, 0.2);
     --g-hl-tail: rgba(255, 255, 255, 0.02);
-    --g-caustic: rgba(0, 184, 204, 0.28);
-    --g-ink: #80e2ea;
-    --g-press-inset: inset 0 3px 9px rgba(0, 0, 0, 0.65), inset 0 0 0 999px rgba(0, 184, 204, 0.10);
+    --g-caustic: rgba(var(--accent-500-rgb), 0.28);
+    --g-ink: var(--accent-200);
+    --g-press-inset: inset 0 3px 9px rgba(0, 0, 0, 0.65), inset 0 0 0 999px rgba(var(--accent-500-rgb), 0.10);
 }
 
 /* recipe: dark-fill */
 html[data-theme="dark"] .has-gel:is(.pill-btn--filled, .audio-toggle.is-on, .is-active, input:checked + .day-pill, input:checked + .slot-pill, .mobile-social-pill.highlight) {
-    --g-body: linear-gradient(180deg, rgba(38, 201, 216, 0.5) 0%, rgba(0, 159, 179, 0.4) 45%, rgba(0, 129, 144, 0.42) 75%, rgba(0, 97, 107, 0.56) 100%);
-    --g-rim: inset 0 0 0 1px rgba(77, 214, 226, 0.55), inset 0 1.5px 0 rgba(255, 255, 255, 0.4), inset 0 -7px 10px -5px rgba(0, 60, 66, 0.75), inset 0 0 16px 1px rgba(0, 184, 204, 0.5);
+    --g-body: linear-gradient(180deg, rgba(var(--accent-400-rgb), 0.5) 0%, rgba(var(--accent-600-rgb), 0.4) 45%, color-mix(in srgb, var(--accent-700) 42%, transparent) 75%, color-mix(in srgb, var(--accent-800) 56%, transparent) 100%);
+    --g-rim: inset 0 0 0 1px rgba(var(--accent-300-rgb), 0.55), inset 0 1.5px 0 rgba(255, 255, 255, 0.4), inset 0 -7px 10px -5px color-mix(in srgb, var(--accent-900) 75%, transparent), inset 0 0 16px 1px rgba(var(--accent-500-rgb), 0.5);
     --g-hl: rgba(255, 255, 255, 0.38);
     --g-hl-h: 48%;
     --g-hl-tail: rgba(255, 255, 255, 0.04);
-    --g-caustic: rgba(128, 226, 234, 0.55);
+    --g-caustic: rgba(var(--accent-200-rgb), 0.55);
     --g-caustic-press: 1;
     --g-caustic-hover: 1;
     --g-hl-hover: 1.25;
     --g-body-tab: initial;
-    --g-ink: #e0f7f9;
+    --g-ink: var(--accent-50);
     --g-press-inset: inset 0 4px 10px rgba(0, 0, 0, 0.6), inset 0 0 0 999px rgba(0, 0, 0, 0.22);
 }
 
@@ -243,30 +243,43 @@ html[data-theme="dark"] .has-gel:is(.pill-btn--filled, .audio-toggle.is-on, .is-
 @media (prefers-color-scheme: dark) {
     /* recipe: dark-clear */
     :root:not([data-theme="light"]) .has-gel {
-        --g-body: linear-gradient(180deg, rgba(22, 36, 48, 0.78) 0%, rgba(10, 17, 25, 0.86) 100%);
-        --g-rim: inset 0 0 0 1px rgba(0, 184, 204, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -6px 9px -5px rgba(0, 184, 204, 0.26), inset 0 0 12px rgba(0, 184, 204, 0.18);
+        --g-body: var(--sf-pill);
+        --g-rim: inset 0 0 0 1px rgba(var(--accent-500-rgb), 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -6px 9px -5px rgba(var(--accent-500-rgb), 0.26), inset 0 0 12px rgba(var(--accent-500-rgb), 0.18);
         --g-hl: rgba(255, 255, 255, 0.2);
         --g-hl-tail: rgba(255, 255, 255, 0.02);
-        --g-caustic: rgba(0, 184, 204, 0.28);
-        --g-ink: #80e2ea;
-        --g-press-inset: inset 0 3px 9px rgba(0, 0, 0, 0.65), inset 0 0 0 999px rgba(0, 184, 204, 0.10);
+        --g-caustic: rgba(var(--accent-500-rgb), 0.28);
+        --g-ink: var(--accent-200);
+        --g-press-inset: inset 0 3px 9px rgba(0, 0, 0, 0.65), inset 0 0 0 999px rgba(var(--accent-500-rgb), 0.10);
     }
 
     /* recipe: dark-fill */
     :root:not([data-theme="light"]) .has-gel:is(.pill-btn--filled, .audio-toggle.is-on, .is-active, input:checked + .day-pill, input:checked + .slot-pill, .mobile-social-pill.highlight) {
-        --g-body: linear-gradient(180deg, rgba(38, 201, 216, 0.5) 0%, rgba(0, 159, 179, 0.4) 45%, rgba(0, 129, 144, 0.42) 75%, rgba(0, 97, 107, 0.56) 100%);
-        --g-rim: inset 0 0 0 1px rgba(77, 214, 226, 0.55), inset 0 1.5px 0 rgba(255, 255, 255, 0.4), inset 0 -7px 10px -5px rgba(0, 60, 66, 0.75), inset 0 0 16px 1px rgba(0, 184, 204, 0.5);
+        --g-body: linear-gradient(180deg, rgba(var(--accent-400-rgb), 0.5) 0%, rgba(var(--accent-600-rgb), 0.4) 45%, color-mix(in srgb, var(--accent-700) 42%, transparent) 75%, color-mix(in srgb, var(--accent-800) 56%, transparent) 100%);
+        --g-rim: inset 0 0 0 1px rgba(var(--accent-300-rgb), 0.55), inset 0 1.5px 0 rgba(255, 255, 255, 0.4), inset 0 -7px 10px -5px color-mix(in srgb, var(--accent-900) 75%, transparent), inset 0 0 16px 1px rgba(var(--accent-500-rgb), 0.5);
         --g-hl: rgba(255, 255, 255, 0.38);
         --g-hl-h: 48%;
         --g-hl-tail: rgba(255, 255, 255, 0.04);
-        --g-caustic: rgba(128, 226, 234, 0.55);
+        --g-caustic: rgba(var(--accent-200-rgb), 0.55);
         --g-caustic-press: 1;
         --g-caustic-hover: 1;
         --g-hl-hover: 1.25;
         --g-body-tab: initial;
-        --g-ink: #e0f7f9;
+        --g-ink: var(--accent-50);
         --g-press-inset: inset 0 4px 10px rgba(0, 0, 0, 0.6), inset 0 0 0 999px rgba(0, 0, 0, 0.22);
     }
+}
+
+/* ---- Disabled: flat semantic surface at full opacity ---------------------- */
+
+.has-gel:is(:disabled, [aria-disabled="true"]) {
+    --g-ink: var(--sf-text-dim) !important;
+    --g-body: var(--theme-surface-secondary) !important;
+    --g-rim: inset 0 0 0 1px var(--theme-border-strong) !important;
+}
+
+.has-gel:is(:disabled, [aria-disabled="true"]) > .gel-body::before,
+.has-gel:is(:disabled, [aria-disabled="true"]) > .gel-body::after {
+    opacity: 0;
 }
 
 /* ---- Reduced motion: colour and shadow only --------------------------------- */

@@ -183,7 +183,7 @@
   text-transform: uppercase;
   color: var(--white);
   background: var(--theme-primary);
-  padding: 4px 10px;
+  padding: var(--space-1) var(--space-2);
   border-radius: 999px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
 }
@@ -221,7 +221,7 @@
 .tag-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-2);
   list-style: none;
   margin: 0;
   padding: 0;
@@ -230,7 +230,7 @@
   font-family: var(--font-mono);
   font-size: 0.6875rem;
   letter-spacing: 0.03em;
-  padding: 3px 10px;
+  padding: var(--space-1) var(--space-2);
   border-radius: 999px;
   background: var(--marker-band);
   color: var(--hud-label);
@@ -545,12 +545,12 @@ html[data-theme="dark"] .site-footer-group-label {
 .home-closing-note .ink--loop-arrow {
   color: var(--doodle-line);
   vertical-align: -0.6em;
-  margin-left: 4px;
+  margin-left: var(--space-1);
   rotate: 18deg;
 }
 .home-closing-chip {
   justify-content: center;
 }
 .work-card .ship-line {
-  margin: 6px 0 2px;
+  margin: var(--space-2) 0 var(--space-1);
 }

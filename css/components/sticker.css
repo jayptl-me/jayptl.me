@@ -11,9 +11,9 @@
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-1);
   max-width: 180px;
-  padding: 12px 16px 10px;
+  padding: var(--space-4);
   background: var(--theme-surface);
   border: 1px solid var(--theme-border);
   border-radius: 14px;
@@ -68,7 +68,7 @@
   background: none;
   border: 0;
   border-bottom: 1px dashed currentColor;
-  padding: 0 2px 1px;
+  padding: 0 var(--space-1);
   cursor: pointer;
 }
 .reset-stickers:hover { color: var(--theme-primary-hover); }
@@ -95,10 +95,10 @@
 /* Mobile: convert scatter to an inline strip so stickers stop overlapping */
 @media (max-width: 720px) {
   .sticker-zone {
-    gap: 12px;
+    gap: var(--space-4);
   }
   .sticker {
     max-width: 150px;
-    padding: 9px 12px 8px;
+    padding: var(--space-2) var(--space-4);
   }
 }

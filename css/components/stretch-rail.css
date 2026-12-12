@@ -29,7 +29,7 @@
     position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-1);
     max-width: 100%;
     min-width: 0;
     margin: 0;
@@ -226,7 +226,7 @@ html[data-theme="dark"] .stretch-rail-ghost {
     left: 0;
     min-width: min(280px, calc(100vw - 32px));
     margin: 0;
-    padding: 6px;
+    padding: var(--space-2);
     list-style: none;
     border: 1px solid var(--sf-border);
     border-radius: 18px;
@@ -256,7 +256,7 @@ html[data-theme="dark"] .stretch-rail-ghost {
     justify-content: space-between;
     gap: 16px;
     min-height: 44px;
-    padding: 0 12px;
+    padding: 0 var(--space-4);
     border-radius: 12px;
     font-family: var(--font-display);
     font-size: 1rem;

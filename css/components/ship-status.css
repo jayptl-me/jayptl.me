@@ -16,7 +16,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
+  gap: var(--space-1) var(--space-2);
   margin: 0;
   font-family: var(--font-mono);
   font-size: 0.75rem;
@@ -26,15 +26,15 @@
 
 .ship-line > * + *:not(.ship-pill)::before {
   content: "·";
-  margin-right: 10px;
+  margin-right: var(--space-2);
   color: var(--sf-border);
 }
 
 .ship-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 9px 2px 8px;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border-radius: 999px;
   border: 1px solid var(--sf-border);
   color: var(--sf-text);
@@ -78,5 +78,5 @@ html[data-theme="dark"] .ship-pill[data-status="building"]::before {
 }
 
 .ship-line .ink--check {
-  margin-left: -4px;
+  margin-left: calc(var(--space-1) * -1);
 }

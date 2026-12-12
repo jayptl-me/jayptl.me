@@ -125,6 +125,7 @@
                 timesEl.appendChild(input);
                 timesEl.appendChild(label);
             });
+            if (window.Gel) window.Gel.scan(timesEl);
         }
 
         function showDays(slots) {
@@ -159,6 +160,7 @@
                 daysEl.appendChild(label);
                 if (count && !first) first = input;
             }
+            if (window.Gel) window.Gel.scan(daysEl);
             if (first) {
                 first.checked = true;
                 showTimes(first.value);

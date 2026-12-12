@@ -1,0 +1,104 @@
+// Ratchet guard for CSS color tokens: all UI colors outside the four base
+// token sheets must come from committed design tokens in variables.css,
+// theme.css, or surface.css. Modelled on tests/ui-system.test.mjs.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const src = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+
+function walk(dir, ext, out = []) {
+  for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+    const rel = path.join(dir, entry.name);
+    if (entry.isDirectory()) walk(rel, ext, out);
+    else if (rel.endsWith(ext)) out.push(rel);
+  }
+  return out;
+}
+
+// Base token definition sheets that own raw palette values.
+const EXEMPT_FILES = new Set([
+  'css/base/variables.css',
+  'css/base/theme.css',
+  'css/components/surface.css',
+  'css/base/consistency.css'
+]);
+
+function stripMediaPrint(css) {
+  let out = '';
+  let i = 0;
+  while (i < css.length) {
+    const idx = css.indexOf('@media print', i);
+    if (idx === -1) {
+      out += css.slice(i);
+      break;
+    }
+    out += css.slice(i, idx);
+    const open = css.indexOf('{', idx);
+    if (open === -1) break;
+    let depth = 1;
+    let j = open + 1;
+    while (j < css.length && depth > 0) {
+      if (css[j] === '{') depth++;
+      else if (css[j] === '}') depth--;
+      j++;
+    }
+    i = j;
+  }
+  return out;
+}
+
+export function findRawColorLiterals(css, file = '') {
+  let clean = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  clean = stripMediaPrint(clean);
+
+  // Exempt the 14-color risograph artwork palette in footer-landscape.css.
+  if (file === 'css/components/footer-landscape.css') {
+    clean = clean.replace(/--print-[a-z0-9-]+\s*:[^;]+;/gi, '');
+  }
+
+  // Exempt CSS mask alpha stops (mask / -webkit-mask / mask-image / -webkit-mask-image).
+  clean = clean.replace(/(?:-webkit-)?mask(?:-image)?\s*:[^;]+;/gi, '');
+
+  const hits = [];
+  for (const m of clean.matchAll(/#[0-9a-fA-F]{3,8}\b/g)) {
+    hits.push(m[0]);
+  }
+  for (const m of clean.matchAll(/\brgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*[^)]+)?\)/gi)) {
+    const r = Number(m[1]);
+    const g = Number(m[2]);
+    const b = Number(m[3]);
+    // Pure neutral grayscale (black/white/gray) shadows and overlays are allowed.
+    if (!(r === g && g === b)) {
+      hits.push(m[0]);
+    }
+  }
+  return hits;
+}
+
+test('color tokens: non-token stylesheets contain zero raw hex or non-neutral rgb/rgba literals', () => {
+  const problems = [];
+  for (const file of walk('css', '.css').sort()) {
+    if (EXEMPT_FILES.has(file)) continue;
+    const hits = findRawColorLiterals(src(file), file);
+    if (hits.length > 0) {
+      problems.push(`${file}: ${hits.length} raw color literals (${hits.slice(0, 5).join(', ')})`);
+    }
+  }
+  assert.deepEqual(problems, []);
+});
+
+test('color tokens: detector catches raw hex and non-neutral rgb/rgba while allowing exemptions', () => {
+  assert.deepEqual(findRawColorLiterals('.a { color: #2196f3; }'), ['#2196f3']);
+  assert.deepEqual(findRawColorLiterals('.a { background: rgba(33, 150, 243, 0.2); }'), ['rgba(33, 150, 243, 0.2)']);
+  assert.deepEqual(findRawColorLiterals('.a { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12); }'), []);
+  assert.deepEqual(findRawColorLiterals('.a { mask-image: linear-gradient(#000, rgba(0, 0, 0, 0)); }'), []);
+  assert.deepEqual(findRawColorLiterals('@media print { .a { color: #123456; } }'), []);
+  assert.deepEqual(
+    findRawColorLiterals(':root { --print-sky: #7ec8e3; }', 'css/components/footer-landscape.css'),
+    []
+  );
+});

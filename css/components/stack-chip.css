@@ -44,7 +44,7 @@
   left: 50%;
   bottom: calc(100% + 8px);
   z-index: var(--z-tooltip);
-  padding: 4px 9px;
+  padding: var(--space-1) var(--space-2);
   border-radius: 8px;
   background: var(--sf-panel);
   border: 1px solid var(--sf-border);

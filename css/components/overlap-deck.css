@@ -56,7 +56,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  padding: 6px 14px;
+  padding: var(--space-2) var(--space-4);
   border-radius: 999px;
   background: var(--theme-surface-secondary);
   border: 1px solid var(--theme-border);
@@ -68,7 +68,7 @@
 .work-deck-pills {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .work-deck-pill {
@@ -76,7 +76,7 @@
   font-family: var(--font-mono);
   font-size: 0.6875rem;
   font-weight: 600;
-  padding: 3px 8px;
+  padding: var(--space-1) var(--space-2);
   border-radius: 999px;
   border: 1px solid transparent;
   background: transparent;
@@ -115,7 +115,7 @@ html:not(.squish-on) .work-deck-pill:active {
 }
 
 .work-deck-pill.is-active {
-  color: #fff;
+  color: var(--white);
   background: var(--theme-primary);
   border-color: var(--theme-primary);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
@@ -181,45 +181,15 @@ html:not(.squish-on) .work-deck-pill:active {
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   box-sizing: border-box;
+  background: var(--sf-pill);
+  border: 1px solid var(--sf-border);
+  box-shadow: var(--sf-pill-shadow);
   transition: box-shadow 220ms var(--ease-out), border-color 220ms var(--ease-out);
 }
 
-/* Light Mode Taste: porcelain sheet with directional depth. */
-html[data-theme="light"] .work-deck-sheet {
-  background: rgba(244, 248, 252, 0.96);
-  border: 1px solid rgba(33, 150, 243, 0.16);
-  box-shadow:
-    0 14px 32px -6px rgba(33, 150, 243, 0.18),
-    0 4px 12px rgba(0, 0, 0, 0.05),
-    inset 0 2px 1px rgba(255, 255, 255, 0.95),
-    inset 0 -2px 1px rgba(33, 150, 243, 0.10);
-}
-
-html[data-theme="light"] .work-deck-sheet.is-active {
-  border-color: rgba(33, 150, 243, 0.32);
-  box-shadow:
-    0 22px 48px -8px rgba(33, 150, 243, 0.26),
-    0 6px 16px rgba(0, 0, 0, 0.07),
-    inset 0 2px 1px rgba(255, 255, 255, 0.95),
-    inset 0 -2px 1px rgba(33, 150, 243, 0.14);
-}
-
-/* Dark Mode Taste: liquid glass sheet with a specular rim and turquoise glow. */
-html[data-theme="dark"] .work-deck-sheet {
-  background: linear-gradient(135deg, rgba(14, 22, 33, 0.88), rgba(8, 13, 20, 0.96));
-  border: 1px solid rgba(0, 184, 204, 0.22);
-  box-shadow:
-    inset 0 1px 1px 0 rgba(255, 255, 255, 0.22),
-    0 0 24px -2px rgba(0, 184, 204, 0.16),
-    0 16px 36px -8px rgba(0, 0, 0, 0.65);
-}
-
-html[data-theme="dark"] .work-deck-sheet.is-active {
-  border-color: rgba(0, 184, 204, 0.45);
-  box-shadow:
-    inset 0 1px 1px 0 rgba(255, 255, 255, 0.32),
-    0 0 32px 0 rgba(0, 184, 204, 0.32),
-    0 24px 48px -10px rgba(0, 0, 0, 0.75);
+.work-deck-sheet.is-active {
+  border-color: rgba(var(--sf-accent-rgb), 0.4);
+  box-shadow: var(--sf-pill-shadow-hover);
 }
 
 .work-deck-sheet a {
@@ -274,18 +244,20 @@ html[data-theme="dark"] .work-deck-sheet.is-active {
 .work-deck-shade {
   position: absolute;
   inset: 0;
-  background: var(--theme-bg);
+  background: var(--theme-bg-secondary);
   opacity: 0;
   pointer-events: none;
   will-change: opacity;
 }
 
-html[data-theme="light"] .work-deck-shade {
-  background: #eef4fa;
+html[data-theme="dark"] .work-deck-shade {
+  background: var(--sf-bezel);
 }
 
-html[data-theme="dark"] .work-deck-shade {
-  background: #050a10;
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .work-deck-shade {
+    background: var(--sf-bezel);
+  }
 }
 
 /* ==========================================================================
@@ -317,7 +289,11 @@ html[data-theme="dark"] .work-deck-shade {
      never-turquoise-in-light and never-blue-in-dark rule instead of fighting it.
      The blur is the cost of the material: it is a paint cost on a layer the
      engine translates, so it is measured, not assumed, in the frame numbers. */
-  background: linear-gradient(135deg, rgba(14, 22, 33, 0.86), rgba(8, 13, 20, 0.92));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--sf-bezel) 86%, transparent),
+    color-mix(in srgb, var(--sf-bezel) 94%, transparent)
+  );
   /* No backdrop blur: at 86 to 92% opacity it could not be seen and cost a
      repaint per frame (perf benchmark 16 Nov). */
   border: 1px solid rgba(var(--primary-500-rgb), 0.24);
@@ -356,11 +332,11 @@ html[data-theme="dark"] .work-deck-shade {
      near-black body colour, so a title with no link would have painted dark on
      dark, and the contrast probe read the run as #111827 rather than as the
      white it is meant to be. */
-  color: #fff;
+  color: var(--white);
 }
 
 .work-deck-title a {
-  color: #fff;
+  color: var(--white);
 }
 
 .work-deck-tagline {

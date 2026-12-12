@@ -12,7 +12,7 @@
         content="I rebuilt Swalook CRM with a Next.js 16 Turborepo frontend, a Bun and Hono backend with 35+ documented endpoints, and a Flutter app with ML Kit AR previews." />
 
     <!-- Open Graph / Facebook -->
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content="article" />
     <meta property="og:url" content="https://jayptl.me/projects/swalook" />
     <meta property="og:title" content="Swalook CRM, Case Study | Jay Patel" />
     <meta property="og:description"
@@ -20,7 +20,7 @@
     <meta property="og:image" content="https://jayptl.me/assets/share-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Jay Patel, software engineer: full-stack, mobile and applied AI. jayptl.me" />
+    <meta property="og:image:alt" content="Swalook CRM case study by Jay Patel, enterprise salon management rebuild at jayptl.me" />
 
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
@@ -28,6 +28,7 @@
     <meta name="twitter:description"
         content="I rebuilt Swalook CRM with a Next.js 16 Turborepo frontend, a Bun and Hono backend with 35+ documented endpoints, and a Flutter app with ML Kit AR previews." />
     <meta name="twitter:image" content="https://jayptl.me/assets/share-card.png" />
+    <meta name="twitter:image:alt" content="Swalook CRM case study by Jay Patel, enterprise salon management rebuild at jayptl.me" />
 
     <!-- Favicon -->
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32x32.png" />
@@ -48,9 +49,22 @@
             "headline": "Swalook CRM, Case Study",
             "description": "How Jay Patel rebuilt Swalook CRM from the ground up, a Next.js 16 Turborepo frontend, a Bun + Hono backend with 35+ documented endpoints, and a Flutter consumer app with ML Kit AR previews.",
             "url": "https://jayptl.me/projects/swalook",
+            "image": "https://jayptl.me/assets/share-card.png",
+            "datePublished": "2026-11-10",
+            "dateModified": "2026-11-10",
             "inLanguage": "en",
-            "author": { "@id": "https://jayptl.me/#person" },
-            "publisher": { "@id": "https://jayptl.me/#person" },
+            "author": {
+                "@type": "Person",
+                "@id": "https://jayptl.me/#person",
+                "name": "Jay Patel",
+                "url": "https://jayptl.me/"
+            },
+            "publisher": {
+                "@type": "Person",
+                "@id": "https://jayptl.me/#person",
+                "name": "Jay Patel",
+                "url": "https://jayptl.me/"
+            },
             "isPartOf": { "@id": "https://jayptl.me/#website" },
             "mainEntityOfPage": "https://jayptl.me/projects/swalook"
         }
@@ -81,7 +95,7 @@
         </header>
 
         <section class="tldr-card sf-card" aria-label="Summary">
-            <h2>The 60-second version</h2>
+            <h2>The <span class="font-mono tabular-nums font-semibold">60</span>-second version</h2>
             <dl class="tldr-grid">
                 <div>
                     <dt>My role</dt>
@@ -95,7 +109,7 @@
                 </div>
                 <div>
                     <dt>The stack</dt>
-                    <dd>Next.js 16 Turborepo · Bun + Hono + Drizzle (PostgreSQL/Aiven) · Redis +
+                    <dd>Next.js <span class="font-mono tabular-nums">16</span> Turborepo · Bun + Hono + Drizzle (PostgreSQL/Aiven) · Redis +
                         BullMQ · Flutter consumer app</dd>
                 </div>
                 <div>
@@ -105,7 +119,7 @@
                 </div>
                 <div>
                     <dt>Status</dt>
-                    <dd>v1.90 tagged and shipping at v2.swalook.in</dd>
+                    <dd><span class="font-mono tabular-nums">v1.90</span> tagged and shipping at <span class="font-mono tabular-nums">v2</span>.swalook.in</dd>
                 </div>
                 <div>
                     <dt>Live site</dt>
@@ -125,7 +139,7 @@
         </figure>
 
         <article class="case-body">
-            <nav class="case-rail" aria-label="Sections">
+            <nav class="case-rail font-mono tabular-nums" aria-label="Sections">
                 <a href="#cs-01">01</a>
                 <a href="#cs-02">02</a>
                 <a href="#cs-03">03</a>
@@ -138,7 +152,7 @@
             <section class="case-section" id="cs-01">
                 <h2><span class="case-section-no hud-readout">01</span> The problem, and who felt it</h2>
                 <p>Salons run on tight margins and tighter schedules. The merchants using Swalook don't care about your
-                    architecture diagram; they care that the appointment book opens instantly at 9 AM when three
+                    architecture diagram; they care that the appointment book opens instantly at <span class="font-mono tabular-nums">9</span> AM when three
                     customers are standing at the counter. The legacy system was buckling under exactly that pressure:
                     a codebase where adding features meant holding your breath.</p>
                 <p>The stakeholders:</p>
@@ -171,7 +185,7 @@
                     <li><strong>Turborepo monorepo over repo sprawl.</strong> Five products sharing types, components,
                         and release discipline, one <code>bun run</code> away from synchronized builds.</li>
                     <li><strong>Shadcn UI + Recharts for the merchant experience.</strong> Dense information design
-                        that stays legible on a 13-inch screen at a busy front desk, dashboards first, decoration
+                        that stays legible on a <span class="font-mono tabular-nums">13</span>-inch screen at a busy front desk, dashboards first, decoration
                         never.</li>
                     <li><strong>A consumer app that earns its install.</strong> The Flutter prototype uses Provider,
                         Dio, video playback, and ML Kit face-mesh detection to overlay hairstyle previews in AR, the
@@ -182,15 +196,15 @@
             <section class="case-section" id="cs-04">
                 <h2><span class="case-section-no hud-readout">04</span> Engineering it</h2>
                 <ul>
-                    <li><strong>Frontend:</strong> Next.js 16 App Router in TypeScript with TanStack patterns, Shadcn
+                    <li><strong>Frontend:</strong> Next.js <span class="font-mono tabular-nums">16</span> App Router in TypeScript with TanStack patterns, Shadcn
                         UI componentry, and Recharts analytics, structured so each product ships independently yet
                         shares a design backbone via Turborepo.</li>
 
                     <li><strong>Backend:</strong> Bun + Hono + TypeScript, migrated from MySQL to PostgreSQL on Aiven
                         with Drizzle ORM, Redis caching (ioredis) on hot reads, and BullMQ job queues for background
-                        processing. <span data-ink="box">35+ REST endpoints</span> documented end-to-end with OpenAPI/Scalar.</li>
+                        processing. <span data-ink="box"><span class="font-mono tabular-nums">35+</span> REST endpoints</span> documented end-to-end with OpenAPI/Scalar.</li>
                     <li><strong>Multi-tenancy:</strong> the super-admin console gives platform operators role-based
-                        access control across tenants, onboarding, permissions, and oversight in one Next.js 16
+                        access control across tenants, onboarding, permissions, and oversight in one Next.js <span class="font-mono tabular-nums">16</span>
                         command center.</li>
                     <li><strong>Deployments:</strong> managed across Vercel and Render, tuned for high-throughput
                         concurrent merchant traffic, the kind where one slow endpoint becomes thirty support tickets
@@ -200,7 +214,7 @@
 
             <section class="case-section" id="cs-05">
                 <h2><span class="case-section-no hud-readout">05</span> Shipping it</h2>
-                <p>This is a living production system, not a portfolio demo: versioned releases (v1.90 tagged across
+                <p>This is a living production system, not a portfolio demo: versioned releases (<span class="font-mono tabular-nums">v1.90</span> tagged across
                     frontend and backend), merchants transacting daily, and a landing presence with SEO-optimized
                     product pages plus a Framer-Motion-animated blog. Deploys go out while businesses are open, which
                     teaches you a healthy respect for backward compatibility and feature flags.</p>
@@ -232,7 +246,7 @@
         <aside class="case-talk" aria-label="Get in touch">
             <p class="case-talk-title">Building something like this?</p>
             <div class="talk-chip">
-                <a class="talk-chip-book pill-btn pill-btn--filled" href="/book">Book 15 min</a>
+                <a class="talk-chip-book pill-btn pill-btn--filled" href="/book"><span>Book <span class="font-mono tabular-nums">15</span> min</span></a>
                 <button class="talk-chip-copy pill-btn pill-btn--outline" type="button" data-copy="hello@jayptl.me">Copy email</button>
             </div>
         </aside>

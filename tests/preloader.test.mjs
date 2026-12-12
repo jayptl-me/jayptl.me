@@ -447,6 +447,13 @@ test('preloader theme: the merged inline theme rule matches js/theme-detection.j
   assert.deepEqual(themeDiffs(homeScript()), []);
 });
 
+test('subpage inline theme: the built minified inline script matches js/theme-detection.js and index.html in every case', () => {
+  const aboutHtml = fs.readFileSync(path.join(root, 'dist', 'about', 'index.html'), 'utf8');
+  const scripts = inlineScripts(aboutHtml);
+  assert.equal(scripts.length, 1, 'built subpage must carry exactly one inline theme script');
+  assert.deepEqual(themeDiffs(scripts[0].body), []);
+});
+
 test('preloader theme, negative control: a drifted storage key or cookie name is caught', () => {
   const s = homeScript();
   const key = s.replace("'user-theme-preference'", "'theme'");

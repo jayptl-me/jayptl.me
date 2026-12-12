@@ -10,7 +10,10 @@ import { Window } from 'happy-dom';
 const require = createRequire(import.meta.url);
 const {
   SHELL_BUNDLE_URL,
+  AUDIO_BUNDLE_URL,
   SHELL_SCRIPTS,
+  LAZY_SHELL_SCRIPTS,
+  AUDIO_SCRIPTS,
   bundleShellJs,
   rewriteHtmlScripts,
   bundleJsInDist
@@ -160,28 +163,32 @@ test('js bundle: bundleJsInDist writes bundle and skips HTML files without share
   );
 });
 
-test('js bundle: real SHELL_SCRIPTS list keeps mount.js before footer-landscape.js and all mounted components', () => {
-  assert.equal(SHELL_SCRIPTS.length, 28);
+test('js bundle: real SHELL_SCRIPTS list keeps shell-lazy.js and mount.js in dependency order and excludes lazy modules', () => {
+  assert.equal(SHELL_SCRIPTS.length, 24);
+  assert.equal(LAZY_SHELL_SCRIPTS.length, 5);
+  assert.deepEqual(AUDIO_SCRIPTS, [
+    '/js/components/sound-manager.js',
+    '/js/components/audio-score.js'
+  ]);
+
   const mountIdx = SHELL_SCRIPTS.indexOf('/js/components/mount.js');
   assert.ok(mountIdx >= 0, 'mount.js must be in SHELL_SCRIPTS');
 
   const dialogFocusIdx = SHELL_SCRIPTS.indexOf('/js/components/dialog-focus.js');
+  const lazyIdx = SHELL_SCRIPTS.indexOf('/js/components/shell-lazy.js');
+  const analyticsIdx = SHELL_SCRIPTS.indexOf('/js/components/analytics.js');
+  const audioToggleIdx = SHELL_SCRIPTS.indexOf('/js/components/audio-toggle.js');
   assert.ok(dialogFocusIdx >= 0, 'dialog-focus.js must be in SHELL_SCRIPTS');
-  assert.ok(
-    dialogFocusIdx < SHELL_SCRIPTS.indexOf('/js/components/consent-banner.js'),
-    'dialog-focus.js must come before consent-banner.js in SHELL_SCRIPTS'
-  );
+  assert.ok(lazyIdx > dialogFocusIdx, 'shell-lazy.js must come after dialog-focus.js in SHELL_SCRIPTS');
+  assert.ok(lazyIdx < analyticsIdx, 'shell-lazy.js must come before analytics.js in SHELL_SCRIPTS');
+  assert.ok(lazyIdx < audioToggleIdx, 'shell-lazy.js must come before audio-toggle.js in SHELL_SCRIPTS');
 
-  const cursorIdx = SHELL_SCRIPTS.indexOf('/js/components/custom-cursor.js');
-  assert.ok(cursorIdx >= 0, 'custom-cursor.js must be in SHELL_SCRIPTS');
-  assert.ok(
-    cursorIdx > SHELL_SCRIPTS.indexOf('/js/components/audio-score.js'),
-    'custom-cursor.js must come after audio-score.js in SHELL_SCRIPTS'
-  );
-  assert.ok(
-    cursorIdx < SHELL_SCRIPTS.indexOf('/js/components/doodle.js'),
-    'custom-cursor.js must come before doodle.js in SHELL_SCRIPTS'
-  );
+  for (const lazyScript of LAZY_SHELL_SCRIPTS) {
+    assert.ok(
+      !SHELL_SCRIPTS.includes(lazyScript),
+      `${lazyScript} must stay extracted from SHELL_SCRIPTS`
+    );
+  }
 
   const mounted = [
     '/js/components/footer-landscape.js',
@@ -209,11 +216,11 @@ test('js bundle: real SHELL_SCRIPTS list keeps mount.js before footer-landscape.
   );
 });
 
-test('js bundle: built dist/js/shell.bundle.js exists and preserves dependency order', () => {
+test('js bundle: built dist/js/shell.bundle.js and dist/js/audio.bundle.js preserve order and exclude extracted lazy modules', () => {
   const bundlePath = path.join(dist, 'js/shell.bundle.js');
   assert.ok(fs.existsSync(bundlePath), 'dist/js/shell.bundle.js must exist after build');
   const built = fs.readFileSync(bundlePath, 'utf8');
-  assert.ok(built.length > 50000, 'shell.bundle.js should contain all 28 shell scripts');
+  assert.ok(built.length > 50000, 'shell.bundle.js should contain the core shell scripts');
 
   // Verify Mount is defined before footer-landscape registers with it (survives Terser minification).
   const mountDef = built.indexOf('window.Mount=');
@@ -222,10 +229,34 @@ test('js bundle: built dist/js/shell.bundle.js exists and preserves dependency o
   const footerPos = built.indexOf('footer-landscape');
   assert.ok(mountPos >= 0, 'shell.bundle.js must define window.Mount');
   assert.ok(footerPos > mountPos, 'window.Mount must precede footer-landscape in dist/js/shell.bundle.js');
+
+  // Regression guard: none of the five extracted lazy modules may be bundled into shell.bundle.js.
+  const forbiddenSignatures = [
+    { name: 'sound-manager.js', pattern: /\/assets\/audio\/pond-loop\.m4a/ },
+    { name: 'audio-score.js', pattern: /data-audio-motif/ },
+    { name: 'consent-banner.js', pattern: /consent-settings-dialog-overlay/ },
+    { name: 'command-deck.js', pattern: /deck-panel/ },
+    { name: 'custom-cursor.js', pattern: /cursor-follower/ }
+  ];
+  for (const { name, pattern } of forbiddenSignatures) {
+    assert.ok(
+      !pattern.test(built),
+      `dist/js/shell.bundle.js must not inline extracted lazy module ${name}`
+    );
+  }
+
+  // Secondary audio bundle must exist and include sound-manager.js before audio-score.js.
+  const audioBundlePath = path.join(dist, AUDIO_BUNDLE_URL.replace(/^\//, ''));
+  assert.ok(fs.existsSync(audioBundlePath), 'dist/js/audio.bundle.js must exist after build');
+  const audioBuilt = fs.readFileSync(audioBundlePath, 'utf8');
+  const smPos = audioBuilt.indexOf('/assets/audio/pond-loop.m4a');
+  const scorePos = audioBuilt.indexOf('data-audio-motif');
+  assert.ok(smPos >= 0, 'dist/js/audio.bundle.js must contain sound-manager.js');
+  assert.ok(scorePos > smPos, 'sound-manager.js must precede audio-score.js in dist/js/audio.bundle.js');
 });
 
-test('js bundle: every built HTML page loads shell.bundle.js once and no bundled script separately', () => {
-  const bundledSet = new Set(SHELL_SCRIPTS);
+test('js bundle: every built HTML page loads shell.bundle.js once and no bundled or lazy-stripped script separately', () => {
+  const bundledOrLazySet = new Set([...SHELL_SCRIPTS, ...LAZY_SHELL_SCRIPTS]);
   for (const rel of ALL_BUILT_PAGES) {
     const full = path.join(dist, rel);
     assert.ok(fs.existsSync(full), `expected ${rel} in dist/`);
@@ -235,8 +266,9 @@ test('js bundle: every built HTML page loads shell.bundle.js once and no bundled
     const bundleCount = refs.filter((src) => src === SHELL_BUNDLE_URL).length;
     assert.equal(bundleCount, 1, `${rel} must load ${SHELL_BUNDLE_URL} exactly once`);
 
-    const leaked = refs.filter((src) => bundledSet.has(src));
-    assert.deepEqual(leaked, [], `${rel} must not separately request bundled shell scripts`);
+    const leaked = refs.filter((src) => bundledOrLazySet.has(src));
+    assert.deepEqual(leaked, [], `${rel} must not separately request bundled or lazy-extracted shell scripts`);
+    assert.ok(!refs.includes(AUDIO_BUNDLE_URL), `${rel} must not eagerly request ${AUDIO_BUNDLE_URL}`);
 
     assert.ok(!refs.includes('/js/components/featured-work.js'), `${rel} must not request featured-work.js`);
     if (rel === 'pages/colophon.html' || rel === 'colophon/index.html') {
@@ -250,9 +282,9 @@ test('js bundle: every built HTML page loads shell.bundle.js once and no bundled
 test('js bundle: local JS request counts match budget targets on key pages', () => {
   const expected = [
     { file: 'index.html', jsCount: 14 },
-    { file: 'projects/index.html', jsCount: 7 },
-    { file: 'about/index.html', jsCount: 8 },
-    { file: 'projects/aviz-health/index.html', jsCount: 3 }
+    { file: 'projects/index.html', jsCount: 6 },
+    { file: 'about/index.html', jsCount: 7 },
+    { file: 'projects/aviz-health/index.html', jsCount: 2 }
   ];
   for (const { file, jsCount } of expected) {
     const html = fs.readFileSync(path.join(dist, file), 'utf8');

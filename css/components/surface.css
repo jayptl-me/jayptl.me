@@ -114,9 +114,9 @@ html[data-theme="dark"] {
 .kbd {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-1);
   min-width: 1.6em;
-  padding: 1px 6px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--sf-border);
   border-radius: 6px;
   font-family: var(--font-mono);

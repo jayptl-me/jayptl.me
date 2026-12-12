@@ -90,7 +90,7 @@ body {
 }
 
 .error-deck .kbd {
-    margin-left: 6px;
+    margin-left: var(--space-2);
 }
 
 .error-page > p.error-here:not(.error-code):not(.error-footnote) {

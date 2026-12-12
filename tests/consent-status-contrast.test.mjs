@@ -86,7 +86,6 @@ test('consent status badge: .not-set uses --theme-primary for color and border o
 test('consent status badge: resolved token pairs pass WCAG 2.2 AA (>= 4.5:1) in light and dark themes', () => {
   const themeCss = read('css/base/theme.css');
   const varsCss = read('css/base/variables.css');
-  const bannerCss = read('css/components/consent-banner.css');
 
   // Verify semantic mappings exist in theme.css
   assert.match(themeCss, /:root\s*\{[\s\S]*?--theme-primary:\s*var\(--primary-800\)/);
@@ -98,7 +97,10 @@ test('consent status badge: resolved token pairs pass WCAG 2.2 AA (>= 4.5:1) in 
   const primary800Light = varsCss.match(/--primary-800:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
   const accent400 = varsCss.match(/--accent-400:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
   const primary50Dark = varsCss.match(/html\[data-theme="dark"\][\s\S]*?--primary-50:\s*(rgba\([^)]+\))/)?.[1];
-  const darkSurface = bannerCss.match(/html\[data-theme="dark"\][\s\S]*?--theme-surface-secondary:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
+  const darkSurfaceRef = themeCss.match(/html\[data-theme="dark"\]\s*\{[\s\S]*?--theme-surface-secondary:\s*(#[0-9a-fA-F]{3,6}|var\(--[a-zA-Z0-9-]+\))/)?.[1];
+  const darkSurface = darkSurfaceRef?.startsWith('var(')
+    ? varsCss.match(new RegExp(`${darkSurfaceRef.slice(4, -1).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:\\s*(#[0-9a-fA-F]{3,6})`))?.[1]
+    : darkSurfaceRef;
 
   assert.ok(primary50Light && primary800Light && accent400 && primary50Dark && darkSurface);
 

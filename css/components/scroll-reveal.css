@@ -572,7 +572,7 @@ html[data-theme="dark"] .text-reveal-container::after {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   font-family: var(--font-mono);
-  font-size: 0.625rem; /* 10px */
+  font-size: var(--text-xs); /* 10px */
   /* plex-mono ships static 400 and 600 only, so a 500 ask silently rendered
      the 400 face. This is that face, named. */
   font-weight: 400;

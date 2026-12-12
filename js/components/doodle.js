@@ -22,6 +22,8 @@
     /* Owned handles so seamless revisits can re-scan without leaking. */
     var drawObserver = null;
     var caseRailHandler = null;
+    var caseRailMql = null;
+    var caseRailMqlHandler = null;
 
     /* ---- Inline sprite guard (no fetch) ------------------------------------ */
     function ensureSprite() {
@@ -69,11 +71,30 @@
     }
 
     /* ---- Case-study numbered side-rail scrollspy ------------------------- */
-    function initCaseRail() {
+    function detachCaseRailScroll() {
         if (caseRailHandler) {
             try { window.removeEventListener('scroll', caseRailHandler); } catch { /* noop */ }
             caseRailHandler = null;
         }
+    }
+
+    function teardownCaseRail() {
+        detachCaseRailScroll();
+        if (caseRailMql && caseRailMqlHandler) {
+            try {
+                if (typeof caseRailMql.removeEventListener === 'function') {
+                    caseRailMql.removeEventListener('change', caseRailMqlHandler);
+                } else if (typeof caseRailMql.removeListener === 'function') {
+                    caseRailMql.removeListener(caseRailMqlHandler);
+                }
+            } catch { /* noop */ }
+        }
+        caseRailMql = null;
+        caseRailMqlHandler = null;
+    }
+
+    function initCaseRail() {
+        teardownCaseRail();
         var rail = document.querySelector('.case-rail');
         if (!rail) return;
         var links = Array.from(rail.querySelectorAll('a'));
@@ -107,9 +128,35 @@
             current.link.style.setProperty('--read', read.toFixed(3));
         };
 
-        window.addEventListener('scroll', onScroll, { passive: true });
-        caseRailHandler = onScroll;
-        onScroll();
+        var attach = function () {
+            if (caseRailHandler) return;
+            window.addEventListener('scroll', onScroll, { passive: true });
+            caseRailHandler = onScroll;
+            onScroll();
+        };
+
+        if (typeof window.matchMedia === 'function') {
+            var mql = window.matchMedia('(min-width: 1024px)');
+            var onMediaChange = function (e) {
+                if (e && e.matches) {
+                    attach();
+                } else {
+                    detachCaseRailScroll();
+                }
+            };
+            caseRailMql = mql;
+            caseRailMqlHandler = onMediaChange;
+            if (typeof mql.addEventListener === 'function') {
+                mql.addEventListener('change', onMediaChange);
+            } else if (typeof mql.addListener === 'function') {
+                mql.addListener(onMediaChange);
+            }
+            if (mql.matches) {
+                attach();
+            }
+        } else if (window.innerWidth >= 1024) {
+            attach();
+        }
     }
 
     /* ---- Hand-drawn draw-on (pathLength=1 CSS, zero measuring) ------------- */

@@ -388,28 +388,15 @@ async function validateAgentReadiness() {
     log.success('robots.txt: AI crawler allowlist checked');
   }
 
-  // JSON-LD present and parseable on the homepage
-  const homePath = path.join(config.distDir, 'index.html');
-  if (await fileExists(homePath)) {
-    const home = await fs.readFile(homePath, 'utf8');
-    const blocks = home.match(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g) || [];
-    if (blocks.length === 0) {
-      config.errors.push('index.html: no JSON-LD structured data');
-      log.error('index.html: no JSON-LD');
-    } else {
-      let parsed = 0;
-      for (const block of blocks) {
-        try {
-          JSON.parse(block.replace(/<\/?script[^>]*>/g, ''));
-          parsed++;
-        } catch {
-          config.errors.push('index.html: JSON-LD block does not parse');
-        }
-      }
-      if (parsed === blocks.length) {
-        log.success(`index.html: ${blocks.length} JSON-LD block(s), all parse`);
-      }
+  // JSON-LD and og:type present, complete, and aligned across every route in sitemap.xml
+  const structured = checkStructuredData(config.distDir);
+  if (structured.errors.length > 0) {
+    for (const err of structured.errors) {
+      config.errors.push(err);
+      log.error(err);
     }
+  } else {
+    log.success(`structured data & og:type: all ${structured.count} sitemap routes valid`);
   }
 }
 
@@ -638,9 +625,207 @@ async function validate() {
   }
 }
 
+const PRIMARY_PAGE_TYPES = new Set(['ProfilePage', 'Article', 'CollectionPage', 'WebPage']);
+const ALLOWED_OG_TYPES = {
+  Article: ['article'],
+  WebPage: ['website'],
+  CollectionPage: ['website'],
+  ProfilePage: ['profile', 'website']
+};
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function parseSitemapEntries(xml) {
+  const entries = [];
+  for (const match of xml.matchAll(/<url>([\s\S]*?)<\/url>/g)) {
+    const block = match[1];
+    const locMatch = block.match(/<loc>\s*([^<\s]+)\s*<\/loc>/);
+    if (!locMatch) continue;
+    const lastmodMatch = block.match(/<lastmod>\s*([^<\s]+)\s*<\/lastmod>/);
+    entries.push({
+      loc: locMatch[1],
+      lastmod: lastmodMatch ? lastmodMatch[1] : null
+    });
+  }
+  return entries;
+}
+
+function extractOgTypes(html) {
+  const values = [];
+  for (const match of html.matchAll(/<meta\b[^>]*>/gi)) {
+    const tag = match[0];
+    if (!/\bproperty\s*=\s*["']og:type["']/i.test(tag)) continue;
+    const contentMatch = tag.match(/\bcontent\s*=\s*["']([^"']*)["']/i);
+    if (contentMatch) values.push(contentMatch[1].trim());
+  }
+  return values;
+}
+
+function isInlinePerson(node) {
+  return Boolean(
+    node &&
+    typeof node === 'object' &&
+    node['@type'] === 'Person' &&
+    typeof node['@id'] === 'string' && node['@id'].length > 0 &&
+    typeof node.name === 'string' && node.name.length > 0 &&
+    typeof node.url === 'string' && node.url.length > 0
+  );
+}
+
+function validateHtmlStructuredData(html, { loc = null, lastmod = null, label = 'page' } = {}) {
+  const errors = [];
+  const rawBlocks = [...html.matchAll(/<script\b[^>]*\btype\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
+
+  if (rawBlocks.length === 0) {
+    errors.push(`${label}: missing JSON-LD structured data`);
+    return errors;
+  }
+
+  const parsedBlocks = [];
+  for (const [idx, match] of rawBlocks.entries()) {
+    try {
+      const parsed = JSON.parse(match[1]);
+      if (parsed['@context'] !== 'https://schema.org') {
+        errors.push(`${label}: JSON-LD block #${idx + 1} missing @context "https://schema.org"`);
+      }
+      parsedBlocks.push(parsed);
+    } catch (err) {
+      errors.push(`${label}: JSON-LD block #${idx + 1} does not parse (${err.message})`);
+    }
+  }
+
+  if (parsedBlocks.length === 0) return errors;
+
+  const entities = [];
+  for (const block of parsedBlocks) {
+    if (Array.isArray(block['@graph'])) {
+      for (const node of block['@graph']) {
+        if (node && typeof node === 'object') entities.push(node);
+      }
+    } else if (block && typeof block === 'object') {
+      entities.push(block);
+    }
+  }
+
+  const primary = entities.find((node) => PRIMARY_PAGE_TYPES.has(node['@type']));
+  if (!primary) {
+    errors.push(`${label}: no primary page JSON-LD entity (expected one of ${[...PRIMARY_PAGE_TYPES].join(', ')})`);
+    return errors;
+  }
+
+  const type = primary['@type'];
+  if (typeof primary['@id'] !== 'string' || !primary['@id']) {
+    errors.push(`${label}: ${type} missing @id`);
+  }
+  if (typeof primary.url !== 'string' || !primary.url) {
+    errors.push(`${label}: ${type} missing url`);
+  } else if (loc && primary.url !== loc) {
+    errors.push(`${label}: ${type} url "${primary.url}" does not match sitemap loc "${loc}"`);
+  }
+  if (typeof primary.description !== 'string' || !primary.description) {
+    errors.push(`${label}: ${type} missing description`);
+  }
+  if (typeof primary.inLanguage !== 'string' || !primary.inLanguage) {
+    errors.push(`${label}: ${type} missing inLanguage`);
+  }
+
+  if (type === 'WebPage') {
+    if (typeof primary.name !== 'string' || !primary.name) errors.push(`${label}: WebPage missing name`);
+    if (!primary.isPartOf || !primary.isPartOf['@id']) errors.push(`${label}: WebPage missing isPartOf.@id`);
+    if (!primary.about || !primary.about['@id']) errors.push(`${label}: WebPage missing about.@id`);
+  } else if (type === 'CollectionPage') {
+    if (typeof primary.name !== 'string' || !primary.name) errors.push(`${label}: CollectionPage missing name`);
+    if (!primary.isPartOf || !primary.isPartOf['@id']) errors.push(`${label}: CollectionPage missing isPartOf.@id`);
+    if (!primary.mainEntity || typeof primary.mainEntity !== 'object') errors.push(`${label}: CollectionPage missing mainEntity`);
+  } else if (type === 'ProfilePage') {
+    if (typeof primary.name !== 'string' || !primary.name) errors.push(`${label}: ProfilePage missing name`);
+    if (!primary.mainEntity || typeof primary.mainEntity !== 'object') errors.push(`${label}: ProfilePage missing mainEntity`);
+    if (typeof primary.dateModified !== 'string' || !ISO_DATE_RE.test(primary.dateModified)) {
+      errors.push(`${label}: ProfilePage missing valid ISO dateModified`);
+    }
+  } else if (type === 'Article') {
+    if (typeof primary.headline !== 'string' || !primary.headline) errors.push(`${label}: Article missing headline`);
+    if (typeof primary.image !== 'string' || !primary.image) errors.push(`${label}: Article missing image`);
+    if (typeof primary.datePublished !== 'string' || !ISO_DATE_RE.test(primary.datePublished)) {
+      errors.push(`${label}: Article missing valid ISO datePublished`);
+    }
+    if (typeof primary.dateModified !== 'string' || !ISO_DATE_RE.test(primary.dateModified)) {
+      errors.push(`${label}: Article missing valid ISO dateModified`);
+    }
+    if (!isInlinePerson(primary.author)) {
+      errors.push(`${label}: Article author must be an inline Person with @type, @id, name, and url`);
+    }
+    if (!isInlinePerson(primary.publisher)) {
+      errors.push(`${label}: Article publisher must be an inline Person with @type, @id, name, and url`);
+    }
+    if (!primary.isPartOf || !primary.isPartOf['@id']) errors.push(`${label}: Article missing isPartOf.@id`);
+    if (typeof primary.mainEntityOfPage !== 'string' || !primary.mainEntityOfPage) {
+      errors.push(`${label}: Article missing mainEntityOfPage`);
+    }
+  }
+
+  if (typeof primary.dateModified === 'string' && lastmod && primary.dateModified !== lastmod) {
+    errors.push(`${label}: ${type} dateModified "${primary.dateModified}" does not match sitemap lastmod "${lastmod}"`);
+  }
+
+  const ogTypes = extractOgTypes(html);
+  const allowedOg = ALLOWED_OG_TYPES[type] || [];
+  if (ogTypes.length !== 1) {
+    errors.push(`${label}: expected exactly 1 og:type meta tag, found ${ogTypes.length}`);
+  } else if (!allowedOg.includes(ogTypes[0])) {
+    errors.push(`${label}: og:type "${ogTypes[0]}" does not match ${type} (expected ${allowedOg.join(' or ')})`);
+  }
+
+  return errors;
+}
+
+function checkStructuredData(distDir) {
+  const fsSync = require('fs');
+  const sitemapPath = path.join(distDir, 'sitemap.xml');
+  if (!fsSync.existsSync(sitemapPath)) {
+    return { count: 0, errors: ['sitemap.xml missing in dist/'] };
+  }
+
+  const entries = parseSitemapEntries(fsSync.readFileSync(sitemapPath, 'utf8'));
+  if (entries.length === 0) {
+    return { count: 0, errors: ['sitemap.xml contains no <url> entries'] };
+  }
+
+  const errors = [];
+  for (const { loc, lastmod } of entries) {
+    let pathname = '/';
+    try {
+      pathname = new URL(loc).pathname;
+    } catch {
+      errors.push(`Invalid sitemap URL: ${loc}`);
+      continue;
+    }
+    const slug = pathname.replace(/^\/+|\/+$/g, '');
+    const relPath = slug ? path.join(slug, 'index.html') : 'index.html';
+    const fullPath = path.join(distDir, relPath);
+    if (!fsSync.existsSync(fullPath)) {
+      errors.push(`${relPath}: route listed in sitemap.xml (${loc}) not found in dist/`);
+      continue;
+    }
+    const html = fsSync.readFileSync(fullPath, 'utf8');
+    errors.push(...validateHtmlStructuredData(html, {
+      loc,
+      lastmod,
+      label: relPath.split(path.sep).join('/')
+    }));
+  }
+
+  return { count: entries.length, errors };
+}
+
 // Run validation if this is the main module
 if (require.main === module) {
   validate();
 }
 
-module.exports = { validate, checkInlineScriptHashes };
+module.exports = {
+  validate,
+  checkInlineScriptHashes,
+  parseSitemapEntries,
+  validateHtmlStructuredData,
+  checkStructuredData
+};

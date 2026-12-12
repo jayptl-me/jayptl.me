@@ -21,7 +21,7 @@
 (function () {
     'use strict';
 
-    if (window.CommandDeck) return;
+    if (window.CommandDeck && !window.CommandDeck.__lazy) return;
 
     var EMAIL = 'hello@jayptl.me';
     var CLOSE_MS = 140;
@@ -435,7 +435,7 @@
             '    <input class="deck-input" id="deckInput" type="text" autocomplete="off" spellcheck="false"' +
             '      role="combobox" aria-expanded="true" aria-controls="deckList" aria-autocomplete="list"' +
             '      aria-label="Search pages, projects and actions" placeholder="Jump to a page, project or action" />' +
-            '    <button class="deck-esc kbd" type="button" data-deck-close aria-label="Close command deck">Esc</button>' +
+            '    <button class="deck-esc kbd" type="button" data-deck-close aria-keyshortcuts="Escape">Esc<span class="sr-only">, close command deck</span></button>' +
             '  </div>' +
             '  <ul class="deck-list" id="deckList" role="listbox" aria-label="Results"></ul>' +
             '  <div class="deck-foot" aria-hidden="true">' +

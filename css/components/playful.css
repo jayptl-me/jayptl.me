@@ -89,14 +89,14 @@
 .lab-folder {
   display: grid;
   justify-items: center;
-  gap: 18px;
+  gap: var(--space-4);
 }
 
 .lab-folder-cards {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 18px;
+  gap: var(--space-4);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -132,9 +132,9 @@
   position: relative;
   display: grid;
   justify-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   width: 200px;
-  padding: 26px 16px 16px;
+  padding: var(--space-6) var(--space-4) var(--space-4);
   border: 1px solid var(--sf-border);
   border-radius: var(--radius-badge) var(--radius-card) var(--radius-card) var(--radius-card);
   background: var(--sf-pill);
@@ -194,7 +194,7 @@
 /* ---- Change Feed --------------------------------------------------- */
 .change-feed {
   display: grid;
-  gap: 18px;
+  gap: var(--space-4);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -203,9 +203,9 @@
 .change-feed > li {
   display: grid;
   grid-template-columns: 9.5rem 1fr;
-  gap: 4px 18px;
+  gap: var(--space-1) var(--space-4);
   align-items: baseline;
-  padding-bottom: 18px;
+  padding-bottom: var(--space-4);
   border-bottom: 1px dashed var(--sf-border);
 }
 

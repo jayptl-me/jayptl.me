@@ -481,9 +481,20 @@
     }
 
     function gelScan(scope) {
-        var hosts = (scope || document).querySelectorAll(SQUISHY);
+        var target = scope || document;
+        if (target.nodeType === 1 && gelCandidate(target)) gelInject(target);
+        var hosts = target.querySelectorAll(SQUISHY);
         for (var i = 0; i < hosts.length; i++) {
             if (gelCandidate(hosts[i])) gelInject(hosts[i]);
+        }
+    }
+
+    function gelScanPage() {
+        var main = document.querySelector('main');
+        if (main) gelScan(main);
+        var footers = document.querySelectorAll('body > footer');
+        for (var i = 0; i < footers.length; i++) {
+            gelScan(footers[i]);
         }
     }
 
@@ -510,23 +521,7 @@
     } else {
         gelScan(document);
     }
-    window.addEventListener('page:ready', function () { gelScan(document); });
-
-    if (typeof MutationObserver === 'function' && document.documentElement) {
-        new MutationObserver(function (records) {
-            for (var i = 0; i < records.length; i++) {
-                var r = records[i];
-                // A host whose children were replaced gets its layers back.
-                if (r.target.nodeType === 1 && r.target.matches(SQUISHY) && gelCandidate(r.target)) gelInject(r.target);
-                for (var j = 0; j < r.addedNodes.length; j++) {
-                    var n = r.addedNodes[j];
-                    if (n.nodeType !== 1) continue;
-                    if (n.matches(SQUISHY) && gelCandidate(n)) gelInject(n);
-                    if (n.firstElementChild) gelScan(n);
-                }
-            }
-        }).observe(document.documentElement, { childList: true, subtree: true });
-    }
+    window.addEventListener('page:ready', gelScanPage);
 
     // The gel's own press state, for every gel host and also under reduced
     // motion (when the squash never runs): held while down, released on up,

@@ -16,11 +16,13 @@ const path = require('path');
 const {
   META_CONTENT_SECURITY_POLICY,
   SECURITY_HEADERS,
+  THEME_INLINE_SCRIPT,
   inlineScripts,
   inlineScriptViolations
 } = require('./security-headers');
 const { bundleCssInDist } = require('./css-bundle');
 const { bundleJsInDist } = require('./js-bundle');
+const { injectFontPreloadsInDist } = require('./font-preloads');
 const { ships: assetShips } = require('./asset-policy');
 
 // ANSI color codes for terminal output
@@ -239,7 +241,7 @@ async function createHtaccess() {
 
     # Force HTTPS
     RewriteCond %{HTTPS} off
-    RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+    RewriteRule ^(.*)$ https://jayptl.me%{REQUEST_URI} [L,R=301]
 
     # Markdown content negotiation (acceptmarkdown.com), serve the .md
     # companion when the client's Accept header prefers text/markdown.
@@ -555,14 +557,63 @@ async function mirrorResumes() {
 }
 
 /**
+ * Replace external <script src="/js/theme-detection.js"></script> in built
+ * subpages with the deterministic minified inline script wrapped in
+ * <!-- htmlmin:ignore --> markers, placed before the first stylesheet link in
+ * <head> so theme detection executes without waiting on CSS or an extra fetch.
+ */
+async function inlineThemeDetection() {
+  const externalTag = /[ \t]*<script\b[^>]*\bsrc=["']\/js\/theme-detection\.js["'][^>]*><\/script>[ \t]*\r?\n?/gi;
+  const firstStylesheet = /([ \t]*)(<link\b[^>]*\brel=["']stylesheet["'][^>]*>)/i;
+  const wrapped = `<!-- htmlmin:ignore --><script>${THEME_INLINE_SCRIPT}</script><!-- htmlmin:ignore -->`;
+  let count = 0;
+
+  async function walk(dir) {
+    const entries = await fs.readdir(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        await walk(full);
+      } else if (entry.name.endsWith('.html')) {
+        const html = await fs.readFile(full, 'utf8');
+        if (!externalTag.test(html)) continue;
+        externalTag.lastIndex = 0;
+
+        const rel = path.relative(config.distDir, full).split(path.sep).join('/');
+        const headEnd = html.search(/<\/head>/i);
+        if (headEnd < 0) {
+          throw new Error(`No </head> tag found while inlining theme script in ${rel}`);
+        }
+
+        const stripped = html.replace(externalTag, '');
+        const strippedHeadEnd = stripped.search(/<\/head>/i);
+        const head = stripped.slice(0, strippedHeadEnd);
+        const rest = stripped.slice(strippedHeadEnd);
+
+        if (!firstStylesheet.test(head)) {
+          throw new Error(`No stylesheet link in <head> to anchor inline theme script in ${rel}`);
+        }
+
+        const nextHead = head.replace(firstStylesheet, (_, indent, linkTag) => `${indent}${wrapped}\n${indent}${linkTag}`);
+        await fs.writeFile(full, nextHead + rest);
+        count++;
+      }
+    }
+  }
+
+  await walk(config.distDir);
+  log.success(`Inlined minified theme-detection script before stylesheets in ${count} HTML files`);
+}
+
+/**
  * Stamp the Content-Security-Policy <meta> tag into every built HTML page.
- * The HTTP header (render.yaml) is the primary policy; the tag keeps pages
+ * The HTTP header is the primary policy; the tag keeps pages
  * protected on any host that drops custom headers.
  *
  * Before stamping, hash every inline script the built page actually carries
- * and refuse the build unless it is the home page's one preloader script and
- * its hash is in script-src (D-81). scripts/validate.js runs the same check
- * again after the minifier, on the bytes that ship.
+ * and refuse the build unless index.html carries the preloader script and
+ * subpages carry at most the hashed theme script. scripts/validate.js runs
+ * the same check again after the minifier, on the bytes that ship.
  */
 async function applyCspMeta() {
   const tag = `<meta http-equiv="Content-Security-Policy" content="${META_CONTENT_SECURITY_POLICY}">`;
@@ -641,6 +692,17 @@ async function build() {
     // HTML pages to load it instead of individual shell script requests.
     const jsBundle = bundleJsInDist({ distDir: config.distDir, root: process.cwd() });
     log.success(`Bundled ${jsBundle.scripts} shared JS scripts into ${jsBundle.bundle} (${jsBundle.pages} HTML files rewritten)`);
+    if (jsBundle.audioBundle) {
+      log.success(`Bundled ${jsBundle.audioScripts} lazy audio scripts into ${jsBundle.audioBundle}`);
+    }
+
+    // Inject critical font preloads into every built HTML <head> (plus the
+    // homepage /css/main.css style preload) without duplicating markup in source templates.
+    const preloads = injectFontPreloadsInDist({ distDir: config.distDir });
+    log.success(`Injected critical font preloads into ${preloads.pages} HTML files (${preloads.skipped} without <head> skipped)`);
+
+    // Inline the minified theme-detection script before stylesheets on subpages
+    await inlineThemeDetection();
 
     // Stamp the shared CSP into every page
     await applyCspMeta();

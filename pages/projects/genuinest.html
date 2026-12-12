@@ -79,7 +79,7 @@
         </header>
 
         <section class="tldr-card sf-card" aria-label="Summary">
-            <h2>The 60-second version</h2>
+            <h2>The <span class="font-mono tabular-nums font-semibold">60</span>-second version</h2>
             <dl class="tldr-grid">
                 <div><dt>My role</dt><dd>Founding Engineer (Contract), core mobile product, backend API, and the entire
                         infrastructure transition</dd></div>
@@ -89,7 +89,7 @@
                         · Docker + Coolify + Traefik</dd></div>
                 <div><dt>Hardest problem</dt><dd>Migrating a running company off high-cost managed clouds to
                         self-hosted infra, mid-flight, without stopping the business</dd></div>
-                <div><dt>The payoff</dt><dd>20TB S3-compatible storage cluster on-premise; recurring cloud bills
+                <div><dt>The payoff</dt><dd><span class="font-mono tabular-nums">20TB</span> S3-compatible storage cluster on-premise; recurring cloud bills
                         eliminated down to utility costs</dd></div>
                 <div><dt>Live site</dt><dd><a href="https://genuinest.com/" target="_blank" rel="noopener">genuinest.com</a></dd></div>
                 <div><dt>Killer features</dt><dd>Surepass KYC (PAN/Digilocker) · OpenTelemetry + SigNoz observability
@@ -103,7 +103,7 @@
         </figure>
 
         <article class="case-body">
-        <nav class="case-rail" aria-label="Sections">
+        <nav class="case-rail font-mono tabular-nums" aria-label="Sections">
           <a href="#cs-01">01</a>
         <a href="#cs-02">02</a>
         <a href="#cs-03">03</a>
@@ -160,19 +160,19 @@
                         of truth.</li>
                     <li><strong>Data plane:</strong> on-premise MongoDB, Redis, MeiliSearch (instant search),
                         RabbitMQ, colocated where latency lives.</li>
-                    <li><strong>Storage:</strong> a <span data-ink="marker">20TB</span> MinIO S3-compatible object-storage cluster, the single
+                    <li><strong>Storage:</strong> a <span class="font-mono tabular-nums" data-ink="marker">20TB</span> MinIO S3-compatible object-storage cluster, the single
                         biggest line item on the old cloud bill, brought in-house.</li>
                     <li><strong>KYC:</strong> Surepass PAN/Digilocker verification flows, because regulated products
                         need identity plumbing that doesn't embarrass itself.</li>
                     <li><strong>Observability:</strong> OpenTelemetry collector feeding SigNoz, PostHog for product
-                        analytics, Slack webhooks for the 2 AM alerts, Resend for email.</li>
+                        analytics, Slack webhooks for the <span class="font-mono tabular-nums">2</span> AM alerts, Resend for email.</li>
                 </ul>
             </section>
 
             <section class="case-section" id="cs-05">
                 <h2><span class="case-section-no hud-readout">05</span> Shipping it, the migration story</h2>
                 <p>This is the part I'd put on a poster. Docker multi-stage builds slimmed every service to deployable
-                    artifacts. Coolify turned deployments into a button instead of a ceremony. Traefik v3 fronted
+                    artifacts. Coolify turned deployments into a button instead of a ceremony. Traefik <span class="font-mono tabular-nums">v3</span> fronted
                     everything with automatic HTTPS via Let's Encrypt, and Tailscale stitched the private network
                     together so internal services never touch the public internet. The cutover happened while the
                     business kept running, data migrated, DNS flipped, and the recurring storage bill dropped to bare
@@ -204,7 +204,7 @@
         <aside class="case-talk" aria-label="Get in touch">
             <p class="case-talk-title">Building something like this?</p>
             <div class="talk-chip">
-                <a class="talk-chip-book pill-btn pill-btn--filled" href="/book">Book 15 min</a>
+                <a class="talk-chip-book pill-btn pill-btn--filled" href="/book"><span>Book <span class="font-mono tabular-nums">15</span> min</span></a>
                 <button class="talk-chip-copy pill-btn pill-btn--outline" type="button" data-copy="hello@jayptl.me">Copy email</button>
             </div>
         </aside>

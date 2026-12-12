@@ -161,6 +161,23 @@
     feather.addColorStop(1, 'transparent');
     const samples = makeCanvas(158, Math.round(61 * fullHeight / height));
     const scan = samples.getContext('2d', {willReadFrequently:true});
+    const sw = samples.width, sh = samples.height;
+    const sx = width / sw, sy = fullHeight / sh;
+    const inkCellW = Math.ceil(sx), inkCellH = Math.ceil(sy);
+    const inkColX = new Uint16Array(sw);
+    const inkColW = new Uint16Array(sw);
+    for (let col = 0; col < sw; col++) {
+      const x0 = Math.floor(col * sx);
+      inkColX[col] = x0;
+      inkColW[col] = Math.floor((col + 1) * sx) - x0;
+    }
+    const inkRowY = new Uint16Array(sh);
+    const inkRowH = new Uint16Array(sh);
+    for (let row = 0; row < sh; row++) {
+      const y0 = Math.floor(row * sy);
+      inkRowY[row] = y0;
+      inkRowH[row] = Math.floor((row + 1) * sy) - y0;
+    }
     const inks = new Map();
     const sceneFrames = new Map();
     const foliage = {};
@@ -172,6 +189,8 @@
     const plate = {};
     const pending = new Set();
     const patches = new Map();
+    let inkAtlas;
+    let switchCapture;
     let mist;
     let wildlife;
     let wildlifeLoading;
@@ -227,48 +246,116 @@
       return frame;
     }
 
+    function ensureInkAtlas() {
+      if (inkAtlas) return inkAtlas;
+      const atlas = makeCanvas((coarseInk.length - 1) * inkCellW, inkTones.length * inkCellH);
+      const ctx = atlas.getContext('2d');
+      ctx.font = '6.15px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (let tone = 0; tone < inkTones.length; tone++) {
+        ctx.fillStyle = inkTones[tone];
+        const cy = (tone + .5) * inkCellH;
+        for (let gIdx = 1; gIdx < coarseInk.length; gIdx++) {
+          ctx.fillText(coarseInk[gIdx], (gIdx - .5) * inkCellW, cy);
+        }
+      }
+      inkAtlas = atlas;
+      return atlas;
+    }
+
     function makeResponsiveInk(frame, step) {
       let cached = inks.get(active);
       if (!cached) {
-        const marks=makeCanvas(width,fullHeight);
-        const mark=marks.getContext('2d');
-        mark.font='6.15px monospace';
-        mark.textAlign='center';
-        mark.textBaseline='middle';
-        const cellCount=samples.width*samples.height;
-        const grain=Float32Array.from({length:cellCount},(_,i)=>unit(Math.sin(i*53.31)*47218));
-        cached={canvas:marks, frame:undefined, grain};
-        inks.set(active,cached);
+        const marks = makeCanvas(width, fullHeight);
+        const cellCount = sw * sh;
+        const grain = Float32Array.from({length: cellCount}, (_, i) => unit(Math.sin(i * 53.31) * 47218));
+        cached = {
+          canvas: marks,
+          mark: marks.getContext('2d'),
+          frame: undefined,
+          fullReady: false,
+          grain,
+          prevLuma: new Float32Array(cellCount),
+          currLuma: new Float32Array(cellCount),
+        };
+        inks.set(active, cached);
       }
-      if (cached.frame===step) return cached.canvas;
-      cached.frame=step;
-      scan.drawImage(frame,0,0,samples.width,samples.height);
-      const bytes=scan.getImageData(0,0,samples.width,samples.height).data;
-      const mark=cached.canvas.getContext('2d');
-      mark.clearRect(0,0,width,fullHeight);
-      const luma=i=>(bytes[i]*.21 + bytes[i+1]*.72 + bytes[i+2]*.07)/255;
-      const sx=width/samples.width, sy=fullHeight/samples.height;
-      for(let row=1;row<samples.height-1;row++){
-        for(let col=1;col<samples.width-1;col++){
-          const cell=row*samples.width+col;
-          const i=cell*4;
-          const y=luma(i);
-          const grain=cached.grain[cell];
-          const edge=Math.abs(luma(i-4)-luma(i+4))+Math.abs(luma(i-4*samples.width)-luma(i+4*samples.width));
-          const coverage=1-smooth(clamp((grain-.64-Math.min(.3,edge))/.08));
-          if (!coverage) continue;
-          const density=clamp(y*.83 + grain*.17) * (coarseInk.length-1);
-          const low=Math.floor(density), mix=density-low;
-          const tone=smooth(clamp((y-.55)/.28));
-          mark.fillStyle=inkTones[Math.round(tone*15)];
-          const alpha=(.10 + .10*grain + Math.min(.12,edge*.22)) * (1-.31*tone)*coverage;
-          const x=(col+.5)*sx, py=(row+.5)*sy;
-          // Adjacent character weights trade gradually as clouds and highlighted edges pass.
-          mark.globalAlpha=alpha*(1-mix);
-          if (low>0) mark.fillText(coarseInk[low],x,py);
-          mark.globalAlpha=alpha*mix;
-          if (mix>.10) mark.fillText(coarseInk[Math.min(low+1,coarseInk.length-1)],x,py);
+      if (cached.frame === step) return cached.canvas;
+      cached.frame = step;
+      const atlas = ensureInkAtlas();
+      const mark = cached.mark;
+      const prevLuma = cached.prevLuma;
+      const currLuma = cached.currLuma;
+      const grainArr = cached.grain;
+      const fullUpdate = !cached.fullReady || step === -1;
+      const scene = plate[active];
+      const readTop = fullUpdate ? 0 : Math.max(0, Math.floor(scene.offset / sy) - 1);
+      const readBottom = fullUpdate ? sh : Math.min(sh, Math.ceil((scene.offset + height) / sy) + 1);
+      const readH = readBottom - readTop;
+      if (fullUpdate) {
+        scan.drawImage(frame, 0, 0, sw, sh);
+        mark.clearRect(0, 0, width, fullHeight);
+      } else {
+        scan.drawImage(frame, 0, readTop * sy, width, readH * sy, 0, readTop, sw, readH);
+      }
+      const bytes = scan.getImageData(0, readTop, sw, readH).data;
+      const inv255 = 1 / 255;
+      for (let r = 0, dst = readTop * sw, bi = 0; r < readH; r++) {
+        for (let c = 0; c < sw; c++, dst++, bi += 4) {
+          currLuma[dst] = (bytes[bi] * .21 + bytes[bi + 1] * .72 + bytes[bi + 2] * .07) * inv255;
         }
+      }
+      const rowStart = fullUpdate ? 1 : Math.max(1, readTop - 1);
+      const rowEnd = fullUpdate ? sh - 1 : Math.min(sh - 1, readBottom + 1);
+      const maxChar = coarseInk.length - 1;
+      for (let row = rowStart; row < rowEnd; row++) {
+        const y0 = inkRowY[row], h0 = inkRowH[row];
+        const rowOffset = row * sw;
+        for (let col = 1; col < sw - 1; col++) {
+          const cell = rowOffset + col;
+          const y = currLuma[cell];
+          const l = currLuma[cell - 1];
+          const r = currLuma[cell + 1];
+          const u = currLuma[cell - sw];
+          const d = currLuma[cell + sw];
+          if (
+            !fullUpdate &&
+            y === prevLuma[cell] &&
+            l === prevLuma[cell - 1] &&
+            r === prevLuma[cell + 1] &&
+            u === prevLuma[cell - sw] &&
+            d === prevLuma[cell + sw]
+          ) continue;
+          const x0 = inkColX[col], w0 = inkColW[col];
+          if (!fullUpdate) mark.clearRect(x0, y0, w0, h0);
+          const grain = grainArr[cell];
+          const edge = Math.abs(l - r) + Math.abs(u - d);
+          const coverage = 1 - smooth(clamp((grain - .64 - Math.min(.3, edge)) / .08));
+          if (!coverage) continue;
+          const density = clamp(y * .83 + grain * .17) * maxChar;
+          const low = Math.floor(density), mix = density - low;
+          const tone = smooth(clamp((y - .55) / .28));
+          const toneY = Math.round(tone * 15) * inkCellH;
+          const alpha = (.10 + .10 * grain + Math.min(.12, edge * .22)) * (1 - .31 * tone) * coverage;
+          // Adjacent character weights trade gradually as clouds and highlighted edges pass.
+          if (low > 0) {
+            mark.globalAlpha = alpha * (1 - mix);
+            mark.drawImage(atlas, (low - 1) * inkCellW, toneY, inkCellW, inkCellH, x0, y0, w0, h0);
+          }
+          if (mix > .10) {
+            const hi = low + 1 < coarseInk.length ? low + 1 : maxChar;
+            mark.globalAlpha = alpha * mix;
+            mark.drawImage(atlas, (hi - 1) * inkCellW, toneY, inkCellW, inkCellH, x0, y0, w0, h0);
+          }
+        }
+      }
+      mark.globalAlpha = 1;
+      if (fullUpdate) {
+        prevLuma.set(currLuma);
+        cached.fullReady = true;
+      } else {
+        prevLuma.set(currLuma.subarray(readTop * sw, readBottom * sw), readTop * sw);
       }
       return cached.canvas;
     }
@@ -323,12 +410,10 @@
     function choose(theme) {
       const animate = active && active !== theme && canAnimate();
       if (animate) {
-        if (previous) {
-          const capture=makeCanvas(width,fullHeight);
-          capture.getContext('2d').drawImage(canvas,0,0);
-          previous={capture};
-        } else previous={theme:active};
-      } else previous=undefined;
+        if (!switchCapture) switchCapture = makeCanvas(width, fullHeight);
+        switchCapture.getContext('2d').drawImage(canvas, 0, 0);
+        previous = { capture: switchCapture };
+      } else previous = undefined;
       switchStart=undefined;
       active=theme;
       canvas.dataset.scene=theme;
@@ -347,28 +432,37 @@
         display.drawImage(incoming,0,0);
         return;
       }
-      const outgoing = previous.capture ?? compose(previous.theme,t,true);
-      display.drawImage(outgoing,0,0);
+      display.drawImage(previous.capture,0,0);
       const east=active==='dark';
+      const phaseStep=Math.floor(p*36);
 
+      display.save();
+      display.beginPath();
+      let hasClip=false;
       for (let row=0;row<fullRows;row++) {
         const lag=.13*Math.sin(row*.19)+.055*Math.sin(row*1.73);
         const edge=Math.ceil(clamp(p*1.37-.17+lag)*cols)*cellW;
         if (!edge) continue;
+        hasClip=true;
         const x=east ? 0 : width-edge;
         const y=row*cellH;
         // Break the incoming edge into the same cells as the printed art.
         const solid=Math.max(0,edge-3*cellW);
         if (solid) {
           const origin=east?0:width-solid;
-          display.drawImage(incoming,origin,y,solid,cellH,origin,y,solid,cellH);
+          display.rect(origin,y,solid,cellH);
         }
         for (let cell=0;cell<3 && cell*cellW<edge;cell++) {
-          if ((row+cell+Math.floor(p*36))%4===0) continue;
+          if ((row+cell+phaseStep)%4===0) continue;
           const xx=east ? edge-(cell+1)*cellW : x+cell*cellW;
-          display.drawImage(incoming,xx,y,cellW,cellH,xx,y,cellW,cellH);
+          display.rect(xx,y,cellW,cellH);
         }
       }
+      if (hasClip) {
+        display.clip();
+        display.drawImage(incoming,0,0);
+      }
+      display.restore();
     }
 
     // Feather each moving region into the fixed art, especially around branches and the shore.
@@ -449,17 +543,22 @@
 
     function prepareFoliage(scene, source, definitions) {
       const ratio=width/source.naturalWidth;
-      const joints=definitions.map(([sx,sy,tx,ty,radius,flex])=>({
-        x:sx*ratio, y:(sy-scene.top)*ratio, tipX:tx*ratio,
-        tipY:(ty-scene.top)*ratio, radius:radius*ratio, flex
-      }));
+      const joints=definitions.map(([sx,sy,tx,ty,radius,flex])=>{
+        const x=sx*ratio, y=(sy-scene.top)*ratio;
+        const tipX=tx*ratio, tipY=(ty-scene.top)*ratio;
+        const reach=Math.hypot(tipX-x,tipY-y);
+        return {
+          x, y, tipX, tipY, radius:radius*ratio, flex,
+          reach, angleLimit:(flex>.18 ? 7 : 5)/reach, lightScale:flex>.18 ? 7 : 2,
+          sin:0, cos:0, light:0, prevAngle:NaN, prevLight:NaN, changed:true,
+        };
+      });
       // Every active pixel gets one strongest joint so overlapping masks cannot double the paint.
       const owners=new Int16Array(width*height).fill(-1);
       const influence=new Float32Array(width*height);
       for (const [order,joint] of joints.entries()) {
-        const {x,y,tipX,tipY,radius}=joint;
+        const {x,y,tipX,tipY,radius,reach:length}=joint;
         const axisX=tipX-x, axisY=tipY-y;
-        const length=Math.hypot(axisX,axisY);
         const ux=axisX/length, uy=axisY/length;
         const left=Math.max(0,Math.floor(Math.min(x,tipX)-radius*1.25));
         const right=Math.min(width,Math.ceil(Math.max(x,tipX)+radius*1.25));
@@ -479,58 +578,118 @@
           }
         }
       }
+      const art=scene.art.getContext('2d').getImageData(0,0,width,height).data;
+      const greenMask=new Uint8Array(width*height);
+      for (let p=0,b=0;p<width*height;p++,b+=4) {
+        const gVal=art[b+1];
+        if (gVal>art[b+2]*1.11 && gVal>art[b]*1.11) greenMask[p]=1;
+      }
       const tiles=[];
       const stride=64;
+      const jointCounts=new Uint16Array(joints.length);
+      const jointCursor=new Uint16Array(joints.length);
       for(let y=0;y<height;y+=stride)for(let x=0;x<width;x+=stride){
         const w=Math.min(stride,width-x),h=Math.min(stride,height-y);
+        jointCounts.fill(0);
+        let count=0;
+        for(let py=0;py<h;py++)for(let px=0;px<w;px++){
+          const owner=owners[(y+py)*width+x+px];
+          if(owner>=0){ jointCounts[owner]++; count++; }
+        }
+        if(!count)continue;
+        const spans=[];
+        let offset=0;
+        for(let j=0;j<joints.length;j++){
+          const n=jointCounts[j];
+          if(!n)continue;
+          jointCursor[j]=offset;
+          spans.push({joint:j,start:offset,end:offset+n});
+          offset+=n;
+        }
         const host=makeCanvas(w,h).getContext('2d');
         const rgba=host.createImageData(w,h);
-        const pixels=[];
+        const pxArr=new Uint16Array(count);
+        const pyArr=new Uint16Array(count);
+        const byteArr=new Uint16Array(count);
+        const wdxArr=new Float32Array(count);
+        const wdyArr=new Float32Array(count);
+        const weightArr=new Float32Array(count);
         for(let py=0;py<h;py++)for(let px=0;px<w;px++){
           const world=(y+py)*width+x+px;
-          if(owners[world]<0)continue;
-          const joint=joints[owners[world]];
-          const dx=x+px-joint.x,dy=y+py-joint.y;
+          const owner=owners[world];
+          if(owner<0)continue;
+          const slot=jointCursor[owner]++;
+          const joint=joints[owner];
           const weight=influence[world];
           const byte=(py*w+px)*4;
           rgba.data[byte+3]=255;
-          pixels.push({x:x+px,y:y+py, byte, joint:owners[world], dx,dy, weight});
+          pxArr[slot]=x+px;
+          pyArr[slot]=y+py;
+          byteArr[slot]=byte;
+          wdxArr[slot]=weight*(x+px-joint.x);
+          wdyArr[slot]=weight*(y+py-joint.y);
+          weightArr[slot]=weight;
         }
-        if(pixels.length)tiles.push({x,y,host,rgba,pixels});
+        tiles.push({x,y,host,rgba,spans,px:pxArr,py:pyArr,byte:byteArr,wdx:wdxArr,wdy:wdyArr,weight:weightArr});
       }
-      return {joints,tiles, art:scene.art.getContext('2d').getImageData(0,0,width,height).data};
+      return {joints,tiles,art,greenMask};
     }
 
     function bendFoliage(t) {
-      const {joints,tiles,art}=foliage[active];
-      for(const [i,joint] of joints.entries()){
+      const {joints,tiles,art,greenMask}=foliage[active];
+      for(let i=0;i<joints.length;i++){
+        const joint=joints[i];
         const breeze=wind(t,joint.x);
         const flutter=noise(t-joint.x*.004,71+i%14,81+i)*(.38+.22*Math.abs(breeze));
-        const reach=Math.hypot(joint.tipX-joint.x,joint.tipY-joint.y);
-        const angleLimit=(joint.flex>.18 ? 7 : 5)/reach;
-        const angle=Math.max(-angleLimit,Math.min(angleLimit,joint.flex*(breeze+flutter)));
-        joint.sin=Math.sin(angle);
-        joint.cos=Math.cos(angle)-1;
-        joint.light=flutter*(joint.flex>.18?7:2);
-      }
-      for(const {x,y,host,rgba,pixels} of tiles){
-        const out=rgba.data;
-        for(const p of pixels){
-          const {sin,cos,light}=joints[p.joint];
-          // Pull source pixels around the stem. The remap fades to identity at the stem and rim.
-          const xx=Math.max(0,Math.min(width-1.00001,p.x+p.weight*(cos*p.dx+sin*p.dy)));
-          const yy=Math.max(0,Math.min(height-1.00001,p.y+p.weight*(cos*p.dy-sin*p.dx)));
-          const u=Math.floor(xx),v=Math.floor(yy),a=xx-u,b=yy-v;
-          const base=(v*width+u)*4,other=base+width*4;
-          const green=art[base+1]>art[base+2]*1.11 && art[base+1]>art[base]*1.11;
-          const shade=green?light*p.weight:0;
-          for(let k=0;k<3;k++){
-            const lo=art[base+k]*(1-a)+art[base+4+k]*a;
-            const hi=art[other+k]*(1-a)+art[other+4+k]*a;
-            out[p.byte+k]=lo*(1-b)+hi*b+shade;
-          }
+        const angle=Math.max(-joint.angleLimit,Math.min(joint.angleLimit,joint.flex*(breeze+flutter)));
+        const light=flutter*joint.lightScale;
+        if (Math.abs(angle-joint.prevAngle)<1e-4 && Math.abs(light-joint.prevLight)<.05) {
+          joint.changed=false;
+        } else {
+          joint.changed=true;
+          joint.prevAngle=angle;
+          joint.prevLight=light;
+          joint.sin=Math.sin(angle);
+          joint.cos=Math.cos(angle)-1;
+          joint.light=light;
         }
-        host.putImageData(rgba,0,0);
+      }
+      const maxX=width-1.00001;
+      const maxY=height-1.00001;
+      const rowBytes=width*4;
+      for(let ti=0;ti<tiles.length;ti++){
+        const tile=tiles[ti];
+        const {x,y,host,rgba,spans,px,py,byte,wdx,wdy,weight}=tile;
+        let dirty=false;
+        for(let si=0;si<spans.length;si++){
+          if(joints[spans[si].joint].changed){ dirty=true; break; }
+        }
+        if (dirty) {
+          const out=rgba.data;
+          for(let si=0;si<spans.length;si++){
+            const span=spans[si];
+            const {sin,cos,light}=joints[span.joint];
+            for(let i=span.start,end=span.end;i<end;i++){
+              const dxw=wdx[i], dyw=wdy[i];
+              // Pull source pixels around the stem. The remap fades to identity at the stem and rim.
+              let xx=px[i]+cos*dxw+sin*dyw;
+              if (xx<0) xx=0; else if (xx>maxX) xx=maxX;
+              let yy=py[i]+cos*dyw-sin*dxw;
+              if (yy<0) yy=0; else if (yy>maxY) yy=maxY;
+              const u=xx|0, v=yy|0, a=xx-u, b=yy-v;
+              const ia=1-a, ib=1-b;
+              const w00=ia*ib, w10=a*ib, w01=ia*b, w11=a*b;
+              const idx=v*width+u;
+              const base=idx*4, other=base+rowBytes;
+              const shade=greenMask[idx]?light*weight[i]:0;
+              const dst=byte[i];
+              out[dst]=art[base]*w00+art[base+4]*w10+art[other]*w01+art[other+4]*w11+shade;
+              out[dst+1]=art[base+1]*w00+art[base+5]*w10+art[other+1]*w01+art[other+5]*w11+shade;
+              out[dst+2]=art[base+2]*w00+art[base+6]*w10+art[other+2]*w01+art[other+6]*w11+shade;
+            }
+          }
+          host.putImageData(rgba,0,0);
+        }
         g.drawImage(host.canvas,x,y);
       }
     }
@@ -668,21 +827,29 @@
       g.globalAlpha = 1;
 
       // An impact starts both the surface fleck and its spreading reflection bands.
+      let lakeClipped = false;
       for (const {x, y, period, offset} of pondDrops) {
         const age = (t + offset) % period;
         if (age < 1.64) {
-          g.save();
-          g.beginPath();
-          g.moveTo(...lakeEdge[0]);
-          for (const point of lakeEdge.slice(1)) g.lineTo(...point);
-          g.closePath();
-          g.clip();
+          if (!lakeClipped) {
+            g.save();
+            g.beginPath();
+            g.moveTo(lakeEdge[0][0], lakeEdge[0][1]);
+            for (let i = 1; i < lakeEdge.length; i++) g.lineTo(lakeEdge[i][0], lakeEdge[i][1]);
+            g.closePath();
+            g.clip();
+            lakeClipped = true;
+          }
           ring(x, y, age, 11 + (y - 287) * .15, .72);
-          g.restore();
-        } else if (age > period - 1.05) {
+        }
+      }
+      if (lakeClipped) g.restore();
+      g.strokeStyle = '#dce8e0';
+      for (const {x, y, period, offset} of pondDrops) {
+        const age = (t + offset) % period;
+        if (age >= 1.64 && age > period - 1.05) {
           const remaining = (period - age) / 1.05;
           const length = Math.min(22, Math.max(4, (y - 93) * (1 - remaining)));
-          g.strokeStyle = '#dce8e0';
           rainStroke(x - remaining * 47, y - remaining * (y - 93), length,
             length * slant, .48 * Math.sin(Math.PI * (1 - remaining * .92)), 1.17);
         }

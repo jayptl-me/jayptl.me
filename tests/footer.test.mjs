@@ -184,7 +184,7 @@ function media(query, matches) {
   };
 }
 
-function fakeContext(canvas, log) {
+function fakeContext(canvas, log, sampleData) {
   return {
     canvas,
     draws: [],
@@ -198,28 +198,38 @@ function fakeContext(canvas, log) {
     textBaseline: '',
     save() {}, restore() {}, setTransform() {}, translate() {}, scale() {}, rotate() {},
     beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {},
-    arc() {}, ellipse() {}, rect() {}, clip() {}, stroke() {}, fill() {},
-    clearRect() {}, fillRect() {}, strokeRect() {}, fillText() {}, strokeText() {},
+    arc() {}, ellipse() {}, rect() {},
+    clip() { log.clips++; },
+    stroke() {}, fill() {},
+    clearRect() {}, fillRect() {}, strokeRect() {},
+    fillText() { log.fillTexts++; },
+    strokeText() {},
     measureText: (t) => ({ width: String(t).length * 4 }),
     createLinearGradient: () => ({ addColorStop() {} }),
     createRadialGradient: () => ({ addColorStop() {} }),
     drawImage(...args) { this.draws.push(args); log.draws++; },
-    getImageData: (x, y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(Math.max(0, w * h * 4)) }),
+    getImageData(x, y, w, h) {
+      log.getImageData++;
+      log.getImageDataCalls.push({ canvas: this.canvas, x, y, w, h });
+      const data = new Uint8ClampedArray(Math.max(0, w * h * 4));
+      if (sampleData) sampleData(this.canvas, x, y, w, h, data);
+      return { width: w, height: h, data };
+    },
     createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(Math.max(0, w * h * 4)) }),
-    putImageData() {},
+    putImageData() { log.putImageData++; },
   };
 }
 
 // Mounts the real engine on the real footer markup with stubbed browser APIs.
 // Nothing runs until report()/setHidden() moves the state the engine watches.
-function mountEngine({ reduced = false, failPlate = () => false } = {}) {
+function mountEngine({ reduced = false, failPlate = () => false, sampleData } = {}) {
   const window = new Window({ url: 'https://jayptl.me/' });
   const document = window.document;
   document.body.innerHTML = FIGURE;
-  const log = { draws: 0 };
+  const log = { draws: 0, fillTexts: 0, clips: 0, putImageData: 0, getImageData: 0, getImageDataCalls: [] };
   const contexts = [];
   window.HTMLCanvasElement.prototype.getContext = function () {
-    if (!this._ctx) { this._ctx = fakeContext(this, log); contexts.push(this._ctx); }
+    if (!this._ctx) { this._ctx = fakeContext(this, log, sampleData); contexts.push(this._ctx); }
     return this._ctx;
   };
   const frames = new Map();
@@ -277,7 +287,15 @@ function mountEngine({ reduced = false, failPlate = () => false } = {}) {
     window.dispatchEvent(new window.Event('themechange'));
   };
   const stage = () => contexts.find((c) => c.canvas.width === 1100 && c.canvas.height === 426);
-  const clearDraws = () => { log.draws = 0; contexts.forEach((c) => { c.draws.length = 0; }); };
+  const clearDraws = () => {
+    log.draws = 0;
+    log.fillTexts = 0;
+    log.clips = 0;
+    log.putImageData = 0;
+    log.getImageData = 0;
+    log.getImageDataCalls.length = 0;
+    contexts.forEach((c) => { c.draws.length = 0; });
+  };
   // The four drifting cloud banks are the only 5-argument stage draw, and their
   // x is a pure function of the engine's elapsed time.
   const mistX = () => stage().draws.filter((a) => a.length === 5).map((a) => a[1]);
@@ -497,4 +515,96 @@ test('footer landscape: every oscillator period divides the 60 s loop', () => {
   });
   assert.deepEqual(snaps, [],
     'these periods do not divide the ' + loop + ' s loop, so they snap at the seam: ' + snaps.join(', '));
+});
+
+test('footer landscape: makeResponsiveInk uses a one-time glyph atlas and avoids per-tick fillText loops', async () => {
+  let tickIndex = 0;
+  const s = mountEngine({
+    sampleData(canvas, _x, y, w, h, data) {
+      if (canvas.width !== 158) return;
+      for (let r = 0; r < h; r++) {
+        const row = y + r;
+        for (let c = 0; c < w; c++) {
+          const idx = (r * w + c) * 4;
+          const moving = row >= 35 && row <= 65 && c >= 40 && c <= 90;
+          const v = moving ? ((row * 7 + c * 13 + tickIndex * 3) & 255) : ((row * 5 + c * 11) & 255);
+          data[idx] = v;
+          data[idx + 1] = Math.min(255, v + 20);
+          data[idx + 2] = v;
+          data[idx + 3] = 255;
+        }
+      }
+    },
+  });
+  s.report(true);
+  await s.flush();
+  // One-time glyph atlas: 8 non-space coarseInk chars x 16 inkTones = 128 fillText calls.
+  assert.equal(s.log.fillTexts, 128, 'expected 128 one-time glyph atlas fillText calls, saw ' + s.log.fillTexts);
+  const initialReads = s.log.getImageDataCalls.filter((c) => c.canvas.width === 158);
+  assert.equal(initialReads.length, 1, 'initial render reads the sample grid once');
+  assert.equal(initialReads[0].y, 0, 'initial render starts at row 0 to ink top margin');
+  assert.equal(initialReads[0].h, initialReads[0].canvas.height, 'initial render covers full sample height');
+
+  // Step 120 simulated frames (5 s at 24 FPS) in light theme.
+  s.step(1000);
+  s.clearDraws();
+  let now = 1042;
+  for (let i = 0; i < 120; i++) {
+    tickIndex = i + 1;
+    s.step(now);
+    now += 42;
+  }
+  assert.equal(s.log.fillTexts, 0, 'animated light ticks must not call fillText(), saw ' + s.log.fillTexts);
+  const lightReads = s.log.getImageDataCalls.filter((c) => c.canvas.width === 158);
+  assert.ok(lightReads.length > 0, 'expected animated ink readbacks during 5 s light run');
+  for (const read of lightReads) {
+    assert.ok(read.h < read.canvas.height,
+      'animated ink readback should only scan the stage band, saw ' + read.h + '/' + read.canvas.height);
+  }
+
+  // Switch to dark theme and step 120 simulated frames (5 s at 24 FPS) in dark theme.
+  s.setTheme('dark');
+  await s.flush();
+  // Finish the 980 ms transition first.
+  s.step(now);
+  now += 1050;
+  s.step(now);
+  s.clearDraws();
+  for (let i = 0; i < 120; i++) {
+    tickIndex = i + 121;
+    s.step(now);
+    now += 42;
+  }
+  assert.equal(s.log.fillTexts, 0, 'animated dark ticks must not call fillText(), saw ' + s.log.fillTexts);
+  assert.ok(s.log.clips <= 120, 'rain() should clip lakeEdge at most once per frame, saw ' + s.log.clips + ' clips over 120 frames');
+});
+
+test('footer landscape: drawSwitch batches incoming reveal into one clipped drawImage and avoids double compose', async () => {
+  const s = mountEngine();
+  s.report(true);
+  await s.flush();
+  s.step(1000);
+  s.setTheme('dark');
+  await s.flush();
+
+  // Mid-transition at 420 ms (~43% progress): outgoing is snapshotted once, incoming is drawn once through one clip path.
+  s.clearDraws();
+  s.step(1042);
+  s.clearDraws();
+  s.step(1462);
+  assert.ok(s.display.draws.length <= 2,
+    'expected at most 2 display.drawImage calls (outgoing snapshot + single clipped incoming), saw ' + s.display.draws.length);
+  const stageReads = s.log.getImageDataCalls.filter((c) => c.canvas.width === 158);
+  assert.ok(stageReads.length <= 1, 'drawSwitch should compose only the incoming theme, saw ' + stageReads.length + ' ink scans');
+});
+
+test('footer landscape: static poster populates the full 1100x733 ink layer', async () => {
+  const s = mountEngine({ reduced: true });
+  s.report(true);
+  await s.flush();
+  const posterReads = s.log.getImageDataCalls.filter((c) => c.canvas.width === 158);
+  assert.equal(posterReads.length, 1, 'poster() reads the sample grid once');
+  assert.equal(posterReads[0].y, 0, 'poster() reads from row 0');
+  assert.equal(posterReads[0].h, posterReads[0].canvas.height, 'poster() populates the full ink height');
+  assert.equal(s.log.fillTexts, 128, 'poster() uses the one-time glyph atlas');
 });

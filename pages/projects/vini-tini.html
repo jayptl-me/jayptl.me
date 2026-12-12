@@ -11,7 +11,7 @@
         content="How Jay Patel trained two small language models from scratch: Vini, a ~50M BitNet b1.58 edge assistant, and Tini, an ~85M dense TypeScript coding model." />
 
     <!-- Open Graph / Facebook -->
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content="article" />
     <meta property="og:url" content="https://jayptl.me/projects/vini-tini" />
     <meta property="og:title" content="Vini &amp; Tini, Case Study | Jay Patel" />
     <meta property="og:description"
@@ -46,9 +46,22 @@
             "headline": "Vini & Tini, Case Study",
             "description": "How Jay Patel trained two small language models from scratch: Vini, a ~50M BitNet b1.58 edge assistant, and Tini, an ~85M dense TypeScript coding model.",
             "url": "https://jayptl.me/projects/vini-tini",
+            "image": "https://jayptl.me/assets/share-card.png",
+            "datePublished": "2026-11-10",
+            "dateModified": "2026-11-10",
             "inLanguage": "en",
-            "author": { "@id": "https://jayptl.me/#person" },
-            "publisher": { "@id": "https://jayptl.me/#person" },
+            "author": {
+                "@type": "Person",
+                "@id": "https://jayptl.me/#person",
+                "name": "Jay Patel",
+                "url": "https://jayptl.me/"
+            },
+            "publisher": {
+                "@type": "Person",
+                "@id": "https://jayptl.me/#person",
+                "name": "Jay Patel",
+                "url": "https://jayptl.me/"
+            },
             "isPartOf": { "@id": "https://jayptl.me/#website" },
             "mainEntityOfPage": "https://jayptl.me/projects/vini-tini"
         }
@@ -66,7 +79,7 @@
             <p class="page-hero-kicker hud-label">AI / ML Research · On Hugging Face</p>
             <h1>Vini &amp; Tini</h1>
             <p class="case-hero-tagline">Everyone can call an LLM API. I wanted to know what it takes to build one.
-                So I trained two small language models from scratch: a BitNet b1.58 edge assistant meant to run my
+                So I trained two small language models from scratch: a BitNet b<span class="font-mono tabular-nums">1.58</span> edge assistant meant to run my
                 home, and a dense transformer that writes TypeScript. No fine-tuned checkpoints of someone else's
                 homework.</p>
             <p class="ship-line case-ship"><span class="ship-pill" data-status="building">Building</span><span class="ship-role">Research, Vini is on Hugging Face</span><span class="case-reads" data-component="view-count" data-scope="page" hidden><span data-odometer></span> reads</span></p>
@@ -80,19 +93,19 @@
         </header>
 
         <section class="tldr-card sf-card" aria-label="Summary">
-            <h2>The 60-second version</h2>
+            <h2>The <span class="font-mono tabular-nums font-semibold">60</span>-second version</h2>
             <dl class="tldr-grid">
                 <div><dt>My role</dt><dd>Researcher and engineer, data pipelines, training loops, evaluation,
                         deployment design</dd></div>
-                <div><dt>Vini</dt><dd>~50M BitNet b1.58 edge assistant, pretrained on <span data-ink="marker">~1.05B tokens</span>, instruction
+                <div><dt>Vini</dt><dd><span class="font-mono tabular-nums">~50M</span> BitNet b<span class="font-mono tabular-nums">1.58</span> edge assistant, pretrained on <span data-ink="marker"><span class="font-mono tabular-nums">~1.05B</span> tokens</span>, instruction
                         tuning in progress. Model card and configs: <a href="https://huggingface.co/jayptl-rq/vini-pico" target="_blank" rel="noopener">jayptl-rq/vini-pico</a></dd></div>
-                <div><dt>Tini</dt><dd>~85M dense TypeScript coding model, 46h on a T4, val loss 1.31; weights not
+                <div><dt>Tini</dt><dd><span class="font-mono tabular-nums">~85M</span> dense TypeScript coding model, <span class="font-mono tabular-nums">46h</span> on a T4, val loss <span class="font-mono tabular-nums">1.31</span>; weights not
                         public yet</dd></div>
-                <div><dt>The approach</dt><dd>Two bets: ternary BitNet b1.58 weights (−1 / 0 / +1) for Vini's edge
+                <div><dt>The approach</dt><dd>Two bets: ternary BitNet b<span class="font-mono tabular-nums">1.58</span> weights (<span class="font-mono tabular-nums">−1</span> / <span class="font-mono tabular-nums">0</span> / <span class="font-mono tabular-nums">+1</span>) for Vini's edge
                         budget, a modern dense block for Tini's code quality</dd></div>
                 <div><dt>Ecosystem</dt><dd>Sits inside my self-hosted stack: Ollama inference, n8n + MCP automation,
                         Qdrant RAG</dd></div>
-                <div><dt>Status</dt><dd>In progress: v1 of both trained, instruction tuning under way, and the
+                <div><dt>Status</dt><dd>In progress: <span class="font-mono tabular-nums">v1</span> of both trained, instruction tuning under way, and the
                         lessons drive a multi-expert rebuild</dd></div>
             </dl>
         </section>
@@ -103,7 +116,7 @@
         </figure>
 
         <article class="case-body">
-        <nav class="case-rail" aria-label="Sections">
+        <nav class="case-rail font-mono tabular-nums" aria-label="Sections">
           <a href="#cs-01">01</a>
         <a href="#cs-02">02</a>
         <a href="#cs-03">03</a>
@@ -126,9 +139,9 @@
                     <li><strong>Me, as the user</strong>, an assistant that handles reminders, timers, Q&amp;A, IoT
                         toggles, and tool routing without phoning home.</li>
                     <li><strong>Developers like me</strong>, who want a compact coding model specialized for
-                        TypeScript backend work, inspectable and Apache 2.0 licensed.</li>
+                        TypeScript backend work, inspectable and Apache <span class="font-mono tabular-nums">2.0</span> licensed.</li>
                     <li><strong>The edge itself</strong>, Raspberry Pis and old desktops deserve useful AI without
-                        24GB VRAM.</li>
+                        <span class="font-mono tabular-nums">24GB</span> VRAM.</li>
                 </ul>
             </section>
 
@@ -142,26 +155,26 @@
 
             <section class="case-section" id="cs-03">
                 <h2><span class="case-section-no hud-readout">03</span> Why BitNet for Vini, and not for Tini</h2>
-                <p>BitNet b1.58 quantizes weights to three values, −1, 0, +1, replacing most multiplications with
+                <p>BitNet b<span class="font-mono tabular-nums">1.58</span> quantizes weights to three values, <span class="font-mono tabular-nums">−1</span>, <span class="font-mono tabular-nums">0</span>, <span class="font-mono tabular-nums">+1</span>, replacing most multiplications with
                     additions. The payoff is brutal efficiency: dramatically smaller memory footprint and
                     energy-per-token, which is precisely the currency of edge devices. For an assistant meant to live
                     on a Raspberry Pi, ternary weights aren't a compromise, they're the enabling technology. Tini took
                     the other road: a dense transformer (RoPE, RMSNorm, SwiGLU, grouped-query attention), because
-                    code quality at ~85M parameters needed every bit of precision it could get.</p>
+                    code quality at <span class="font-mono tabular-nums">~85M</span> parameters needed every bit of precision it could get.</p>
             </section>
 
             <section class="case-section" id="cs-04">
                 <h2><span class="case-section-no hud-readout">04</span> Training them</h2>
                 <ul>
-                    <li><strong>Vini (the assistant):</strong> pretrained on ~1.05B tokens (FineWeb-Edu, StarCoder
-                        TypeScript and Dart, tool traces, OpenHermes) for ~17.6h on a single L4, then curriculum-staged
+                    <li><strong>Vini (the assistant):</strong> pretrained on <span class="font-mono tabular-nums">~1.05B</span> tokens (FineWeb-Edu, StarCoder
+                        TypeScript and Dart, tool traces, OpenHermes) for <span class="font-mono tabular-nums">~17.6h</span> on a single <span class="font-mono tabular-nums">L4</span>, then curriculum-staged
                         instruction data for chat, IoT commands, and tool routing, built one verified batch at a
                         time, because an assistant's real skill is deciding <em>which</em> tool.</li>
-                    <li><strong>Tini (the coder):</strong> ~257k cleaned TypeScript samples from The Stack, with
-                        MinHash dedupe and secret scrubbing, a 32k SentencePiece tokenizer, and 15 epochs on a T4
-                        for ~46h. Validation loss fell from 2.07 to 1.31.</li>
+                    <li><strong>Tini (the coder):</strong> <span class="font-mono tabular-nums">~257k</span> cleaned TypeScript samples from The Stack, with
+                        MinHash dedupe and secret scrubbing, a <span class="font-mono tabular-nums">32k</span> SentencePiece tokenizer, and <span class="font-mono tabular-nums">15</span> epochs on a T4
+                        for <span class="font-mono tabular-nums">~46h</span>. Validation loss fell from <span class="font-mono tabular-nums">2.07</span> to <span class="font-mono tabular-nums">1.31</span>.</li>
                     <li><strong>Evaluation:</strong> qualitative probes and loss tracking. The gap, no pass@k and
-                        no task-level benchmark, is the main lesson carried into v2.</li>
+                        no task-level benchmark, is the main lesson carried into <span class="font-mono tabular-nums">v2</span>.</li>
                 </ul>
             </section>
 
@@ -173,7 +186,7 @@
                 Tini's weights are not public yet. Vini was designed to
                 plug into my self-hosted stack: Ollama-based local inference, n8n workflows with MCP connectors for
                 tool calls, and Qdrant vector storage for retrieval over my own corpora. Work on both is still
-                in progress. The v1 postmortems, dense-first architecture, instruction-tuning gates, real
+                in progress. The <span class="font-mono tabular-nums">v1</span> postmortems, dense-first architecture, instruction-tuning gates, real
                 evals, drive the multi-expert rebuild.</p>
             </section>
 
@@ -185,7 +198,7 @@
                     <li>Open-source contribution with real hygiene: license, docs, reproducibility artifacts.</li>
                     <li>Systems thinking across the full AI stack, training, serving (FastAPI/Hono), orchestration
                         (n8n + MCP), and retrieval (Qdrant/Chroma).</li>
-                    <li>Judgment about trade-offs: knowing when 1.58-bit ternary weights earn their place,
+                    <li>Judgment about trade-offs: knowing when <span class="font-mono tabular-nums">1.58</span>-bit ternary weights earn their place,
                         and when they don't.</li>
                 </ul>
             </section>
@@ -195,7 +208,7 @@
                 <p>Data quality beats architecture cleverness more often than Twitter admits. Evaluation is the actual
                 product, a model without a benchmark you trust is a vibe. And there's something clarifying about
                 hardware limits: when your model has to fit on a board the size of a credit card, every design choice
-                becomes honest. So do the results: ~50M ternary parameters on ~1B tokens is not a fluent assistant,
+                becomes honest. So do the results: <span class="font-mono tabular-nums">~50M</span> ternary parameters on <span class="font-mono tabular-nums">~1B</span> tokens is not a fluent assistant,
                 which is exactly why the rebuild starts dense.</p>
             </section>
         </article>
@@ -203,7 +216,7 @@
         <aside class="case-talk" aria-label="Get in touch">
             <p class="case-talk-title">Building something like this?</p>
             <div class="talk-chip">
-                <a class="talk-chip-book pill-btn pill-btn--filled" href="/book">Book 15 min</a>
+                <a class="talk-chip-book pill-btn pill-btn--filled" href="/book"><span>Book <span class="font-mono tabular-nums">15</span> min</span></a>
                 <button class="talk-chip-copy pill-btn pill-btn--outline" type="button" data-copy="hello@jayptl.me">Copy email</button>
             </div>
         </aside>

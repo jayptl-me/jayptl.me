@@ -6,7 +6,7 @@
 .commit-field {
   margin: 0;
   display: grid;
-  gap: 14px;
+  gap: var(--space-4);
 }
 
 .commit-field > figcaption {
@@ -26,13 +26,13 @@
 .cf-stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 28px;
+  gap: var(--space-2) var(--space-8);
   margin: 0;
 }
 
 .cf-stats > div {
   display: grid;
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 .cf-stats dt {
@@ -54,19 +54,19 @@
 .cf-wrap {
   overflow-x: auto;
   overscroll-behavior-x: contain;
-  padding-bottom: 4px;
+  padding-bottom: var(--space-1);
 }
 
 .cf-months,
 .cf-grid {
   display: grid;
   grid-template-columns: repeat(var(--weeks, 53), var(--cf-cell, 11px));
-  gap: 3px;
+  gap: var(--space-1);
   width: max-content;
 }
 
 .cf-months {
-  margin-bottom: 4px;
+  margin-bottom: var(--space-1);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   color: var(--sf-text-dim);
@@ -118,7 +118,7 @@
 .cf-legend {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--space-1);
   margin: 0;
   font-family: var(--font-mono);
   font-size: var(--text-xs);

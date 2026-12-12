@@ -8,7 +8,7 @@
   display: grid;
   grid-template-columns: auto 1fr;
   align-items: baseline;
-  column-gap: 14px;
+  column-gap: var(--space-4);
   row-gap: 0;
   margin: 0 0 var(--space-6);
 }
@@ -43,7 +43,7 @@
   grid-column: 2;
   width: min(180px, 60%);
   height: 0.42em;
-  margin-top: 1px;
+  margin-top: 0;
   color: var(--doodle-line);
   justify-self: start;
 }

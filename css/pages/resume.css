@@ -10,7 +10,7 @@
 .resume-page .resume-contact {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px 8px;
+    gap: var(--space-1) var(--space-2);
     margin: var(--space-4) 0 0;
     padding: 0;
     list-style: none;
@@ -27,9 +27,9 @@
 
 .resume-contact-link {
     justify-content: flex-start;
-    gap: 8px;
+    gap: var(--space-2);
     width: 100%;
-    padding-inline: 4px;
+    padding-inline: var(--space-1);
     font-size: var(--text-base);
 }
 
@@ -42,7 +42,7 @@
     .resume-page .resume-contact {
         display: flex;
         flex-wrap: wrap;
-        gap: 4px 20px;
+        gap: var(--space-1) var(--space-6);
     }
 
     .resume-contact-link {
@@ -55,7 +55,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 20px;
+    gap: var(--space-1) var(--space-6);
     margin: var(--space-4) 0 0;
 }
 
@@ -65,7 +65,7 @@
 .resume-track-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
+    gap: var(--space-4);
     margin: var(--space-5) 0 0;
     padding: 0;
     list-style: none;
@@ -101,7 +101,7 @@
     flex-direction: column;
     gap: var(--space-1);
     height: 100%;
-    padding: 16px 18px;
+    padding: var(--space-4);
     color: var(--sf-text);
     text-decoration: none;
     transition:
@@ -146,7 +146,7 @@
 .resume-track-file {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
     margin-top: auto;
     padding-top: var(--space-2);
     font-size: var(--text-sm);

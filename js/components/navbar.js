@@ -418,6 +418,7 @@
 
     const nav = document.getElementById("glassNav");
     if (!nav) return;
+    if (window.Gel) window.Gel.scan(nav);
     insertSkipLink();
 
     // Command Deck chip shows the platform's shortcut.

@@ -17,7 +17,7 @@ html.deck-open body {
   display: grid;
   justify-items: center;
   align-items: start;
-  padding: clamp(72px, 14vh, 140px) 16px 16px;
+  padding: clamp(calc(var(--space-16) + var(--space-2)), 14vh, calc(var(--space-32) + var(--space-4))) var(--space-4) var(--space-4);
 }
 
 .deck[hidden] {
@@ -73,8 +73,8 @@ html.deck-open body {
 .deck-search {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 14px 16px;
+  gap: var(--space-2);
+  padding: var(--space-4);
   border-bottom: 1px solid var(--sf-border);
 }
 
@@ -113,13 +113,13 @@ html.deck-open body {
 .deck-list {
   list-style: none;
   margin: 0;
-  padding: 6px 8px 8px;
+  padding: var(--space-2);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 .deck-group {
-  padding: 12px 10px 4px;
+  padding: var(--space-4) var(--space-2) var(--space-1);
   font-family: var(--font-mono);
   font-size: 11px;
   letter-spacing: 0.08em;
@@ -130,8 +130,8 @@ html.deck-open body {
 .deck-row {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  padding: 9px 10px;
+  gap: var(--space-2);
+  padding: var(--space-2);
   border-radius: 10px;
   cursor: pointer;
   opacity: 0;
@@ -168,15 +168,15 @@ html.deck-open body {
 }
 
 .deck-empty {
-  padding: 18px 10px;
+  padding: var(--space-4) var(--space-2);
   color: var(--sf-text-dim);
   font-size: 0.9375rem;
 }
 
 .deck-foot {
   display: flex;
-  gap: 18px;
-  padding: 10px 16px;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
   border-top: 1px solid var(--sf-border);
   font-size: 12px;
   color: var(--sf-text-dim);
@@ -185,7 +185,7 @@ html.deck-open body {
 .deck-foot > span {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 @media (max-width: 600px) {
@@ -209,9 +209,9 @@ html.deck-open body {
 .nav-deck-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   height: 34px;
-  padding: 0 10px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--sf-border);
   border-radius: 999px;
   background: transparent;

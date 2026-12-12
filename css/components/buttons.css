@@ -13,7 +13,7 @@
  * js/components/press-state.js, :active as the no-script fallback),
  * focus-visible, disabled (:disabled or aria-disabled), loading
  * (aria-busy, width locked by script), success (.is-ok), error (.is-bad),
- * hold to confirm ([data-hold-confirm]). Materials come from the shared
+ * two-step confirm ([data-hold-confirm], .is-armed). Materials come from the shared
  * surface tokens, so light is clay on the blue ramp and dark is glass on
  * the turquoise ramp without theme selectors here, except the filled look.
  *
@@ -249,35 +249,41 @@ a.pill-btn:active {
     color: var(--sf-bad);
 }
 
-/* ---- Hold to confirm (destructive actions) ---------------------------- */
+/* ---- Two-step inline confirm (destructive actions) -------------------- */
 
-.pill-btn .pill-hold {
-    position: absolute;
-    inset: -4px;
-    width: calc(100% + 8px) !important;
-    height: calc(100% + 8px) !important;
-    max-width: none !important;
-    overflow: visible;
-    pointer-events: none;
+.pill-btn.is-armed {
+    --pill-ink: var(--danger-700, var(--sf-bad));
+    border-color: var(--sf-bad);
+    background: var(--danger-50);
+    color: var(--danger-700, var(--sf-bad));
+    box-shadow: 0 0 0 1px var(--sf-bad);
 }
 
-.pill-btn .pill-hold rect {
-    fill: none;
-    stroke: var(--sf-bad);
-    stroke-width: 2;
-    stroke-dasharray: 1;
-    stroke-dashoffset: 1;
-    vector-effect: non-scaling-stroke;
+.pill-btn.is-armed:focus-visible {
+    outline-color: var(--sf-bad);
 }
 
-.pill-btn.is-holding .pill-hold rect {
-    stroke-dashoffset: 0;
-    transition: stroke-dashoffset 600ms linear;
+html[data-theme="dark"] .pill-btn.is-armed {
+    --pill-ink: var(--sf-bad);
+    border-color: var(--sf-bad);
+    background: rgba(var(--danger-rgb), 0.16);
+    color: var(--sf-bad);
+    box-shadow: 0 0 0 1px var(--sf-bad);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .pill-btn.is-armed {
+        --pill-ink: var(--sf-bad);
+        border-color: var(--sf-bad);
+        background: rgba(var(--danger-rgb), 0.16);
+        color: var(--sf-bad);
+        box-shadow: 0 0 0 1px var(--sf-bad);
+    }
 }
 
 /* ---- Icons inside pills ------------------------------------------------ */
 
-.pill-btn svg:not(.pill-hold):not(.ink-status),
+.pill-btn svg:not(.ink-status),
 .pill-btn .icon {
     width: 16px !important;
     height: 16px !important;
@@ -310,9 +316,5 @@ a.pill-btn:active {
 
     .pill-btn:hover .arrow {
         transform: none;
-    }
-
-    .pill-btn.is-holding .pill-hold rect {
-        transition: none;
     }
 }

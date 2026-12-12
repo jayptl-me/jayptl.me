@@ -549,14 +549,14 @@
                 </div>
                 <div class="ds-tile">
                     <h4>Every state</h4>
-                    <p>Hover lifts on a mouse only. Press sinks to <span class="font-mono tabular-nums">97%</span>, slide off or Escape cancels. Destructive actions need a <span class="font-mono tabular-nums">600ms</span> hold. Loading swaps the label for the ink loop, then a check or a cross.</p>
+                    <p>Hover lifts on a mouse only. Press sinks to <span class="font-mono tabular-nums">97%</span>, slide off or Escape cancels. Destructive actions use a two-step inline confirm: activate once to arm, again to confirm, or press Escape to cancel. Loading swaps the label for the ink loop, then a check or a cross.</p>
                     <div class="ds-row">
                         <button class="pill-btn pill-btn--filled" type="button" data-demo-busy="ok">Try loading</button>
                         <button class="pill-btn pill-btn--outline" type="button" data-demo-busy="bad">Try an error</button>
-                        <button class="pill-btn pill-btn--outline" type="button" data-hold-confirm data-demo-hold>Hold to confirm</button>
+                        <button class="pill-btn pill-btn--outline" type="button" data-hold-confirm data-confirm-label="Click again to confirm" data-demo-hold>Click to confirm</button>
                         <button class="pill-btn pill-btn--filled" type="button" aria-disabled="true">Disabled</button>
                     </div>
-                    <span class="token">.is-pressed · [data-hold-confirm] · [aria-busy] · .is-ok · .is-bad</span>
+                    <span class="token">.is-pressed · [data-hold-confirm] · .is-armed · [aria-busy] · .is-ok · .is-bad</span>
                 </div>
                 <div class="ds-tile">
                     <h4>Ink Status</h4>

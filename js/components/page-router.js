@@ -463,9 +463,6 @@
             if (window.ProjectsFilter && typeof window.ProjectsFilter.init === 'function') window.ProjectsFilter.init();
         } catch { /* noop */ }
         try {
-            if (window.FeaturedWorkRefresh && typeof window.FeaturedWorkRefresh === 'function') window.FeaturedWorkRefresh();
-        } catch { /* noop */ }
-        try {
             if (window.ScrollStackRefresh && typeof window.ScrollStackRefresh === 'function') window.ScrollStackRefresh();
         } catch { /* noop */ }
         try {

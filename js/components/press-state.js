@@ -227,7 +227,7 @@
     var SQUISHY = '.pill-btn, .theme-toggle, .audio-toggle, .work-deck-pill, .scroll-stack-pill, ' +
         '.day-pill, .slot-pill, .mobile-all-projects, .mobile-social-pill';
     var FIRM = '.case-card[data-linked], .resume-track, .mobile-card, .card-interactive, ' +
-        '.card-default, .card-elevated, .card-glass, .card-accent, .dropdown-card, .work-card, ' +
+        '.card-default, .card-elevated, .card-glass, .card-accent, .dropdown-card, ' +
         '.project-card, .feature-card';
     // Only things that do something press: a card that is just a box of
     // text stays still (a false affordance otherwise).

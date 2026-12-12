@@ -23,12 +23,30 @@ const GLOBALS = [
 
 function makeWindow({ width = 1280, height = 800, reduced = false } = {}) {
   const window = new Window({ url: 'https://jayptl.me/', innerWidth: width, innerHeight: height });
-  window.matchMedia = (query) => ({
-    matches: query.includes('reduce') ? reduced
-      : query.includes('pointer: fine') || query.includes('hover: hover'),
-    media: query,
-    addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}
-  });
+  let isReduced = reduced;
+  const motionListeners = [];
+  window.matchMedia = (query) => {
+    const maxWidthMatch = /max-width:\s*([0-9.]+)px/.exec(query);
+    const matches = query.includes('reduce') ? isReduced
+      : maxWidthMatch ? window.innerWidth <= parseFloat(maxWidthMatch[1])
+      : query.includes('pointer: fine') || query.includes('hover: hover');
+    return {
+      matches,
+      media: query,
+      addListener(fn) { if (query.includes('reduce')) motionListeners.push(fn); },
+      removeListener(fn) {
+        const i = motionListeners.indexOf(fn);
+        if (i >= 0) motionListeners.splice(i, 1);
+      },
+      addEventListener(type, fn) { if (type === 'change' && query.includes('reduce')) motionListeners.push(fn); },
+      removeEventListener(type, fn) {
+        if (type === 'change') {
+          const i = motionListeners.indexOf(fn);
+          if (i >= 0) motionListeners.splice(i, 1);
+        }
+      }
+    };
+  };
   let now = 0;
   const frames = [];
   window.performance.now = () => now;
@@ -44,7 +62,11 @@ function makeWindow({ width = 1280, height = 800, reduced = false } = {}) {
       batch.forEach((cb) => cb(now));
     }
   };
-  return { window, document: window.document, flush, tick: (ms) => { now += ms; }, now: () => now };
+  const setReducedMotion = (next) => {
+    isReduced = next;
+    motionListeners.slice().forEach((fn) => fn({ matches: next }));
+  };
+  return { window, document: window.document, flush, tick: (ms) => { now += ms; }, now: () => now, setReducedMotion };
 }
 
 function run(win, rel) {
@@ -68,7 +90,7 @@ function deckHtml() {
   const pills = PROJECTS.map((p, i) =>
     `<button type="button" class="work-deck-pill${i === 0 ? ' is-active' : ''}" data-workdeck-pill role="tab" aria-selected="${i === 0}">0${i + 1}</button>`).join('');
   const sheets = PROJECTS.map((p, i) => `
-    <article class="work-deck-sheet${i === 0 ? ' is-active' : ''}" data-workdeck-sheet data-side="${i === 0 ? 'active' : 'next'}" data-title="${p.title}" data-when="${p.when}">
+    <article class="work-deck-sheet${i === 0 ? ' is-active' : ''}" data-workdeck-sheet data-side="${i === 0 ? 'active' : 'next'}" data-title="${p.title}" data-when="${p.when}"${i === 0 ? '' : ' inert'}>
       <div class="work-deck-shot"><div class="work-deck-shot-move" data-workdeck-shot-move><img src="/assets/x.jpg" width="2080" height="1200" alt=""></div></div>
       <span class="work-deck-shade" data-workdeck-shade aria-hidden="true"></span>
       <span class="work-deck-spine work-deck-spine--prev" aria-hidden="true"></span>
@@ -618,4 +640,98 @@ test('guard: the namespace checker catches the collision it was written for', ()
   // The live owner of the name the deck had to give up.
   assert.ok(cssClasses(src('css/components/command-deck.css')).has('.deck-scrim'),
     'command-deck.css still owns .deck-scrim');
+});
+
+/* ---- Accessibility: inert inactive sheets and prefixed tab labels ------- */
+
+test('deck a11y: inactive sheets are inert on desktop and update as active sheet changes', () => {
+  const api = deckEnv({ width: 1280 });
+  assert.deepEqual(api.sheets.map((s) => s.inert), [false, true, true, true],
+    'only the active sheet is focusable at rest on desktop');
+
+  api.key('ArrowRight');
+  api.flush(16, 60);
+  assert.deepEqual(api.sheets.map((s) => s.inert), [true, false, true, true],
+    'inert moves off sheet two and onto sheet one');
+
+  api.key('End');
+  api.flush(16, 80);
+  assert.deepEqual(api.sheets.map((s) => s.inert), [true, true, true, false],
+    'End leaves only the last sheet non-inert');
+});
+
+test('deck a11y: phone viewport clears inert on all sheets and resize syncs layout transitions', async () => {
+  const phone = deckEnv({ width: 390 });
+  assert.deepEqual(phone.sheets.map((s) => s.inert), [false, false, false, false],
+    'flat phone layout keeps every sheet interactive and focusable');
+
+  const api = deckEnv({ width: 1280 });
+  assert.deepEqual(api.sheets.map((s) => s.inert), [false, true, true, true]);
+
+  Object.defineProperty(api.window, 'innerWidth', { value: 390, configurable: true });
+  api.window.dispatchEvent(new api.window.Event('resize'));
+  await new Promise((r) => setTimeout(r, 150));
+  assert.deepEqual(api.sheets.map((s) => s.inert), [false, false, false, false],
+    'resizing to phone clears inert on all sheets');
+
+  Object.defineProperty(api.window, 'innerWidth', { value: 1280, configurable: true });
+  api.window.dispatchEvent(new api.window.Event('resize'));
+  await new Promise((r) => setTimeout(r, 150));
+  assert.deepEqual(api.sheets.map((s) => s.inert), [false, true, true, true],
+    'resizing back to desktop re-applies inert to inactive sheets');
+});
+
+test('deck a11y: reduced motion clears inert and motion preference changes sync inert', () => {
+  const reduced = deckEnv({ width: 1280, reduced: true });
+  assert.deepEqual(reduced.sheets.map((s) => s.inert), [false, false, false, false],
+    'reduced motion flat grid keeps all sheets non-inert');
+
+  reduced.setReducedMotion(false);
+  assert.deepEqual(reduced.sheets.map((s) => s.inert), [false, true, true, true],
+    'leaving reduced motion on desktop restores inert on inactive sheets');
+
+  reduced.setReducedMotion(true);
+  assert.deepEqual(reduced.sheets.map((s) => s.inert), [false, false, false, false],
+    'entering reduced motion clears inert on all sheets');
+});
+
+test('deck a11y: arrow navigation from a focused sheet link preserves focus on viewport', () => {
+  const api = deckEnv({ width: 1280 });
+  const firstLink = api.sheets[0].querySelector('a');
+  firstLink.focus();
+  assert.equal(api.document.activeElement, firstLink);
+
+  const e = new api.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true });
+  firstLink.dispatchEvent(e);
+  api.flush(16, 60);
+
+  assert.equal(activeIndex(api), 1);
+  assert.equal(api.sheets[0].inert, true);
+  assert.equal(api.sheets[1].inert, false);
+  assert.equal(api.document.activeElement, api.viewport,
+    'focus moves to the deck viewport before the old sheet becomes inert');
+});
+
+test('deck a11y: shipped index.html marks inactive sheets inert and prefixes tab labels with 01-04', () => {
+  const deck = deckBlock();
+  const sheets = deck.match(/<article class="work-deck-sheet[^"]*"[^>]*>/g) || [];
+  assert.equal(sheets.length, 4, 'four shipped sheets');
+  assert.equal(/\binert\b/.test(sheets[0]), false, 'initial active sheet is focusable before JS runs');
+  for (let i = 1; i < sheets.length; i++) {
+    assert.equal(/\binert\b/.test(sheets[i]), true, `inactive sheet ${i + 1} has inert in HTML`);
+  }
+
+  const expected = [
+    { num: '01', label: '01 Aviz Health' },
+    { num: '02', label: '02 Swalook CRM' },
+    { num: '03', label: '03 Genuinest' },
+    { num: '04', label: '04 Vini and Tini' }
+  ];
+  const pills = Array.from(deck.matchAll(/<button\b[^>]*data-workdeck-pill[^>]*aria-label="([^"]+)"[^>]*>([^<]+)<\/button>/g));
+  assert.equal(pills.length, 4, 'four shipped tab pills');
+  expected.forEach((exp, i) => {
+    const [, ariaLabel, visibleText] = pills[i];
+    assert.equal(visibleText.trim(), exp.num, `pill ${i + 1} keeps visible text ${exp.num}`);
+    assert.equal(ariaLabel, exp.label, `pill ${i + 1} aria-label starts with visible number ${exp.num}`);
+  });
 });

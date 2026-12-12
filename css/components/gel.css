@@ -269,6 +269,19 @@ html[data-theme="dark"] .has-gel:is(.pill-btn--filled, .audio-toggle.is-on, .is-
     }
 }
 
+/* ---- Disabled: flat semantic surface at full opacity ---------------------- */
+
+.has-gel:is(:disabled, [aria-disabled="true"]) {
+    --g-ink: var(--sf-text-dim) !important;
+    --g-body: var(--theme-surface-secondary) !important;
+    --g-rim: inset 0 0 0 1px var(--theme-border-strong) !important;
+}
+
+.has-gel:is(:disabled, [aria-disabled="true"]) > .gel-body::before,
+.has-gel:is(:disabled, [aria-disabled="true"]) > .gel-body::after {
+    opacity: 0;
+}
+
 /* ---- Reduced motion: colour and shadow only --------------------------------- */
 
 @media (prefers-reduced-motion: reduce) {

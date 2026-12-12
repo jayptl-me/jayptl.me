@@ -620,6 +620,63 @@ test('gel: every label clears 4.5:1 on its own gel, in both themes', (t) => {
   t.diagnostic(`label contrast ${JSON.stringify(found)}`);
 });
 
+test('gel: disabled controls use semantic tokens without highlights and clear 4.5:1 in both themes', (t) => {
+  const clean = strip(CSS);
+  const disabledMatch = clean.match(/\.has-gel:is\(:disabled,\s*\[aria-disabled="true"\]\)\s*\{([^}]*)\}/);
+  assert.ok(disabledMatch, 'missing .has-gel:is(:disabled, [aria-disabled="true"]) override');
+  const block = disabledMatch[1];
+  assert.match(block, /--g-ink\s*:\s*var\(--sf-text-dim\)/);
+  assert.match(block, /--g-body\s*:\s*var\(--theme-surface-secondary\)/);
+  assert.match(block, /--g-rim\s*:\s*inset 0 0 0 1px var\(--theme-border-strong\)/);
+  assert.match(
+    clean,
+    /\.has-gel:is\(:disabled,\s*\[aria-disabled="true"\]\)\s*>\s*\.gel-body::before,\s*\.has-gel:is\(:disabled,\s*\[aria-disabled="true"\]\)\s*>\s*\.gel-body::after\s*\{[^}]*opacity\s*:\s*0/,
+    'disabled gel controls must hide .gel-body::before and ::after highlights'
+  );
+
+  // Resolve the semantic tokens for light and dark from variables.css, theme.css, and surface.css.
+  const varsCss = src('css/base/variables.css');
+  const themeCss = src('css/base/theme.css');
+  const surfaceCss = src('css/components/surface.css');
+  const readTokens = (cssText, selectorPattern) => {
+    const out = {};
+    for (const m of cssText.matchAll(selectorPattern)) {
+      for (const d of m[1].matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/gi)) out[d[1]] = d[2].trim();
+    }
+    return out;
+  };
+  const base = readTokens(varsCss, /:root\s*\{([^}]*)\}/g);
+  const lightTokens = {
+    ...base,
+    ...readTokens(themeCss, /:root\s*\{([^}]*)\}/g),
+    ...readTokens(surfaceCss, /:root,\s*html\[data-theme="light"\]\s*\{([^}]*)\}/g),
+  };
+  const darkTokens = {
+    ...base,
+    ...readTokens(themeCss, /html\[data-theme="dark"\]\s*\{([^}]*)\}/g),
+    ...readTokens(surfaceCss, /html\[data-theme="dark"\]\s*\{([^}]*)\}/g),
+  };
+  const resolveColor = (tokens, name) => {
+    let cur = tokens[name];
+    for (let i = 0; i < 6 && cur && cur.startsWith('var('); i++) {
+      const ref = cur.match(/var\((--[a-z0-9-]+)/i)?.[1];
+      cur = ref ? tokens[ref] : null;
+    }
+    return cur;
+  };
+
+  const lightInk = rgba(resolveColor(lightTokens, '--sf-text-dim'));
+  const lightBg = rgba(resolveColor(lightTokens, '--theme-surface-secondary'));
+  const darkInk = rgba(resolveColor(darkTokens, '--sf-text-dim'));
+  const darkBg = rgba(resolveColor(darkTokens, '--theme-surface-secondary'));
+  const lightRatio = +ratio(lum(lightInk), lum(lightBg)).toFixed(2);
+  const darkRatio = +ratio(lum(darkInk), lum(darkBg)).toFixed(2);
+
+  assert.ok(lightRatio >= 4.5, `disabled gel light contrast ${lightRatio}:1 must be >= 4.5:1`);
+  assert.ok(darkRatio >= 4.5, `disabled gel dark contrast ${darkRatio}:1 must be >= 4.5:1`);
+  t.diagnostic(`disabled gel contrast ${JSON.stringify({ light: lightRatio, dark: darkRatio })}`);
+});
+
 test('gel, negative control: a lighter body under the label fails the contrast guard', () => {
   const v = vars(recipe(CSS, 'light-fill')[0], 'light');
   const today = { ...v, '--g-body': 'linear-gradient(180deg, rgba(33, 150, 243, 1) 0%, rgba(33, 150, 243, 1) 100%)' };

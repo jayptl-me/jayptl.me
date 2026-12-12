@@ -78,3 +78,85 @@ test('perf budget, negative control: with no media folder the same dist is silen
   assert.doesNotMatch(out, /audio in dist/);
   assert.match(out, /PERF_BUDGET_PASS/);
 });
+
+function fakeDistWithFonts({ omitPreload = false, extraUnknownPreload = false, dropSizeAdjust = false } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'perf-budget-fonts-'));
+  const write = (rel, body) => {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dir, rel), body);
+  };
+  const basePreloads =
+    '<link rel="preload" href="/assets/fonts/plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>' +
+    '<link rel="preload" href="/assets/fonts/space-grotesk-400.woff2" as="font" type="font/woff2" crossorigin>';
+  const homeExtra =
+    '<link rel="preload" href="/css/main.css" as="style">' +
+    '<link rel="preload" href="/assets/fonts/audiowide-400.woff2" as="font" type="font/woff2" crossorigin>';
+  const unknown = extraUnknownPreload
+    ? '<link rel="preload" href="/assets/fonts/missing-900.woff2" as="font" type="font/woff2" crossorigin>'
+    : '';
+
+  for (const page of PAGES) {
+    const isHome = page === 'index.html';
+    const preloads = omitPreload && !isHome ? '' : `${isHome ? homeExtra : ''}${basePreloads}${unknown}`;
+    write(
+      `dist/${page}`,
+      `<!DOCTYPE html><html><head><meta charset="UTF-8">${preloads}<link rel="stylesheet" href="/css/main.css"></head><body><script src="/js/a.js"></script></body></html>`
+    );
+  }
+
+  const fallbacks = [
+    ['space-grotesk-fallback', '--font-space-grotesk', "'space-grotesk', 'space-grotesk-fallback', sans-serif"],
+    ['plex-sans-fallback', '--font-plex-sans', "'plex-sans', 'plex-sans-fallback', sans-serif"],
+    ['plex-mono-fallback', '--font-plex-mono', "'plex-mono', 'plex-mono-fallback', monospace"],
+    ['audiowide-fallback', '--font-audiowide', "'audiowide', 'audiowide-fallback', sans-serif"],
+    ['architects-daughter-fallback', '--font-architects-daughter', "'architects-daughter', 'architects-daughter-fallback', cursive"]
+  ];
+  const fallbackCss = fallbacks
+    .map(([name], i) => {
+      const sa = dropSizeAdjust && i === 0 ? '' : 'size-adjust:100%;';
+      return `@font-face{font-family:'${name}';src:local('Arial');${sa}ascent-override:95%;descent-override:25%;line-gap-override:0%}`;
+    })
+    .join('\n');
+  const tokensCss = `:root{${fallbacks.map(([, tok, val]) => `${tok}:${val};`).join('')}}`;
+  const mainCss = [
+    "@font-face{font-family:'plex-sans';src:url('/assets/fonts/plex-sans-400.woff2')}",
+    "@font-face{font-family:'space-grotesk';src:url('/assets/fonts/space-grotesk-400.woff2')}",
+    "@font-face{font-family:'audiowide';src:url('/assets/fonts/audiowide-400.woff2')}",
+    fallbackCss,
+    tokensCss
+  ].join('\n');
+  write('dist/css/main.css', mainCss);
+  write('dist/js/a.js', '');
+  write('dist/assets/fonts/plex-sans-400.woff2', Buffer.from('a'.repeat(1024)));
+  write('dist/assets/fonts/space-grotesk-400.woff2', Buffer.from('b'.repeat(1024)));
+  write('dist/assets/fonts/audiowide-400.woff2', Buffer.from('c'.repeat(1024)));
+  return dir;
+}
+
+test('perf budget: valid font preloads and metric fallbacks pass', (t) => {
+  const dir = fakeDistWithFonts();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { code, out } = run(dir);
+  assert.equal(code, 0, out);
+  assert.match(out, /PERF_BUDGET_PASS/);
+});
+
+test('perf budget: missing font preload, unknown preloaded font, or missing fallback metric fails the gate', (t) => {
+  const missing = fakeDistWithFonts({ omitPreload: true });
+  t.after(() => fs.rmSync(missing, { recursive: true, force: true }));
+  const r1 = run(missing);
+  assert.equal(r1.code, 1, r1.out);
+  assert.match(r1.out, /missing required font preload/);
+
+  const unknown = fakeDistWithFonts({ extraUnknownPreload: true });
+  t.after(() => fs.rmSync(unknown, { recursive: true, force: true }));
+  const r2 = run(unknown);
+  assert.equal(r2.code, 1, r2.out);
+  assert.match(r2.out, /missing-900\.woff2 is not declared in dist\/css\/main\.css/);
+
+  const noMetric = fakeDistWithFonts({ dropSizeAdjust: true });
+  t.after(() => fs.rmSync(noMetric, { recursive: true, force: true }));
+  const r3 = run(noMetric);
+  assert.equal(r3.code, 1, r3.out);
+  assert.match(r3.out, /missing size-adjust descriptor/);
+});

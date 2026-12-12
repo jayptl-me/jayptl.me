@@ -14,12 +14,32 @@ const path = require('path');
 const { walkFilesSync } = require('./lib/fs-walk');
 
 const SHELL_BUNDLE_URL = '/js/shell.bundle.js';
+const AUDIO_BUNDLE_URL = '/js/audio.bundle.js';
 
-// Deterministic dependency order for the 28 deferred shell scripts loaded by
-// every page. Notably, mount.js precedes footer-landscape.js and all other
-// Mount-registered components; sound-manager.js precedes audio-toggle.js,
-// audio-score.js, doodle.js, command-deck.js, talk-chip.js, and control-dock.js;
-// site-api.js and digit-odometer.js precede view-counter.js.
+// Five feature modules extracted from the eager shell bundle and hydrated on
+// demand by /js/components/shell-lazy.js. Their source <script defer> tags stay
+// in source HTML for local development and unit tests, and are stripped from
+// built HTML pages alongside SHELL_SCRIPTS.
+const LAZY_SHELL_SCRIPTS = [
+  '/js/components/consent-banner.js',
+  '/js/components/sound-manager.js',
+  '/js/components/audio-score.js',
+  '/js/components/custom-cursor.js',
+  '/js/components/command-deck.js'
+];
+
+// Secondary audio bundle loaded on demand when sound is enabled or hydrated
+// for returning opt-in visitors.
+const AUDIO_SCRIPTS = [
+  '/js/components/sound-manager.js',
+  '/js/components/audio-score.js'
+];
+
+// Deterministic dependency order for the 24 eager deferred shell scripts loaded
+// by every page. Notably, shell-lazy.js precedes analytics.js, audio-toggle.js,
+// doodle.js, talk-chip.js, and control-dock.js; mount.js precedes
+// footer-landscape.js and all other Mount-registered components; site-api.js
+// and digit-odometer.js precede view-counter.js.
 const SHELL_SCRIPTS = [
   '/js/components/navbar.js',
   '/js/components/console-hello.js',
@@ -28,12 +48,9 @@ const SHELL_SCRIPTS = [
   '/js/components/page-router.js',
   '/js/components/theme-toggle.js',
   '/js/components/dialog-focus.js',
-  '/js/components/consent-banner.js',
+  '/js/components/shell-lazy.js',
   '/js/components/analytics.js',
-  '/js/components/sound-manager.js',
   '/js/components/audio-toggle.js',
-  '/js/components/audio-score.js',
-  '/js/components/custom-cursor.js',
   '/js/components/doodle.js',
   '/js/components/mount.js',
   '/js/components/footer-landscape.js',
@@ -43,7 +60,6 @@ const SHELL_SCRIPTS = [
   '/js/components/site-api.js',
   '/js/components/ink-mark.js',
   '/js/components/scroll-glide.js',
-  '/js/components/command-deck.js',
   '/js/components/talk-chip.js',
   '/js/components/edge-blur.js',
   '/js/components/control-dock.js',
@@ -88,8 +104,9 @@ function parseDeferredLocalSrc(attrs) {
 
 function rewriteHtmlScripts(html, options = {}) {
   const scripts = options.scripts || SHELL_SCRIPTS;
+  const stripScripts = options.stripScripts || (options.scripts ? [] : LAZY_SHELL_SCRIPTS);
   const bundleUrl = options.bundleUrl || SHELL_BUNDLE_URL;
-  const scriptSet = new Set(scripts);
+  const scriptSet = new Set([...scripts, ...stripScripts]);
 
   let replacedFirst = false;
   let matched = 0;
@@ -116,12 +133,26 @@ function bundleJsInDist(options) {
   const distDir = options.distDir;
   const root = options.root;
   const scripts = options.scripts || SHELL_SCRIPTS;
+  const stripScripts = options.stripScripts || (options.scripts ? [] : LAZY_SHELL_SCRIPTS);
   const bundleUrl = options.bundleUrl || SHELL_BUNDLE_URL;
+  const audioScripts = options.audioScripts !== undefined
+    ? options.audioScripts
+    : (options.scripts ? [] : AUDIO_SCRIPTS);
+  const audioBundleUrl = options.audioBundleUrl || AUDIO_BUNDLE_URL;
 
   const { js, included } = bundleShellJs(root, scripts);
   const bundleTarget = path.join(distDir, bundleUrl.replace(/^\//, ''));
   fs.mkdirSync(path.dirname(bundleTarget), { recursive: true });
   fs.writeFileSync(bundleTarget, js);
+
+  let audioIncluded = [];
+  if (audioScripts.length > 0) {
+    const audio = bundleShellJs(root, audioScripts);
+    const audioTarget = path.join(distDir, audioBundleUrl.replace(/^\//, ''));
+    fs.mkdirSync(path.dirname(audioTarget), { recursive: true });
+    fs.writeFileSync(audioTarget, audio.js);
+    audioIncluded = audio.included;
+  }
 
   const htmlFiles = walkFilesSync(distDir, { extensions: ['.html'] });
   let pages = 0;
@@ -129,7 +160,7 @@ function bundleJsInDist(options) {
 
   for (const file of htmlFiles) {
     const original = fs.readFileSync(file, 'utf8');
-    const result = rewriteHtmlScripts(original, { scripts, bundleUrl });
+    const result = rewriteHtmlScripts(original, { scripts, stripScripts, bundleUrl });
     if (result.matched > 0) {
       fs.writeFileSync(file, result.html);
       pages += 1;
@@ -140,6 +171,8 @@ function bundleJsInDist(options) {
   return {
     bundle: bundleUrl,
     scripts: included.length,
+    audioBundle: audioIncluded.length ? audioBundleUrl : null,
+    audioScripts: audioIncluded.length,
     pages,
     removedTags
   };
@@ -147,7 +180,10 @@ function bundleJsInDist(options) {
 
 module.exports = {
   SHELL_BUNDLE_URL,
+  AUDIO_BUNDLE_URL,
   SHELL_SCRIPTS,
+  LAZY_SHELL_SCRIPTS,
+  AUDIO_SCRIPTS,
   bundleShellJs,
   rewriteHtmlScripts,
   bundleJsInDist

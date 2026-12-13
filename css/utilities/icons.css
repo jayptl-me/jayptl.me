@@ -212,8 +212,7 @@ button .icon,
 .btn-success img.icon,
 .btn-warning img.icon,
 .btn-danger img.icon,
-.btn-info img.icon,
-.consent-btn-accept img.icon {
+.btn-info img.icon {
     color: white;
 }
 
@@ -222,8 +221,7 @@ button .icon,
 .btn-success .icon-gradient,
 .btn-warning .icon-gradient,
 .btn-danger .icon-gradient,
-.btn-info .icon-gradient,
-.consent-btn-accept .icon-gradient {
+.btn-info .icon-gradient {
     display: none !important;
 }
 
@@ -231,8 +229,7 @@ button .icon,
 .btn-success .icon-mono,
 .btn-warning .icon-mono,
 .btn-danger .icon-mono,
-.btn-info .icon-mono,
-.consent-btn-accept .icon-mono {
+.btn-info .icon-mono {
     display: block !important;
 }
 
@@ -263,8 +260,7 @@ button .icon-mono,
 .btn-success .icon-mono,
 .btn-warning .icon-mono,
 .btn-danger .icon-mono,
-.btn-info .icon-mono,
-.consent-btn-accept .icon-mono {
+.btn-info .icon-mono {
     color: white;
     opacity: 1;
 }

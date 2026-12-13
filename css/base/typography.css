@@ -258,7 +258,10 @@ dd {
 
 /* Size utilities moved to utilities/text.css for consolidation */
 
-/* Weight utilities moved to utilities/text.css for consolidation */
+/* Weight utilities */
+.font-semibold {
+  font-weight: var(--weight-semibold);
+}
 
 /* Alignment utilities moved to utilities/text.css for consolidation */
 

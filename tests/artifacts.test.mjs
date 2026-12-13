@@ -5,6 +5,20 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const {
+  PAGES,
+  ROUTES,
+  MD_ROUTES,
+  PERMANENT_REDIRECTS,
+  HTML_FILES,
+  MD_COMPANIONS,
+  LLMS_FULL_DOCUMENTS,
+  STATIC_CLEAN_ROUTES
+} = require('../scripts/routes.js');
+const { ROUTES: SERVER_ROUTES, MD_ROUTES: SERVER_MD_ROUTES } = require('../scripts/server.js');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist');
@@ -45,15 +59,7 @@ test('every site-relative or same-origin llms.txt link resolves to a dist file',
   assert.ok(links.length >= 10, 'expected a healthy number of links');
   const routeToFile = {
     '/': 'index.md',
-    '/index.md': 'index.md',
-    '/about.md': 'pages/about.md',
-    '/resume.md': 'pages/resume.md',
-    '/privacy.md': 'pages/privacy.md',
-    '/projects.md': 'pages/projects/index.md',
-    '/projects/aviz-health.md': 'pages/projects/aviz-health.md',
-    '/projects/swalook.md': 'pages/projects/swalook.md',
-    '/projects/genuinest.md': 'pages/projects/genuinest.md',
-    '/projects/vini-tini.md': 'pages/projects/vini-tini.md'
+    ...Object.fromEntries(Object.entries(MD_ROUTES).map(([route, target]) => [route, target.slice(1)]))
   };
   // No exemptions: a path llms.txt links must exist in dist or be rewritten by
   // render.yaml, whatever scripts/server.js can do on a laptop (5 Dec 2026).
@@ -68,12 +74,7 @@ test('every site-relative or same-origin llms.txt link resolves to a dist file',
 
 test('llms-full.txt contains every markdown document', () => {
   const full = read('llms-full.txt');
-  for (const doc of [
-    'pages/about.md', 'pages/projects/index.md', 'pages/projects/aviz-health.md',
-    'pages/projects/swalook.md', 'pages/projects/genuinest.md',
-    'pages/projects/vini-tini.md', 'pages/privacy.md',
-    'pages/contact.md', 'pages/book.md', 'pages/now.md', 'pages/uses.md', 'pages/colophon.md', 'pages/changelog.md', 'pages/ai.md'
-  ]) {
+  for (const doc of LLMS_FULL_DOCUMENTS) {
     const source = fs.readFileSync(path.join(dist, doc), 'utf8').trim();
     assert.ok(full.includes(source.slice(0, 200)), `${doc} content missing from llms-full.txt`);
   }
@@ -141,27 +142,10 @@ test('robots.txt does not disallow anything', () => {
 
 /* -------------------------- markdown companions ------------------------- */
 
-const ROUTES = {
-  '/': 'index.md',
-  '/about': 'pages/about.md',
-  '/resume': 'pages/resume.md',
-  '/privacy': 'pages/privacy.md',
-  '/projects': 'pages/projects/index.md',
-  '/projects/aviz-health': 'pages/projects/aviz-health.md',
-  '/projects/swalook': 'pages/projects/swalook.md',
-  '/projects/genuinest': 'pages/projects/genuinest.md',
-  '/projects/vini-tini': 'pages/projects/vini-tini.md',
-  '/contact': 'pages/contact.md',
-  '/book': 'pages/book.md',
-  '/now': 'pages/now.md',
-  '/uses': 'pages/uses.md',
-  '/colophon': 'pages/colophon.md',
-  '/changelog': 'pages/changelog.md',
-  '/ai': 'pages/ai.md'
-};
+const MARKDOWN_PAGES = PAGES.filter((page) => page.md);
 
 test('every content page has a substantive markdown companion', () => {
-  for (const [route, file] of Object.entries(ROUTES)) {
+  for (const { route, md: file } of MARKDOWN_PAGES) {
     const md = read(file);
     assert.ok(md.startsWith('# '), `${route}: markdown starts with an H1`);
     assert.ok(md.length > 500, `${route}: markdown is substantive (${md.length} chars)`);
@@ -169,7 +153,7 @@ test('every content page has a substantive markdown companion', () => {
 });
 
 test('markdown companions mention the brand', () => {
-  for (const file of Object.values(ROUTES)) {
+  for (const { md: file } of MARKDOWN_PAGES) {
     assert.match(read(file), /Jay Patel/, `${file} mentions Jay Patel`);
   }
 });
@@ -211,25 +195,7 @@ test('homepage JSON-LD parses and carries Person identity fields', () => {
 });
 
 test('every content page advertises its markdown alternate and parses its JSON-LD', () => {
-  const pages = {
-    'index.html': '/index.md',
-    'pages/about.html': '/about.md',
-    'pages/resume.html': '/resume.md',
-    'pages/privacy.html': '/privacy.md',
-    'pages/projects/index.html': '/projects.md',
-    'pages/projects/aviz-health.html': '/projects/aviz-health.md',
-    'pages/projects/swalook.html': '/projects/swalook.md',
-    'pages/projects/genuinest.html': '/projects/genuinest.md',
-    'pages/projects/vini-tini.html': '/projects/vini-tini.md',
-    'pages/contact.html': '/contact.md',
-    'pages/book.html': '/book.md',
-    'pages/now.html': '/now.md',
-    'pages/uses.html': '/uses.md',
-    'pages/colophon.html': '/colophon.md',
-    'pages/changelog.html': '/changelog.md',
-    'pages/ai.html': '/ai.md'
-  };
-  for (const [page, mdHref] of Object.entries(pages)) {
+  for (const { html: page, mdRoute: mdHref } of MARKDOWN_PAGES) {
     const html = read(page);
     assert.ok(
       html.includes(`rel="alternate" type="text/markdown" href="${mdHref}"`),
@@ -314,10 +280,7 @@ test('llms.txt external profiles match the rel=me set', () => {
 });
 
 test('page titles carry the brand token for name-based search', () => {
-  for (const page of ['index.html', 'pages/about.html', 'pages/resume.html', 'pages/projects/index.html',
-    'pages/privacy.html', 'pages/projects/aviz-health.html', 'pages/projects/swalook.html',
-    'pages/projects/genuinest.html', 'pages/projects/vini-tini.html',
-    'pages/contact.html', 'pages/book.html', 'pages/now.html', 'pages/uses.html', 'pages/colophon.html', 'pages/changelog.html', 'pages/ai.html']) {
+  for (const { html: page } of PAGES) {
     const title = read(page).match(/<title>(.*?)<\/title>/)[1];
     assert.ok(/jayptl\.me/.test(title), `${page} title mentions jayptl.me`);
   }
@@ -326,26 +289,7 @@ test('page titles carry the brand token for name-based search', () => {
 /* ------------------- static hosting clean URL routes ------------------- */
 
 test('every content page exists as a directory index.html for static clean URL hosting', () => {
-  const staticRoutes = [
-    'about/index.html',
-    'resume/index.html',
-    'privacy/index.html',
-    'design-system/index.html',
-    'projects/index.html',
-    'projects/aviz-health/index.html',
-    'projects/swalook/index.html',
-    'projects/genuinest/index.html',
-    'projects/vini-tini/index.html',
-    'contact/index.html',
-    'book/index.html',
-    'now/index.html',
-    'uses/index.html',
-    'colophon/index.html',
-    'changelog/index.html',
-    'ai/index.html'
-  ];
-
-  for (const route of staticRoutes) {
+  for (const route of STATIC_CLEAN_ROUTES) {
     const fullPath = path.join(dist, route);
     assert.ok(fs.existsSync(fullPath), `Expected ${route} to exist in dist/ for static clean URLs`);
     const content = fs.readFileSync(fullPath, 'utf8');
@@ -354,29 +298,104 @@ test('every content page exists as a directory index.html for static clean URL h
 });
 
 test('clean markdown companions exist in dist for direct static access', () => {
-  const mdCompanions = [
-    'index.md',
-    'about.md',
-    'resume.md',
-    'privacy.md',
-    'projects.md',
-    'projects/aviz-health.md',
-    'projects/swalook.md',
-    'projects/genuinest.md',
-    'projects/vini-tini.md',
-    'contact.md',
-    'book.md',
-    'now.md',
-    'uses.md',
-    'colophon.md',
-    'changelog.md',
-    'ai.md'
-  ];
-
-  for (const companion of mdCompanions) {
+  for (const mdRoute of Object.keys(MD_ROUTES)) {
+    const companion = mdRoute.slice(1);
     const fullPath = path.join(dist, companion);
     assert.ok(fs.existsSync(fullPath), `Expected ${companion} to exist in dist/ for static markdown requests`);
   }
+});
+
+/* ------------------- shared route manifest parity ---------------------- */
+
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function renderYamlRouteMismatches(yaml) {
+  const problems = [];
+  const hasRule = (type, source, destination) => {
+    const re = new RegExp(
+      `- type: ${type}\\n\\s+source: ${escapeRegExp(source)}\\n\\s+destination: ${escapeRegExp(destination)}(?:\\n|$)`
+    );
+    return re.test(yaml);
+  };
+
+  for (const [route, target] of Object.entries(ROUTES)) {
+    if (!hasRule('rewrite', route, `${route}/index.html`)) {
+      problems.push(`render.yaml is missing clean URL rewrite: ${route} -> ${route}/index.html`);
+    }
+    const isTopLevel = !route.slice(1).includes('/');
+    if (isTopLevel && !hasRule('redirect', `${route}.html`, route)) {
+      problems.push(`render.yaml is missing legacy .html redirect: ${route}.html -> ${route}`);
+    }
+    if (!hasRule('redirect', target, route)) {
+      problems.push(`render.yaml is missing direct /pages/ redirect: ${target} -> ${route}`);
+    }
+  }
+  return problems;
+}
+
+function redirectsFileMismatches(content) {
+  const rules = new Set(
+    content
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith('#'))
+      .map((line) => line.split(/\s+/).slice(0, 3).join(' '))
+  );
+  const problems = [];
+
+  for (const [route, target] of Object.entries(ROUTES)) {
+    if (!rules.has(`${route} ${target} 200`)) {
+      problems.push(`_redirects is missing clean URL rewrite: ${route} ${target} 200`);
+    }
+    const isTopLevel = !route.slice(1).includes('/');
+    if (isTopLevel && !rules.has(`${route}.html ${route} 301!`)) {
+      problems.push(`_redirects is missing legacy .html redirect: ${route}.html ${route} 301!`);
+    }
+    if (!rules.has(`${target} ${route} 301!`)) {
+      problems.push(`_redirects is missing direct /pages/ redirect: ${target} ${route} 301!`);
+    }
+  }
+  return problems;
+}
+
+test('scripts/routes.js exports complete, consistent route manifests and server.js re-exports them', () => {
+  assert.equal(HTML_FILES.length, 19, 'all 19 HTML files (17 canonical pages + 2 error pages)');
+  assert.equal(MD_COMPANIONS.length, 16, 'all 16 markdown companions');
+  assert.equal(LLMS_FULL_DOCUMENTS.length, 16, 'all 16 llms-full.txt documents');
+  assert.equal(STATIC_CLEAN_ROUTES.length, 16, 'all 16 static clean URL routes');
+  assert.equal(Object.keys(ROUTES).length, 16, 'all 16 clean subpage routes');
+  assert.equal(Object.keys(MD_ROUTES).length, 16, 'all 16 direct markdown routes');
+  assert.equal(Object.keys(PERMANENT_REDIRECTS).length, 62, 'all 62 permanent redirects');
+  assert.deepEqual(SERVER_ROUTES, ROUTES, 'server.js exports ROUTES from scripts/routes.js');
+  assert.deepEqual(SERVER_MD_ROUTES, MD_ROUTES, 'server.js exports MD_ROUTES from scripts/routes.js');
+});
+
+test('render.yaml covers every canonical route and redirect in scripts/routes.js', () => {
+  const yaml = fs.readFileSync(path.join(root, 'render.yaml'), 'utf8');
+  assert.deepEqual(renderYamlRouteMismatches(yaml), []);
+});
+
+test('_redirects covers every canonical route and redirect in scripts/routes.js', () => {
+  const redirects = fs.readFileSync(path.join(root, '_redirects'), 'utf8');
+  assert.deepEqual(redirectsFileMismatches(redirects), []);
+});
+
+test('negative control: missing routes or redirects in render.yaml and _redirects are caught', () => {
+  const yaml = fs.readFileSync(path.join(root, 'render.yaml'), 'utf8');
+  const staleYaml = yaml.replace('        source: /resume\n        destination: /resume/index.html\n', '');
+  assert.ok(
+    renderYamlRouteMismatches(staleYaml).some((msg) => msg.includes('/resume -> /resume/index.html')),
+    'renderYamlRouteMismatches catches a dropped rewrite'
+  );
+
+  const redirects = fs.readFileSync(path.join(root, '_redirects'), 'utf8');
+  const staleRedirects = redirects.replace(/^\/resume\s+\/pages\/resume\.html\s+200$/m, '');
+  assert.ok(
+    redirectsFileMismatches(staleRedirects).some((msg) => msg.includes('/resume /pages/resume.html 200')),
+    'redirectsFileMismatches catches a dropped rewrite'
+  );
 });
 
 

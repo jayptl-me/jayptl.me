@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { boot, firstSlot, MON_0830_IST } from '../helpers/boot.mjs';
 
 const require = createRequire(import.meta.url);
-const { candidates, openSlots, zonedDate, DAY_MS } = require('../../src/features/booking/slots.js');
+const { candidates, openSlots, zonedDate, zonedToUtc, DAY_MS } = require('../../src/features/booking/slots.js');
 const { BUSY_TTL_MS } = require('../../src/features/booking/routes.js');
 
 test('slots respect working hours, minimum notice and busy time', async () => {
@@ -754,4 +754,178 @@ test('Intl.DateTimeFormat is constructed at most twice per cached timeZone', () 
   } finally {
     Intl.DateTimeFormat = OrigDTF;
   }
+});
+
+test('openSlots hoists daily timezone offset checks instead of calling formatToParts per slot', () => {
+  const rules = {
+    timeZone: 'Asia/Kolkata',
+    hours: ['10:00-13:00', '14:00-18:00'],
+    days: [1, 2, 3, 4, 5],
+    slotMinutes: 15,
+    bufferMinutes: 5,
+    minNoticeMinutes: 120,
+    horizonDays: 14,
+    maxPerDay: 4
+  };
+  const nowMs = Date.parse('2026-09-28T03:00:00Z');
+  const origFormatToParts = Intl.DateTimeFormat.prototype.formatToParts;
+  let calls = 0;
+  Intl.DateTimeFormat.prototype.formatToParts = function (...args) {
+    calls++;
+    return origFormatToParts.apply(this, args);
+  };
+  try {
+    const withoutTaken = openSlots(rules, {
+      nowMs,
+      fromMs: nowMs,
+      toMs: nowMs + 14 * DAY_MS
+    });
+    assert.ok(withoutTaken.length > 200, 'default 14-day window yields > 200 slots');
+    // 16 outer-loop zonedDate calls + 11 matching weekdays * 2 zoneOffset probes = 38
+    // (per-slot zoneOffset would exceed 600 calls).
+    assert.ok(calls <= 45, `expected per-day formatToParts calls (<= 45), got ${calls}`);
+
+    calls = 0;
+    const withTaken = openSlots(rules, {
+      nowMs,
+      fromMs: nowMs,
+      toMs: nowMs + 14 * DAY_MS,
+      taken: [Date.parse('2026-09-29T05:00:00Z')]
+    });
+    assert.equal(withTaken.length, withoutTaken.length);
+    // +1 formatToParts for dayKey(taken[0])
+    assert.ok(calls <= 46, `expected per-day formatToParts calls with taken (<= 46), got ${calls}`);
+  } finally {
+    Intl.DateTimeFormat.prototype.formatToParts = origFormatToParts;
+  }
+});
+
+test('candidates and openSlots maintain exact parity across DST spring-forward, fall-back, midnight DST, and non-DST windows', () => {
+  function referenceCandidates(rules, fromMs, toMs) {
+    const windows = rules.hours.map((text) => {
+      const m = /^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/.exec(text.trim());
+      return { from: Number(m[1]) * 60 + Number(m[2]), to: Number(m[3]) * 60 + Number(m[4]) };
+    });
+    const seen = new Set();
+    for (let t = fromMs - DAY_MS; t <= toMs + DAY_MS; t += DAY_MS) {
+      const { y, m, d, weekday } = zonedDate(rules.timeZone, t);
+      if (!rules.days.includes(weekday)) continue;
+      for (const w of windows) {
+        for (let min = w.from; min + rules.slotMinutes <= w.to; min += rules.slotMinutes) {
+          const start = zonedToUtc(rules.timeZone, y, m, d, Math.floor(min / 60), min % 60);
+          if (start >= fromMs && start < toMs) seen.add(start);
+        }
+      }
+    }
+    return [...seen].sort((a, b) => a - b);
+  }
+
+  function referenceOpenSlots(rules, { nowMs, fromMs, toMs, taken = [] }) {
+    const from = Math.max(fromMs, nowMs + rules.minNoticeMinutes * 60000);
+    const to = Math.min(toMs, nowMs + rules.horizonDays * DAY_MS);
+    if (to <= from || rules.maxPerDay <= 0) return [];
+    const perDay = new Map();
+    const keyOf = (ms) => {
+      const d = zonedDate(rules.timeZone, ms);
+      return `${d.y}-${d.m}-${d.d}`;
+    };
+    for (const t of taken) perDay.set(keyOf(t), (perDay.get(keyOf(t)) || 0) + 1);
+    return referenceCandidates(rules, from, to).filter(
+      (start) => (perDay.get(keyOf(start)) || 0) < rules.maxPerDay
+    );
+  }
+
+  const cases = [
+    {
+      name: 'America/New_York spring-forward',
+      rules: {
+        timeZone: 'America/New_York',
+        hours: ['00:30-04:00', '09:00-11:00'],
+        days: [0, 1, 6],
+        slotMinutes: 30,
+        bufferMinutes: 0,
+        minNoticeMinutes: 0,
+        horizonDays: 5,
+        maxPerDay: 1
+      },
+      fromMs: Date.parse('2026-03-07T00:00:00Z'),
+      toMs: Date.parse('2026-03-10T00:00:00Z'),
+      taken: [Date.parse('2026-03-08T14:00:00Z')]
+    },
+    {
+      name: 'America/New_York fall-back (25-hour day)',
+      rules: {
+        timeZone: 'America/New_York',
+        hours: ['00:30-04:00', '09:00-11:00'],
+        days: [0, 1, 6],
+        slotMinutes: 30,
+        bufferMinutes: 0,
+        minNoticeMinutes: 0,
+        horizonDays: 5,
+        maxPerDay: 1
+      },
+      fromMs: Date.parse('2026-10-31T00:00:00Z'),
+      toMs: Date.parse('2026-11-03T00:00:00Z'),
+      taken: [Date.parse('2026-11-01T15:00:00Z')]
+    },
+    {
+      name: 'America/Havana midnight spring-forward',
+      rules: {
+        timeZone: 'America/Havana',
+        hours: ['00:00-02:00', '23:00-25:00'],
+        days: [0, 6],
+        slotMinutes: 30,
+        bufferMinutes: 0,
+        minNoticeMinutes: 0,
+        horizonDays: 4,
+        maxPerDay: 1
+      },
+      fromMs: Date.parse('2026-03-07T00:00:00Z'),
+      toMs: Date.parse('2026-03-09T12:00:00Z'),
+      taken: [Date.parse('2026-03-07T12:00:00Z')]
+    },
+    {
+      name: 'Asia/Kolkata non-DST with >=24h window',
+      rules: {
+        timeZone: 'Asia/Kolkata',
+        hours: ['10:00-13:00', '23:30-25:00'],
+        days: [1, 2, 3, 4, 5],
+        slotMinutes: 15,
+        bufferMinutes: 0,
+        minNoticeMinutes: 0,
+        horizonDays: 14,
+        maxPerDay: 1
+      },
+      fromMs: Date.parse('2026-09-28T00:00:00Z'),
+      toMs: Date.parse('2026-10-12T00:00:00Z'),
+      taken: [Date.parse('2026-09-29T05:00:00Z')]
+    }
+  ];
+
+  for (const c of cases) {
+    assert.deepEqual(
+      candidates(c.rules, c.fromMs, c.toMs),
+      referenceCandidates(c.rules, c.fromMs, c.toMs),
+      `${c.name}: candidates parity`
+    );
+    assert.deepEqual(
+      openSlots(c.rules, { nowMs: c.fromMs, fromMs: c.fromMs, toMs: c.toMs, taken: c.taken }),
+      referenceOpenSlots(c.rules, { nowMs: c.fromMs, fromMs: c.fromMs, toMs: c.toMs, taken: c.taken }),
+      `${c.name}: openSlots parity`
+    );
+  }
+
+  // Empty or too-narrow windows return [] without error.
+  const emptyRules = {
+    timeZone: 'Asia/Kolkata',
+    hours: ['10:00-10:10'],
+    days: [1, 2, 3, 4, 5],
+    slotMinutes: 15,
+    bufferMinutes: 0,
+    minNoticeMinutes: 0,
+    horizonDays: 14,
+    maxPerDay: 4
+  };
+  assert.deepEqual(candidates(emptyRules, Date.parse('2026-09-28T00:00:00Z'), Date.parse('2026-10-05T00:00:00Z')), []);
+  assert.deepEqual(candidates({ ...emptyRules, hours: [] }, Date.parse('2026-09-28T00:00:00Z'), Date.parse('2026-10-05T00:00:00Z')), []);
 });

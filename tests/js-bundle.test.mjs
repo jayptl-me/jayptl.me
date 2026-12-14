@@ -164,8 +164,9 @@ test('js bundle: bundleJsInDist writes bundle and skips HTML files without share
 });
 
 test('js bundle: real SHELL_SCRIPTS list keeps shell-lazy.js and mount.js in dependency order and excludes lazy modules', () => {
-  assert.equal(SHELL_SCRIPTS.length, 24);
-  assert.equal(LAZY_SHELL_SCRIPTS.length, 5);
+  assert.equal(SHELL_SCRIPTS.length, 23);
+  assert.equal(LAZY_SHELL_SCRIPTS.length, 6);
+  assert.ok(LAZY_SHELL_SCRIPTS.includes('/js/components/footer-landscape.js'));
   assert.deepEqual(AUDIO_SCRIPTS, [
     '/js/components/sound-manager.js',
     '/js/components/audio-score.js'
@@ -191,7 +192,6 @@ test('js bundle: real SHELL_SCRIPTS list keeps shell-lazy.js and mount.js in dep
   }
 
   const mounted = [
-    '/js/components/footer-landscape.js',
     '/js/components/arrive.js',
     '/js/components/ink-mark.js',
     '/js/components/edge-blur.js',
@@ -222,21 +222,24 @@ test('js bundle: built dist/js/shell.bundle.js and dist/js/audio.bundle.js prese
   const built = fs.readFileSync(bundlePath, 'utf8');
   assert.ok(built.length > 50000, 'shell.bundle.js should contain the core shell scripts');
 
-  // Verify Mount is defined before footer-landscape registers with it (survives Terser minification).
+  // Verify Mount is defined before eager mounted components register with it (survives Terser minification).
   const mountDef = built.indexOf('window.Mount=');
   const mountDefUnminified = built.indexOf('window.Mount =');
   const mountPos = mountDef !== -1 ? mountDef : mountDefUnminified;
-  const footerPos = built.indexOf('footer-landscape');
+  const arrivePos = built.indexOf("'arrive'");
+  const arrivePosDouble = built.indexOf('"arrive"');
+  const mountedPos = arrivePos !== -1 ? arrivePos : arrivePosDouble;
   assert.ok(mountPos >= 0, 'shell.bundle.js must define window.Mount');
-  assert.ok(footerPos > mountPos, 'window.Mount must precede footer-landscape in dist/js/shell.bundle.js');
+  assert.ok(mountedPos > mountPos, 'window.Mount must precede eager mounted components in dist/js/shell.bundle.js');
 
-  // Regression guard: none of the five extracted lazy modules may be bundled into shell.bundle.js.
+  // Regression guard: none of the six extracted lazy modules may be bundled into shell.bundle.js.
   const forbiddenSignatures = [
     { name: 'sound-manager.js', pattern: /\/assets\/audio\/pond-loop\.m4a/ },
     { name: 'audio-score.js', pattern: /data-audio-motif/ },
     { name: 'consent-banner.js', pattern: /consent-settings-dialog-overlay/ },
     { name: 'command-deck.js', pattern: /deck-panel/ },
-    { name: 'custom-cursor.js', pattern: /cursor-follower/ }
+    { name: 'custom-cursor.js', pattern: /cursor-follower/ },
+    { name: 'footer-landscape.js', pattern: /footer-landscape-view/ }
   ];
   for (const { name, pattern } of forbiddenSignatures) {
     assert.ok(

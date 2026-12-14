@@ -72,7 +72,7 @@ function createApp({ config, store, google, steam, fetch = globalThis.fetch, now
   const views = createViews(ctx);
   const booking = createBooking(ctx);
   const playing = createPlaying(ctx);
-  const admin = createAdmin(ctx);
+  const admin = createAdmin(ctx, { playing });
   const tick = createTick(ctx, { uptime, booking });
 
   const routes = {

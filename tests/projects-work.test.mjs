@@ -74,6 +74,14 @@ test('projects: claims match what is actually public', () => {
       assert.match(text, /retired on purpose/, `${rel} says both v1 models are retired on purpose`);
     }
   }
+  const viniCard = features.find((card) => idOf(card) === 'project-vini-tini');
+  assert.ok(viniCard, 'Vini & Tini feature card is present');
+  assert.match(viniCard, /<span class="ship-pill" data-status="archived">Retired<\/span>/, 'Vini & Tini card pill matches retired v1 status');
+  assert.doesNotMatch(viniCard, /data-status="building"/, 'Vini & Tini card pill is not Building');
+  const viniHero = src('pages/projects/vini-tini.html').match(/<p class="ship-line case-ship">[\s\S]*?<\/p>/);
+  assert.ok(viniHero, 'Vini & Tini case-study ship line is present');
+  assert.match(viniHero[0], /<span class="ship-pill" data-status="archived">Retired<\/span>/, 'Vini & Tini hero pill matches retired v1 status');
+  assert.doesNotMatch(viniHero[0], /data-status="building"/, 'Vini & Tini hero pill is not Building');
   assert.match(html, /href="https:\/\/huggingface\.co\/jayptl-rq"/, 'Vini and Tini links the profile');
   assert.match(html, /href="https:\/\/www\.thhiya\.com\/#home"/);
   assert.match(html, /href="https:\/\/schoolofhathayoga\.org\/"/);

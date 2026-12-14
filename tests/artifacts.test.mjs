@@ -256,7 +256,7 @@ const ENTITY_PROFILES = [
   'https://hashnode.com/@jayptl-rq',
   'https://app.daily.dev/jayptl_rq',
   'https://x.com/jayptl_rq',
-  'https://www.reddit.com/user/ReadyAd1016/',
+  'https://www.reddit.com/user/jayptl-rq/',
   'https://medium.com/@jayptl-rq',
   'https://devfolio.co/@jayptl_rq'
 ];
@@ -407,6 +407,9 @@ test('resume.json carries dated work history and the canonical headline', () => 
   for (const w of r.work) assert.match(w.startDate || '', /^\d{4}(-\d{2})?$/, `${w.name} has a start date`);
   assert.equal(r.basics.email, 'hello@jayptl.me');
   assert.match(r.basics.label, /Software Engineer/);
+  const award = (r.awards || []).find((a) => /CHARUSAT-Odoo/.test(a.title || ''));
+  assert.ok(award, 'CHARUSAT-Odoo award is present');
+  assert.equal(award.date, '2025-03', 'Ai-Vestor award date is 2025-03');
 });
 
 /* ------------------------ asset publish policy -------------------------- */

@@ -196,7 +196,7 @@
             theme: readThemeColors(host),
             particles: [],
             raf: null,
-            resizeRaf: null,
+            resizeTimer: null,
             resizeObs: null,
             buildId: 0,
             gathering: false,
@@ -420,34 +420,46 @@
         };
 
         /* Sample one word into one target per particle, centred, fitted to the box. */
-        inst.sampleWord = function (word, family, baseSize) {
+        inst.sampleWord = function (word, family, baseSize, sharedOff) {
             var W = inst.width, H = inst.height;
-            var off = document.createElement('canvas');
+            var off = sharedOff || document.createElement('canvas');
             var g = off.getContext('2d', { willReadFrequently: true });
             if (!g) return null;
             // Fit the word's real ink box inside the host (82% wide, 78% tall),
             // so tall glyphs like "?" are never clipped on a short hero.
             var size = baseSize * 1.6;
             g.font = inst.opts.fontWeight + ' ' + size + 'px ' + family;
+            g.textAlign = 'center';
+            g.textBaseline = 'alphabetic';
             var m = g.measureText(word);
             var wdt = Math.max(1, (m.actualBoundingBoxLeft || 0) + (m.actualBoundingBoxRight || m.width));
             var hgt = Math.max(1, (m.actualBoundingBoxAscent || size * 0.78) + (m.actualBoundingBoxDescent || size * 0.22));
             size = size * Math.min(1, (W * 0.82) / wdt, (H * 0.78) / hgt);
-            off.width = Math.max(1, W);
-            off.height = Math.max(1, H);
             g.font = inst.opts.fontWeight + ' ' + size + 'px ' + family;
             m = g.measureText(word);
-            var asc = m.actualBoundingBoxAscent || size * 0.78, desc = m.actualBoundingBoxDescent || size * 0.22;
+            var asc = m.actualBoundingBoxAscent || size * 0.78;
+            var desc = m.actualBoundingBoxDescent || size * 0.22;
+            var tw = Math.max(1, m.width || 0, (m.actualBoundingBoxLeft || 0) + (m.actualBoundingBoxRight || m.width));
+            var th = Math.max(1, asc + desc);
+            var pad = Math.max(12, Math.ceil(size * 0.08));
+            var bw = Math.max(1, Math.min(W, Math.ceil(tw) + pad * 2));
+            var bh = Math.max(1, Math.min(H, Math.ceil(th) + pad * 2));
+            off.width = bw;
+            off.height = bh;
+            g.clearRect(0, 0, bw, bh);
+            g.font = inst.opts.fontWeight + ' ' + size + 'px ' + family;
             g.textAlign = 'center';
             g.textBaseline = 'alphabetic';
             g.fillStyle = '#fff';
-            g.fillText(word, W / 2, H / 2 + (asc - desc) / 2);
+            g.fillText(word, bw / 2, bh / 2 + (asc - desc) / 2);
             var data;
-            try { data = g.getImageData(0, 0, off.width, off.height).data; } catch { return null; }
+            try { data = g.getImageData(0, 0, bw, bh).data; } catch { return null; }
+            var ox = (W - bw) / 2;
+            var oy = (H - bh) / 2;
             var pts = [];
-            for (var y = 0; y < off.height; y += 2) {
-                for (var x = 0; x < off.width; x += 2) {
-                    if (data[(y * off.width + x) * 4 + 3] > 128) pts.push(x, y);
+            for (var y = 0; y < bh; y += 2) {
+                for (var x = 0; x < bw; x += 2) {
+                    if (data[(y * bw + x) * 4 + 3] > 128) pts.push(ox + x, oy + y);
                 }
             }
             if (!pts.length) return null;
@@ -461,7 +473,7 @@
         };
 
         /* After a build: turn the field into nanotech dust and start (or keep) the loop. */
-        inst.setupLoop = function (family, baseSize) {
+        inst.setupLoop = function (family, baseSize, sharedOff) {
             var words = inst.opts.loop;
             // Fine dust needs room between grains: at most LOOP_MAX particles,
             // spread evenly over the field (halves the drawing cost too).
@@ -471,7 +483,8 @@
                     return Math.floor(i / keepEvery) !== Math.floor((i - 1) / keepEvery);
                 });
             }
-            var targets = words.map(function (w) { return inst.sampleWord(w, family, baseSize); });
+            var off = sharedOff || document.createElement('canvas');
+            var targets = words.map(function (w) { return inst.sampleWord(w, family, baseSize, off); });
             if (targets.some(function (t) { return !t; })) return false;
             inst.loopTargets = targets;
             inst.particles.forEach(function (p) {
@@ -645,6 +658,67 @@
                     metrics = offCtx.measureText(content);
                 }
 
+                var maxP = Math.max(MIN_PARTICLES, Math.min(MAX_PARTICLES, Math.floor((W * H) / (inst.smallScreen ? 80 : 90))));
+
+                // Nanotech loop: reduced motion keeps the static full text below.
+                inst.loopOn = false;
+                inst.clearLoopTimer();
+                if (o.loop && !inst.reducedMotion) {
+                    inst.theme = readThemeColors(inst.host);
+                    inst.pointer.x = W / 2;
+                    inst.pointer.y = H / 2;
+                    inst.pointer.smoothX = inst.pointer.x;
+                    inst.pointer.smoothY = inst.pointer.y;
+
+                    var loopCount = Math.min(LOOP_MAX, maxP);
+                    var loopSpread = inst.fxScatter;
+                    var cx = W / 2;
+                    var cy = H / 2;
+                    var loopParticles = new Array(loopCount);
+                    for (var li = 0; li < loopCount; li++) {
+                        var lSeed = (((li * 9301 + 49297) % 233280) / 233280);
+                        var lDepth = 0.45 + ((((li * 233 + 97) % 1000) / 1000) * 0.9);
+                        var lAng = lSeed * Math.PI * 2;
+                        var lDist = loopSpread * (0.35 + lDepth * 0.75);
+                        var lx = cx + Math.cos(lAng) * lDist + (lSeed - 0.5) * loopSpread * 0.45;
+                        var ly = cy + Math.sin(lAng) * lDist + (lDepth - 0.9) * loopSpread * 0.45;
+                        loopParticles[li] = {
+                            x: lx,
+                            y: ly,
+                            startX: lx,
+                            startY: ly,
+                            targetX: cx,
+                            targetY: cy,
+                            vx: 0,
+                            vy: 0,
+                            size: 0.8 + lSeed * 1.0,
+                            blend: clamp(lx / Math.max(1, W) + (lSeed - 0.5) * 0.35, 0, 1),
+                            color: '',
+                            seed: lSeed,
+                            depth: lDepth,
+                            delay: lSeed * o.stagger
+                        };
+                    }
+                    inst.particles = loopParticles;
+
+                    if (inst.setupLoop(family, size, off)) {
+                        var wasRunning = inst.formed;
+                        inst.formed = true;
+                        if (inst.wantPlay) {
+                            inst.wantPlay = false;
+                            inst.wantOpts = null;
+                            inst.lastReplay = performance.now();
+                            inst.loopRestart();
+                        } else if (wasRunning) {
+                            inst.resume();
+                        } else if (!o.manual) {
+                            inst.loopRestart();
+                        }
+                        return;
+                    }
+                    inst.particles = [];
+                }
+
                 var left = Math.ceil(metrics.actualBoundingBoxLeft || 0);
                 var right = Math.ceil(metrics.actualBoundingBoxRight || metrics.width);
                 var ascent = Math.ceil(metrics.actualBoundingBoxAscent || size * 0.78);
@@ -666,6 +740,7 @@
                 try {
                     data = offCtx.getImageData(0, 0, off.width, off.height).data;
                 } catch {
+                    inst.host.removeAttribute('data-pt-mounted');
                     return; // tainted/unreadable canvas, leave fallback text
                 }
 
@@ -682,7 +757,6 @@
                     }
                 }
 
-                var maxP = Math.max(MIN_PARTICLES, Math.min(MAX_PARTICLES, Math.floor((W * H) / (inst.smallScreen ? 80 : 90))));
                 var stride = Math.max(1, Math.ceil(targets.length / maxP));
                 var spread0 = inst.reducedMotion ? 0 : inst.fxScatter;
 
@@ -724,25 +798,6 @@
                 inst.pointer.y = H / 2;
                 inst.pointer.smoothX = inst.pointer.x;
                 inst.pointer.smoothY = inst.pointer.y;
-
-                // Nanotech loop: reduced motion keeps the static full text below.
-                inst.loopOn = false;
-                inst.clearLoopTimer();
-                if (o.loop && !inst.reducedMotion && inst.setupLoop(family, size)) {
-                    var wasRunning = inst.formed;
-                    inst.formed = true;
-                    if (inst.wantPlay) {
-                        inst.wantPlay = false;
-                        inst.wantOpts = null;
-                        inst.lastReplay = performance.now();
-                        inst.loopRestart();
-                    } else if (wasRunning) {
-                        inst.resume();
-                    } else if (!o.manual) {
-                        inst.loopRestart();
-                    }
-                    return;
-                }
 
                 if (inst.reducedMotion) {
                     inst.gathering = false;
@@ -868,11 +923,17 @@
             } catch { /* taps never break */ }
         };
         inst.onResize = function () {
-            if (inst.resizeRaf !== null) window.cancelAnimationFrame(inst.resizeRaf);
-            inst.resizeRaf = window.requestAnimationFrame(function () {
-                inst.resizeRaf = null;
+            if (inst.resizeTimer !== null) window.clearTimeout(inst.resizeTimer);
+            inst.resizeTimer = window.setTimeout(function () {
+                inst.resizeTimer = null;
+                if (inst.destroyed) return;
+                var rect = inst.host.getBoundingClientRect();
+                var W = Math.floor(rect.width);
+                var H = Math.floor(rect.height);
+                var dpr = Math.min(window.devicePixelRatio || 1, 2);
+                if (W === inst.width && H === inst.height && dpr === inst.dpr) return;
                 inst.build();
-            });
+            }, 150);
         };
         inst.onReduceMotion = function (e) {
             inst.reducedMotion = e.matches;
@@ -899,8 +960,15 @@
             inst.buildId += 1;
             inst.clearLoopTimer();
             if (inst.raf !== null) window.cancelAnimationFrame(inst.raf);
-            if (inst.resizeRaf !== null) window.cancelAnimationFrame(inst.resizeRaf);
-            if (inst.resizeObs) inst.resizeObs.disconnect();
+            if (inst.resizeTimer !== null) {
+                window.clearTimeout(inst.resizeTimer);
+                inst.resizeTimer = null;
+            }
+            if (inst.resizeObs) {
+                inst.resizeObs.disconnect();
+            } else {
+                window.removeEventListener('resize', inst.onResize);
+            }
             if (inst.viewObs) inst.viewObs.disconnect();
             if (inst.mq && inst.mq.removeEventListener) {
                 inst.mq.removeEventListener('change', inst.onReduceMotion);

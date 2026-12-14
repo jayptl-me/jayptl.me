@@ -144,6 +144,42 @@
     }
 
     var warmed = new Set();
+    var preloaded = new Set();
+
+    function preloadRouteAssets(doc) {
+        if (!doc) return;
+        var assets = [];
+        try {
+            Array.from(doc.querySelectorAll('link[rel="stylesheet"][href^="/css/pages/"]')).forEach(function (link) {
+                assets.push({ href: link.getAttribute('href'), as: 'style' });
+            });
+            Array.from(doc.querySelectorAll('script[defer][src^="/js/"]')).forEach(function (script) {
+                assets.push({ href: script.getAttribute('src'), as: 'script' });
+            });
+        } catch { return; }
+
+        var head = document.head || document.documentElement;
+        if (!head) return;
+
+        assets.forEach(function (asset) {
+            var href = asset.href;
+            if (!href || preloaded.has(href)) return;
+            if (asset.as === 'style' && document.querySelector('link[rel="stylesheet"][href="' + href + '"]')) return;
+            if (asset.as === 'script' && document.querySelector('script[src="' + href + '"]')) return;
+            if (document.querySelector('link[rel="preload"][href="' + href + '"]')) {
+                preloaded.add(href);
+                return;
+            }
+            var link = document.createElement('link');
+            link.rel = 'preload';
+            link.as = asset.as;
+            link.href = href;
+            preloaded.add(href);
+            try {
+                head.appendChild(link);
+            } catch { /* noop */ }
+        });
+    }
 
     function prefetchAssets(doc) {
         var connection = null;
@@ -638,6 +674,7 @@
     }
 
     function morphSwap(doc, source) {
+        preloadRouteAssets(doc);
         var html = document.documentElement;
         html.classList.add('pt-morphing');
         nameMorph(source);
@@ -689,14 +726,18 @@
 
         var morph = push && opts.morph && canMorph() ? opts.morph : null;
         var coverPromise = push && !morph ? cover() : Promise.resolve();
-        // Fetch starts immediately, in parallel with the cover, so hover-
-        // prefetched (cached) destinations swap the moment the veil lands.
-        var fetchPromise = fetchDocument(key);
-        return Promise.all([coverPromise, fetchPromise]).then(function (results) {
-            var text = results[1];
+        // Fetch starts immediately, in parallel with the cover. As soon as
+        // HTML arrives, parse and preload route CSS and JS so downloads
+        // overlap with the cover animation instead of waiting for it.
+        var parsedDocPromise = fetchDocument(key).then(function (text) {
             var doc = parseDocument(text);
             if (!doc) throw new Error('unparseable');
             if (isHomeDocument(doc)) throw new Error('home-entry');
+            preloadRouteAssets(doc);
+            return doc;
+        });
+        return Promise.all([coverPromise, parsedDocPromise]).then(function (results) {
+            var doc = results[1];
             // The cue promises a client-side swap, and only here is the swap
             // known to be possible; the reload fallback must not start it.
             window.dispatchEvent(new CustomEvent('page:transition-start'));

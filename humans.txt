@@ -2,10 +2,10 @@
 Developer: Jay Patel
 Site: https://jayptl.me/
 Contact: hello@jayptl.me
-Role: Software Developer / UI-UX / Creative Direction
+Role: Software Engineer: Full-Stack, Mobile and Applied AI
 
 /* SITE */
-Last-Updated: 2026-11-19
+Last-Updated: 2026-12-14
 Standards: HTML5, CSS3, ES6
 Hosting: Render
 Generator: Hand-crafted code (no framework)

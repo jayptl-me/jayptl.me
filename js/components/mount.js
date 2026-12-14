@@ -21,92 +21,139 @@
 (function () {
     'use strict';
 
-    if (window.Mount) return;
+    const w = window;
+    const d = document;
+    if (w.Mount) return;
 
-    var registry = {};      // name -> definition
-    var live = [];          // { el, name, state }
-    var mounted = new WeakMap(); // el -> { name: true }
+    const registry = {};
+    const lazy = {};
+    const pending = {};
+    let live = [];
+    const mounted = new WeakMap();
 
-    function isReady() {
-        return document.readyState !== 'loading';
-    }
+    const isReady = () => d.readyState[0] !== 'l';
+    const isLocal = (s) => typeof s === 'string' && /^\/[^/]/.test(s);
+    const selectorFor = (name, def) => def?.selector || `[data-component~="${name}"]`;
+    const qsa = (root, sel) => {
+        try { return (root || d).querySelectorAll(sel); } catch { return []; }
+    };
 
-    function safe(fn, a, b) {
-        if (typeof fn !== 'function') return undefined;
-        try {
-            return fn(a, b);
-        } catch (e) {
-            if (window.console && typeof console.error === 'function') console.error('[mount]', e);
-            return undefined;
-        }
-    }
+    const safe = (fn, a, b) => {
+        if (typeof fn !== 'function') return;
+        try { return fn(a, b); } catch (e) { w.console?.error?.('[mount]', e); }
+    };
 
-    function selectorFor(name, def) {
-        return def.selector || '[data-component~="' + name + '"]';
-    }
+    const loadScript = (src) => {
+        if (!isLocal(src)) return null;
+        return pending[src] || (pending[src] = new Promise((res, rej) => {
+            const s = d.createElement('script');
+            s.src = src;
+            s.async = false;
+            s.onload = () => res(src);
+            s.onerror = () => {
+                delete pending[src];
+                s.remove();
+                rej();
+            };
+            (d.head || d.documentElement).appendChild(s);
+        })).catch(() => {});
+    };
 
-    function sweep() {
-        live = live.filter(function (rec) {
-            if (rec.el.isConnected) return true;
-            var def = registry[rec.name];
-            if (def) safe(def.unmount, rec.el, rec.state);
-            var flags = mounted.get(rec.el);
-            if (flags) delete flags[rec.name];
+    const sweep = () => {
+        live = live.filter((rec) => {
+            if (rec.e.isConnected) return true;
+            const def = registry[rec.n];
+            if (def) safe(def.unmount, rec.e, rec.s);
+            const flags = mounted.get(rec.e);
+            if (flags) delete flags[rec.n];
             return false;
         });
-    }
+        for (const name in lazy) {
+            const entry = lazy[name];
+            for (const el of entry.s) {
+                if (!el.isConnected) {
+                    entry.o?.unobserve(el);
+                    entry.s.delete(el);
+                }
+            }
+        }
+    };
 
-    function mountOne(name, root) {
-        var def = registry[name];
+    const observeLazy = (name, root) => {
+        const entry = lazy[name];
+        if (!entry || registry[name]) return;
+        const hosts = qsa(root, entry.q);
+        if (!hosts.length) return;
+        if (!w.IntersectionObserver) {
+            loadScript(entry.u);
+            return;
+        }
+        entry.o ||= new w.IntersectionObserver((entries) => {
+            if (entries.some((e) => e.isIntersecting)) loadScript(entry.u);
+        }, { rootMargin: entry.m });
+        for (const el of hosts) {
+            if (!entry.s.has(el)) {
+                entry.s.add(el);
+                entry.o.observe(el);
+            }
+        }
+    };
+
+    const mountOne = (name, root) => {
+        const def = registry[name];
         if (!def) return;
         if (def.global) {
-            if (!def._mounted) {
-                def._mounted = true;
-                safe(def.mount, document);
-            } else if (root === document) {
-                safe(def.refresh, document);
+            if (!def._m) {
+                def._m = true;
+                safe(def.mount, d);
+            } else if (root === d) {
+                safe(def.refresh, d);
             }
             return;
         }
-        var hosts;
-        try {
-            hosts = (root || document).querySelectorAll(selectorFor(name, def));
-        } catch {
-            return;
-        }
-        for (var i = 0; i < hosts.length; i++) {
-            var el = hosts[i];
-            var flags = mounted.get(el);
-            if (flags && flags[name]) continue;
-            if (!flags) {
-                flags = {};
-                mounted.set(el, flags);
-            }
+        for (const el of qsa(root, selectorFor(name, def))) {
+            let flags = mounted.get(el);
+            if (flags?.[name]) continue;
+            if (!flags) mounted.set(el, (flags = {}));
             flags[name] = true;
-            live.push({ el: el, name: name, state: safe(def.mount, el) });
+            live.push({ e: el, n: name, s: safe(def.mount, el) });
         }
-    }
-
-    function scan(root) {
-        sweep();
-        Object.keys(registry).forEach(function (name) {
-            mountOne(name, root || document);
-        });
-    }
-
-    function register(name, def) {
-        if (!name || !def || registry[name]) return;
-        registry[name] = def;
-        if (isReady()) mountOne(name, document);
-    }
-
-    if (!isReady()) {
-        document.addEventListener('DOMContentLoaded', function () { scan(document); });
-    }
-    window.addEventListener('page:ready', function () { scan(document); });
-
-    window.Mount = {
-        register: register,
-        scan: scan
     };
+
+    const scan = (root) => {
+        sweep();
+        const target = root || d;
+        for (const name in registry) mountOne(name, target);
+        for (const name in lazy) observeLazy(name, target);
+    };
+
+    const register = (name, def) => {
+        if (!name || !def || registry[name]) return;
+        const entry = lazy[name];
+        if (entry) {
+            entry.o?.disconnect();
+            entry.s.clear();
+            delete lazy[name];
+        }
+        registry[name] = def;
+        if (isReady()) mountOne(name, d);
+    };
+
+    const registerLazy = (name, src, opts) => {
+        if (!name || !isLocal(src) || registry[name] || lazy[name]) return;
+        lazy[name] = {
+            u: src,
+            q: selectorFor(name, opts),
+            m: opts?.rootMargin || '300px 0px',
+            o: null,
+            s: new Set()
+        };
+        if (isReady()) observeLazy(name, d);
+    };
+
+    if (!isReady()) d.addEventListener('DOMContentLoaded', () => scan(d));
+    w.addEventListener('page:ready', () => scan(d));
+
+    window.Mount = { register, registerLazy, scan };
+    registerLazy('footer-landscape', '/js/components/footer-landscape.js');
 })();

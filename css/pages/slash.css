@@ -296,7 +296,7 @@ input:disabled + .day-pill {
 .book-label textarea {
     min-height: 48px;
     padding: var(--space-2) var(--space-4);
-    border: 1px solid var(--sf-border);
+    border: 1px solid var(--theme-text-muted);
     border-radius: 10px;
     background: var(--theme-bg);
     color: var(--sf-text);

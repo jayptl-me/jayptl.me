@@ -652,10 +652,11 @@ async function validate() {
   }
 }
 
-const PRIMARY_PAGE_TYPES = new Set(['ProfilePage', 'Article', 'CollectionPage', 'WebPage']);
+const PRIMARY_PAGE_TYPES = new Set(['ProfilePage', 'Article', 'CollectionPage', 'WebPage', 'ContactPage']);
 const ALLOWED_OG_TYPES = {
   Article: ['article'],
   WebPage: ['website'],
+  ContactPage: ['website'],
   CollectionPage: ['website'],
   ProfilePage: ['profile', 'website']
 };
@@ -687,6 +688,51 @@ function extractOgTypes(html) {
   return values;
 }
 
+function extractRelMeLinks(html) {
+  const links = [];
+  for (const match of html.matchAll(/<link\b[^>]*>/gi)) {
+    const tag = match[0];
+    if (!/\brel\s*=\s*(?:["']me["']|me(?=[\s/>]))/i.test(tag)) continue;
+    const hrefMatch = tag.match(/\bhref\s*=\s*(?:["']([^"']+)["']|([^\s"'>]+))/i);
+    const href = (hrefMatch?.[1] || hrefMatch?.[2] || '').trim();
+    if (href) links.push(href);
+  }
+  return links;
+}
+
+function extractJsonLdEntities(html) {
+  const entities = [];
+  const rawBlocks = [...html.matchAll(/<script\b[^>]*\btype\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
+  for (const match of rawBlocks) {
+    try {
+      const parsed = JSON.parse(match[1]);
+      if (Array.isArray(parsed['@graph'])) {
+        for (const node of parsed['@graph']) {
+          if (node && typeof node === 'object') entities.push(node);
+        }
+      } else if (parsed && typeof parsed === 'object') {
+        entities.push(parsed);
+      }
+    } catch {
+      // Malformed blocks are reported during full validation.
+    }
+  }
+  return entities;
+}
+
+function extractPrimaryPerson(entities, primary = null) {
+  if (primary && primary.mainEntity && typeof primary.mainEntity === 'object') {
+    if (primary.mainEntity['@type'] === 'Person') return primary.mainEntity;
+    if (typeof primary.mainEntity['@id'] === 'string') {
+      const linked = entities.find(
+        (node) => node['@type'] === 'Person' && node['@id'] === primary.mainEntity['@id']
+      );
+      if (linked) return linked;
+    }
+  }
+  return entities.find((node) => node['@type'] === 'Person') || null;
+}
+
 function isInlinePerson(node) {
   return Boolean(
     node &&
@@ -698,7 +744,10 @@ function isInlinePerson(node) {
   );
 }
 
-function validateHtmlStructuredData(html, { loc = null, lastmod = null, label = 'page' } = {}) {
+function validateHtmlStructuredData(
+  html,
+  { loc = null, lastmod = null, label = 'page', expectedSameAs = null, expectedPersonKeys = null } = {}
+) {
   const errors = [];
   const rawBlocks = [...html.matchAll(/<script\b[^>]*\btype\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
 
@@ -755,19 +804,69 @@ function validateHtmlStructuredData(html, { loc = null, lastmod = null, label = 
     errors.push(`${label}: ${type} missing inLanguage`);
   }
 
-  if (type === 'WebPage') {
-    if (typeof primary.name !== 'string' || !primary.name) errors.push(`${label}: WebPage missing name`);
-    if (!primary.isPartOf || !primary.isPartOf['@id']) errors.push(`${label}: WebPage missing isPartOf.@id`);
-    if (!primary.about || !primary.about['@id']) errors.push(`${label}: WebPage missing about.@id`);
+  if (type === 'WebPage' || type === 'ContactPage') {
+    if (typeof primary.name !== 'string' || !primary.name) errors.push(`${label}: ${type} missing name`);
+    if (!primary.isPartOf || !primary.isPartOf['@id']) errors.push(`${label}: ${type} missing isPartOf.@id`);
+    if (!primary.about || !primary.about['@id']) errors.push(`${label}: ${type} missing about.@id`);
   } else if (type === 'CollectionPage') {
     if (typeof primary.name !== 'string' || !primary.name) errors.push(`${label}: CollectionPage missing name`);
     if (!primary.isPartOf || !primary.isPartOf['@id']) errors.push(`${label}: CollectionPage missing isPartOf.@id`);
     if (!primary.mainEntity || typeof primary.mainEntity !== 'object') errors.push(`${label}: CollectionPage missing mainEntity`);
   } else if (type === 'ProfilePage') {
     if (typeof primary.name !== 'string' || !primary.name) errors.push(`${label}: ProfilePage missing name`);
+    if (!primary.isPartOf || !primary.isPartOf['@id']) errors.push(`${label}: ProfilePage missing isPartOf.@id`);
+    if (typeof primary['@id'] === 'string' && !primary['@id'].endsWith('#profilepage')) {
+      errors.push(`${label}: ProfilePage @id "${primary['@id']}" must end with #profilepage`);
+    }
     if (!primary.mainEntity || typeof primary.mainEntity !== 'object') errors.push(`${label}: ProfilePage missing mainEntity`);
     if (typeof primary.dateModified !== 'string' || !ISO_DATE_RE.test(primary.dateModified)) {
       errors.push(`${label}: ProfilePage missing valid ISO dateModified`);
+    }
+
+    const person = extractPrimaryPerson(entities, primary);
+    if (!person) {
+      errors.push(`${label}: ProfilePage missing inline Person entity`);
+    } else {
+      if (typeof person.description !== 'string' || !person.description) {
+        errors.push(`${label}: Person missing description`);
+      }
+      if (!Array.isArray(person.knowsAbout) || person.knowsAbout.length === 0) {
+        errors.push(`${label}: Person missing knowsAbout`);
+      }
+      if (!Array.isArray(person.sameAs) || person.sameAs.length === 0) {
+        errors.push(`${label}: Person missing sameAs`);
+      }
+
+      const relMe = expectedSameAs ?? (() => {
+        const inlineRelMe = extractRelMeLinks(html);
+        return inlineRelMe.length > 0 ? inlineRelMe : null;
+      })();
+
+      if (Array.isArray(relMe) && relMe.length > 0 && Array.isArray(person.sameAs)) {
+        const actualSet = new Set(person.sameAs);
+        const expectedSet = new Set(relMe);
+        const missing = [...expectedSet].filter((url) => !actualSet.has(url));
+        const extra = [...actualSet].filter((url) => !expectedSet.has(url));
+        if (missing.length > 0) {
+          errors.push(`${label}: Person sameAs missing rel="me" URL(s): ${missing.join(', ')}`);
+        }
+        if (extra.length > 0) {
+          errors.push(`${label}: Person sameAs has unexpected URL(s) not in rel="me": ${extra.join(', ')}`);
+        }
+      }
+
+      if (Array.isArray(expectedPersonKeys) && expectedPersonKeys.length > 0) {
+        const actualKeys = new Set(Object.keys(person));
+        const expectedKeySet = new Set(expectedPersonKeys);
+        const missingKeys = [...expectedKeySet].filter((k) => !actualKeys.has(k));
+        const extraKeys = [...actualKeys].filter((k) => !expectedKeySet.has(k));
+        if (missingKeys.length > 0) {
+          errors.push(`${label}: Person missing key(s): ${missingKeys.join(', ')}`);
+        }
+        if (extraKeys.length > 0) {
+          errors.push(`${label}: Person has unexpected key(s): ${extraKeys.join(', ')}`);
+        }
+      }
     }
   } else if (type === 'Article') {
     if (typeof primary.headline !== 'string' || !primary.headline) errors.push(`${label}: Article missing headline`);
@@ -785,8 +884,60 @@ function validateHtmlStructuredData(html, { loc = null, lastmod = null, label = 
       errors.push(`${label}: Article publisher must be an inline Person with @type, @id, name, and url`);
     }
     if (!primary.isPartOf || !primary.isPartOf['@id']) errors.push(`${label}: Article missing isPartOf.@id`);
-    if (typeof primary.mainEntityOfPage !== 'string' || !primary.mainEntityOfPage) {
-      errors.push(`${label}: Article missing mainEntityOfPage`);
+    if (
+      !primary.mainEntityOfPage ||
+      typeof primary.mainEntityOfPage !== 'object' ||
+      primary.mainEntityOfPage['@type'] !== 'WebPage' ||
+      typeof primary.mainEntityOfPage['@id'] !== 'string' ||
+      !primary.mainEntityOfPage['@id']
+    ) {
+      errors.push(`${label}: Article mainEntityOfPage must be a WebPage object with @type "WebPage" and @id`);
+    } else if (loc && primary.mainEntityOfPage['@id'] !== loc) {
+      errors.push(`${label}: Article mainEntityOfPage.@id "${primary.mainEntityOfPage['@id']}" does not match sitemap loc "${loc}"`);
+    }
+  }
+
+  let routePath = null;
+  if (loc) {
+    try {
+      routePath = new URL(loc).pathname.replace(/\/+$/, '') || '/';
+    } catch {
+      routePath = null;
+    }
+  }
+  const requiresProjectsBreadcrumb = routePath === '/projects' || (routePath !== null && routePath.startsWith('/projects/'));
+  const breadcrumb = entities.find((node) => node['@type'] === 'BreadcrumbList');
+  if (requiresProjectsBreadcrumb && !breadcrumb) {
+    errors.push(`${label}: missing BreadcrumbList for ${routePath}`);
+  }
+  if (breadcrumb) {
+    const items = breadcrumb.itemListElement;
+    const minItems = routePath && routePath.startsWith('/projects/') ? 3 : 2;
+    if (!Array.isArray(items) || items.length < minItems) {
+      errors.push(`${label}: BreadcrumbList must have at least ${minItems} itemListElement entries`);
+    } else {
+      for (let i = 0; i < items.length; i += 1) {
+        const item = items[i];
+        if (
+          !item ||
+          typeof item !== 'object' ||
+          item['@type'] !== 'ListItem' ||
+          item.position !== i + 1 ||
+          typeof item.name !== 'string' || !item.name ||
+          typeof item.item !== 'string' || !item.item
+        ) {
+          errors.push(`${label}: BreadcrumbList item #${i + 1} must be a ListItem with position ${i + 1}, name, and item`);
+        }
+      }
+      if (items[0]?.item !== 'https://jayptl.me/') {
+        errors.push(`${label}: BreadcrumbList first item must point to "https://jayptl.me/"`);
+      }
+      if (routePath && routePath.startsWith('/projects/') && items[1]?.item !== 'https://jayptl.me/projects') {
+        errors.push(`${label}: BreadcrumbList second item must point to "https://jayptl.me/projects"`);
+      }
+      if (loc && items[items.length - 1]?.item !== loc) {
+        errors.push(`${label}: BreadcrumbList last item "${items[items.length - 1]?.item}" does not match "${loc}"`);
+      }
     }
   }
 
@@ -817,6 +968,17 @@ function checkStructuredData(distDir) {
     return { count: 0, errors: ['sitemap.xml contains no <url> entries'] };
   }
 
+  let expectedSameAs = null;
+  let expectedPersonKeys = null;
+  const indexPath = path.join(distDir, 'index.html');
+  if (fsSync.existsSync(indexPath)) {
+    const indexHtml = fsSync.readFileSync(indexPath, 'utf8');
+    const relMe = extractRelMeLinks(indexHtml);
+    if (relMe.length > 0) expectedSameAs = relMe;
+    const indexPerson = extractPrimaryPerson(extractJsonLdEntities(indexHtml));
+    if (indexPerson) expectedPersonKeys = Object.keys(indexPerson);
+  }
+
   const errors = [];
   for (const { loc, lastmod } of entries) {
     let pathname = '/';
@@ -837,7 +999,9 @@ function checkStructuredData(distDir) {
     errors.push(...validateHtmlStructuredData(html, {
       loc,
       lastmod,
-      label: relPath.split(path.sep).join('/')
+      label: relPath.split(path.sep).join('/'),
+      expectedSameAs,
+      expectedPersonKeys
     }));
   }
 
@@ -853,6 +1017,9 @@ module.exports = {
   validate,
   checkInlineScriptHashes,
   parseSitemapEntries,
+  extractRelMeLinks,
+  extractJsonLdEntities,
+  extractPrimaryPerson,
   validateHtmlStructuredData,
   checkStructuredData
 };

@@ -364,6 +364,12 @@
     document.head.appendChild(script);
   }
 
+  function focusSkipTarget(target) {
+    if (!target) return;
+    if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+    try { target.focus({ preventScroll: true }); } catch { }
+  }
+
   // Keyboard-only "Skip to content" link, shown on focus. Resolves <main>
   // at click time because the page router swaps it between pages.
   function insertSkipLink() {
@@ -374,11 +380,36 @@
     link.href = '#main-content';
     link.textContent = 'Skip to content';
     link.addEventListener('click', (e) => {
-      const main = document.querySelector('main');
+      const main = document.getElementById('main-content') || document.querySelector('main');
       if (!main) return;
       e.preventDefault();
-      if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1');
-      try { main.focus({ preventScroll: true }); } catch { }
+      const overlay = document.querySelector('.text-reveal-container');
+      if (overlay && !overlay.classList.contains('released')) {
+        const target = document.getElementById('intro') || main;
+        const comp = window.scrollRevealComponent;
+        if (comp && typeof comp.releaseToTarget === 'function') {
+          let focused = false;
+          const onReleased = () => {
+            if (focused) return;
+            focused = true;
+            focusSkipTarget(target);
+          };
+          comp.releaseToTarget(target, { onComplete: onReleased });
+          if (overlay.classList.contains('released')) {
+            onReleased();
+          } else if (typeof MutationObserver === 'function') {
+            const mo = new MutationObserver(() => {
+              if (overlay.classList.contains('released')) {
+                mo.disconnect();
+                onReleased();
+              }
+            });
+            mo.observe(overlay, { attributes: true, attributeFilter: ['class'] });
+          }
+          return;
+        }
+      }
+      focusSkipTarget(main);
       main.scrollIntoView({ block: 'start' });
     });
     document.body.insertAdjacentElement('afterbegin', link);
@@ -386,9 +417,6 @@
 
   function setNavbarAccessibility(nav, visible) {
     if (!nav) return;
-    // The skip link follows the navbar: hidden while the home stepper owns the screen.
-    const skip = document.getElementById('skipToContent');
-    if (skip) skip.hidden = !visible;
     if (visible) {
       nav.classList.add('visible');
       nav.removeAttribute('aria-hidden');

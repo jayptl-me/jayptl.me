@@ -124,8 +124,14 @@ async function validateHTML() {
     { path: 'pages/colophon.html', name: 'colophon.html' },
     { path: 'pages/changelog.html', name: 'changelog.html' },
     { path: 'pages/ai.html', name: 'ai.html' },
+    { path: 'pages/resume.html', name: 'resume.html' },
     { path: 'pages/404.html', name: '404.html' },
-    { path: 'pages/500.html', name: '500.html' }
+    { path: 'pages/500.html', name: '500.html' },
+    { path: 'pages/projects/index.html', name: 'projects/index.html' },
+    { path: 'pages/projects/aviz-health.html', name: 'projects/aviz-health.html' },
+    { path: 'pages/projects/genuinest.html', name: 'projects/genuinest.html' },
+    { path: 'pages/projects/vini-tini.html', name: 'projects/vini-tini.html' },
+    { path: 'pages/projects/swalook.html', name: 'projects/swalook.html' }
   ];
   
   for (const file of htmlFiles) {
@@ -154,6 +160,16 @@ async function validateHTML() {
         if (!content.includes('<body')) {
           config.errors.push(`${file.name}: Missing <body> tag`);
           log.error(`${file.name}: Missing <body> tag`);
+        }
+
+        // Accessibility validation: skip link target must exist on <main>
+        const mainTags = content.match(/<main\b[^>]*>/gi) || [];
+        if (
+          mainTags.length !== 1 ||
+          !/\bid=(?:"main-content"|'main-content'|main-content)(?=[\s>])/i.test(mainTags[0])
+        ) {
+          config.errors.push(`${file.name}: Missing <main id="main-content">`);
+          log.error(`${file.name}: Missing <main id="main-content">`);
         }
         
         // SEO validation

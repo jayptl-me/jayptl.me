@@ -1039,12 +1039,22 @@ class ScrollRevealComponent {
         });
     }
 
-    // Programmatic release targeting an anchor element (e.g. from nav clicks)
-    releaseToTarget(targetElement) {
+    // Programmatic release targeting an anchor element (e.g. from nav or skip-link clicks)
+    releaseToTarget(targetElement, options) {
+        const onComplete = typeof options === 'function'
+            ? options
+            : (options && typeof options.onComplete === 'function' ? options.onComplete : null);
+        const reduceMotion = Boolean(
+            (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ||
+            (document.documentElement && document.documentElement.getAttribute('data-motion') === 'reduce')
+        );
+        const scrollBehavior = reduceMotion ? 'auto' : 'smooth';
+
         if (!this.container || this.container.classList.contains('released')) {
             if (targetElement) {
-                targetElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                targetElement.scrollIntoView({ behavior: scrollBehavior, block: 'start' });
             }
+            if (onComplete) onComplete();
             return;
         }
 
@@ -1063,21 +1073,38 @@ class ScrollRevealComponent {
         if (this.bottomHint) this.bottomHint.classList.add('hidden');
         this.hideStepper();
 
-        const onFinish = () => {
+        const finishTarget = () => {
             if (targetElement) {
-                setTimeout(() => {
-                    targetElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }, 50);
+                targetElement.scrollIntoView({ behavior: scrollBehavior, block: 'start' });
+            }
+            if (onComplete) onComplete();
+        };
+
+        const onFinish = () => {
+            if (reduceMotion) {
+                finishTarget();
+            } else {
+                setTimeout(finishTarget, 50);
             }
         };
 
-        const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const tmode = document.body.getAttribute('data-transition') || 'pixels';
 
-        if (!reduceMotion && tmode === 'pixels' && window.PixelSwap) {
+        if (reduceMotion) {
+            const currentItem = this.items && this.items[this.currentIndex];
+            if (currentItem) this.hideItem(currentItem);
+            this.container.classList.remove('releasing');
+            this.container.classList.add('released');
+            this.container.style.display = 'none';
+            this._releasing = false;
+            this.hasReleased = true;
+            this.unlockBodyScroll();
+            this.enableNaturalScrolling();
+            onFinish();
+        } else if (tmode === 'pixels' && window.PixelSwap) {
             this.releaseWithPixels(onFinish);
         } else {
-            const currentItem = this.items[this.currentIndex];
+            const currentItem = this.items && this.items[this.currentIndex];
             if (currentItem) this.hideItem(currentItem);
             this.container.classList.add('releasing');
             if (window.SoundManager) window.SoundManager.playStepperExit();

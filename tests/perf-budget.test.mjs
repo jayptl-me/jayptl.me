@@ -12,11 +12,18 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const { MEDIA_CEILING, MEDIA_WARN } = require('../scripts/perf-budget.js');
+const { FAIL, MEDIA_CEILING, MEDIA_WARN } = require('../scripts/perf-budget.js');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const script = path.join(root, 'scripts/perf-budget.js');
-const PAGES = ['index.html', 'projects/index.html', 'about/index.html', 'projects/aviz-health/index.html'];
+const PAGES = [
+  'index.html',
+  'projects/index.html',
+  'about/index.html',
+  'projects/aviz-health/index.html',
+  'design-system/index.html',
+  'resume/index.html'
+];
 
 function fakeDist(mediaBytes) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'perf-budget-'));
@@ -159,4 +166,35 @@ test('perf budget: missing font preload, unknown preloaded font, or missing fall
   const r3 = run(noMetric);
   assert.equal(r3.code, 1, r3.out);
   assert.match(r3.out, /missing size-adjust descriptor/);
+});
+
+test('perf budget: local JS request cap allows 2 scripts and fails when per-page bundling is reverted', (t) => {
+  assert.equal(FAIL.jsRequests, 2);
+
+  const passing = fakeDist(0);
+  t.after(() => fs.rmSync(passing, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(passing, 'dist/js/b.js'), '');
+  fs.writeFileSync(
+    path.join(passing, 'dist/design-system/index.html'),
+    '<link rel="stylesheet" href="/css/a.css"><script defer src="/js/a.js"></script><script defer src="/js/b.js"></script>'
+  );
+  const ok = run(passing);
+  assert.equal(ok.code, 0, ok.out);
+  assert.match(ok.out, /PERF_BUDGET_PASS/);
+
+  const reverted = fakeDist(0);
+  t.after(() => fs.rmSync(reverted, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(reverted, 'dist/js/b.js'), '');
+  fs.writeFileSync(path.join(reverted, 'dist/js/c.js'), '');
+  fs.writeFileSync(
+    path.join(reverted, 'dist/resume/index.html'),
+    '<link rel="stylesheet" href="/css/a.css">' +
+    '<script defer src="/js/a.js"></script>' +
+    '<script defer src="/js/b.js"></script>' +
+    '<script defer src="/js/c.js"></script>'
+  );
+  const failResult = run(reverted);
+  assert.equal(failResult.code, 1, 'reverting per-page bundling (3+ local JS scripts) must fail perf-budget');
+  assert.match(failResult.out, /\[FAIL\] resume: 3 local JS requests over 2/);
+  assert.match(failResult.out, /PERF_BUDGET_FAIL/);
 });

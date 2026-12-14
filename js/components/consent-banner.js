@@ -27,7 +27,6 @@ class ConsentBanner {
         this.consentBannerKey = 'consent-banner-shown';
         this.consentData = this.getStoredConsent();
         this.banner = null;
-        this._focusTimer = null;
         this.gaLoaded = Boolean(window.__gaLoaded);
 
         this.init();
@@ -78,18 +77,12 @@ class ConsentBanner {
     }
 
     createSettingsDialog() {
-        // Cancel any pending focus timer from a prior open
-        if (this._focusTimer) {
-            clearTimeout(this._focusTimer);
-            this._focusTimer = null;
-        }
-
-        // Remove existing dialog if any, releasing its focus trap first so
-        // no disconnected entry lingers under the new top.
+        // Remove existing dialog if any, releasing its focus trap and restoring
+        // focus to the original opener first so the replacement captures it.
         const existingDialog = document.getElementById('consent-settings-dialog');
         if (existingDialog) {
             if (window.DialogFocus) {
-                window.DialogFocus.deactivate(false, existingDialog);
+                window.DialogFocus.deactivate(true, existingDialog);
             }
             existingDialog.remove();
         }
@@ -282,7 +275,8 @@ class ConsentBanner {
 
         if (window.DialogFocus) {
             window.DialogFocus.activate(dialog, {
-                onClose: () => this.closeSettingsDialog()
+                onClose: () => this.closeSettingsDialog(),
+                initialFocus: switchBtn
             });
         } else {
             // Degraded fallback (helper absent): Escape still dismisses.
@@ -293,18 +287,8 @@ class ConsentBanner {
                 }
             };
             document.addEventListener('keydown', this._fallbackKeydown);
+            switchBtn.focus();
         }
-
-        // Focus the dialog, unless focus has since moved into another dialog
-        // (e.g. the command deck opened inside the 100ms window).
-        this._focusTimer = setTimeout(() => {
-            this._focusTimer = null;
-            if (!dialog.isConnected) return;
-            if (window.DialogFocus && !window.DialogFocus.isActive(dialog)) return;
-            const active = document.activeElement;
-            if (active && active !== document.body && !dialog.contains(active)) return;
-            dialog.querySelector('.consent-switch')?.focus();
-        }, 100);
 
         // Initialize switch visual state
         const switchEl = document.getElementById('analyticsSwitch');
@@ -321,10 +305,6 @@ class ConsentBanner {
     }
 
     closeSettingsDialog() {
-        if (this._focusTimer) {
-            clearTimeout(this._focusTimer);
-            this._focusTimer = null;
-        }
         const dialog = document.getElementById('consent-settings-dialog');
         if (dialog) {
             // Reset cursor state before removing dialog
@@ -437,35 +417,30 @@ For questions about data handling, you can contact me through the portfolio cont
     }
 
     showConfirmation(message) {
-        // Create a temporary notification
+        // Create an accessible status notification
         const notification = document.createElement('div');
-        notification.style.cssText = `
-            position: fixed;
-            top: 80px;
-            right: 20px;
-            background: var(--theme-primary);
-            color: white;
-            padding: 12px 16px;
-            border-radius: 8px;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-            z-index: 45;
-            font-size: 14px;
-            max-width: 300px;
-            transform: translateX(100%);
-            transition: transform 0.3s ease;
-        `;
-        notification.textContent = message;
+        notification.className = 'consent-confirmation-toast';
+        notification.setAttribute('role', 'status');
+        notification.setAttribute('aria-live', 'polite');
+        notification.setAttribute('aria-atomic', 'true');
 
         document.body.appendChild(notification);
 
-        // Animate in
-        setTimeout(() => {
-            notification.style.transform = 'translateX(0)';
-        }, 100);
+        // Populate text on the next frame so screen readers register the live region first
+        const reveal = () => {
+            if (!notification.isConnected) return;
+            notification.textContent = message;
+            notification.classList.add('is-visible');
+        };
+        if (typeof window.requestAnimationFrame === 'function') {
+            window.requestAnimationFrame(reveal);
+        } else {
+            setTimeout(reveal, 0);
+        }
 
         // Remove after delay
         setTimeout(() => {
-            notification.style.transform = 'translateX(100%)';
+            notification.classList.remove('is-visible');
             setTimeout(() => {
                 if (notification.parentNode) {
                     notification.parentNode.removeChild(notification);

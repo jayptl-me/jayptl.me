@@ -118,6 +118,56 @@ test('consent status badge, negative control: old --primary-700 pairing fails 4.
   assert.ok(darkOld < 4.5, `expected old dark contrast < 4.5:1, got ${darkOld.toFixed(2)}:1`);
 });
 
+test('consent off-state switch and confirmation toast: token pairs pass WCAG 2.2 contrast in light and dark themes', () => {
+  const themeCss = read('css/base/theme.css');
+  const varsCss = read('css/base/variables.css');
+  const bannerCss = read('css/components/consent-banner.css');
+
+  // Verify off-state switch and toast rules use semantic tokens
+  const allBodies = (css, selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return [...css.matchAll(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`, 'g'))].map((m) => m[1]).join('\n');
+  };
+  const switchRule = allBodies(bannerCss, '.consent-switch');
+  const handleRule = allBodies(bannerCss, '.consent-switch .switch-handle');
+  const toastRule = allBodies(bannerCss, '.consent-confirmation-toast');
+  assert.match(switchRule, /border:\s*1px solid var\(--theme-text-muted\)/);
+  assert.match(handleRule, /background:\s*var\(--theme-text-muted\)/);
+  assert.match(toastRule, /background:\s*var\(--theme-primary\)/);
+  assert.match(toastRule, /color:\s*var\(--theme-text-inverse\)/);
+  assert.match(toastRule, /z-index:\s*var\(--z-notification\)/);
+
+  // Resolve light/dark tokens
+  const white = varsCss.match(/--white:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
+  const neutral100 = varsCss.match(/--neutral-100:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
+  const neutral800 = varsCss.match(/--neutral-800:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
+  const neutral900 = varsCss.match(/--neutral-900:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
+  const primary800 = varsCss.match(/--primary-800:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
+  const accent400 = varsCss.match(/--accent-400:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
+  const mutedLight = themeCss.match(/:root\s*\{[\s\S]*?--theme-text-muted:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
+  const mutedDark = themeCss.match(/html\[data-theme="dark"\][\s\S]*?--theme-text-muted:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
+
+  assert.ok(white && neutral100 && neutral800 && neutral900 && primary800 && accent400 && mutedLight && mutedDark);
+
+  // Off-state switch non-text contrast (SC 1.4.11 >= 3.0:1)
+  const lightBorderVsRow = contrastRatio(mutedLight, neutral100);
+  const lightHandleVsTrack = contrastRatio(mutedLight, white);
+  const darkBorderVsRow = contrastRatio(mutedDark, neutral800);
+  const darkHandleVsTrack = contrastRatio(mutedDark, neutral900);
+
+  assert.ok(lightBorderVsRow >= 3.0, `light switch border-vs-row expected >= 3.0:1, got ${lightBorderVsRow.toFixed(2)}:1`);
+  assert.ok(lightHandleVsTrack >= 3.0, `light switch handle-vs-track expected >= 3.0:1, got ${lightHandleVsTrack.toFixed(2)}:1`);
+  assert.ok(darkBorderVsRow >= 3.0, `dark switch border-vs-row expected >= 3.0:1, got ${darkBorderVsRow.toFixed(2)}:1`);
+  assert.ok(darkHandleVsTrack >= 3.0, `dark switch handle-vs-track expected >= 3.0:1, got ${darkHandleVsTrack.toFixed(2)}:1`);
+
+  // Confirmation toast text contrast (SC 1.4.3 >= 4.5:1)
+  const lightToast = contrastRatio(white, primary800);
+  const darkToast = contrastRatio(neutral900, accent400);
+
+  assert.ok(lightToast >= 4.5, `light toast contrast expected >= 4.5:1, got ${lightToast.toFixed(2)}:1`);
+  assert.ok(darkToast >= 4.5, `dark toast contrast expected >= 4.5:1, got ${darkToast.toFixed(2)}:1`);
+});
+
 function findFreePort() {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
@@ -225,12 +275,27 @@ JS = """
   const cs = getComputedStyle(el);
   const fg = parseColor(cs.color);
   const bg = effectiveBg(el);
-  const l1 = Math.max(lum(fg), lum(bg));
-  const l2 = Math.min(lum(fg), lum(bg));
+  function ratio(a, b) {
+    const l1 = Math.max(lum(a), lum(b));
+    const l2 = Math.min(lum(a), lum(b));
+    return Number(((l1 + 0.05) / (l2 + 0.05)).toFixed(2));
+  }
+  const sw = document.querySelector('#consent-settings-dialog #analyticsSwitch');
+  const row = document.querySelector('#consent-settings-dialog .consent-toggle-row');
+  const handle = sw ? sw.querySelector('.switch-handle') : null;
+  const swCs = sw ? getComputedStyle(sw) : null;
+  const handleCs = handle ? getComputedStyle(handle) : null;
+  const toast = document.querySelector('.consent-confirmation-toast');
+  const toastCs = toast ? getComputedStyle(toast) : null;
   return {
     text: el.textContent.trim(),
     color: cs.color,
-    ratio: Number(((l1 + 0.05) / (l2 + 0.05)).toFixed(2))
+    ratio: ratio(fg, bg),
+    switchBorderRatio: sw && row ? ratio(parseColor(swCs.borderColor), effectiveBg(row)) : null,
+    switchHandleRatio: sw && handle ? ratio(parseColor(handleCs.backgroundColor), effectiveBg(sw)) : null,
+    toastRatio: toast ? ratio(parseColor(toastCs.color), parseColor(toastCs.backgroundColor)) : null,
+    toastRole: toast ? toast.getAttribute('role') : null,
+    toastLive: toast ? toast.getAttribute('aria-live') : null,
   };
 }
 """
@@ -249,6 +314,8 @@ with sync_playwright() as p:
             page.evaluate(f"document.documentElement.setAttribute('data-theme', '{override}')")
         page.click('#privacySettingsBtn')
         page.wait_for_selector('#consent-settings-dialog .consent-status-value.not-set', state='visible')
+        page.evaluate("window.consentBanner.showConfirmation('Analytics disabled.')")
+        page.wait_for_selector('.consent-confirmation-toast.is-visible', state='visible')
         out[name] = page.evaluate(JS)
         ctx.close()
     browser.close()
@@ -259,7 +326,12 @@ print(json.dumps(out))
     for (const [mode, info] of Object.entries(res)) {
       assert.ok(info, `${mode}: .consent-status-value.not-set not found`);
       assert.equal(info.text, 'Not set');
-      assert.ok(info.ratio >= 4.5, `${mode}: expected contrast >= 4.5:1, got ${info.ratio}:1 (${info.color})`);
+      assert.ok(info.ratio >= 4.5, `${mode}: expected badge contrast >= 4.5:1, got ${info.ratio}:1 (${info.color})`);
+      assert.ok(info.switchBorderRatio >= 3.0, `${mode}: expected off-state switch border contrast >= 3.0:1, got ${info.switchBorderRatio}:1`);
+      assert.ok(info.switchHandleRatio >= 3.0, `${mode}: expected off-state switch handle contrast >= 3.0:1, got ${info.switchHandleRatio}:1`);
+      assert.ok(info.toastRatio >= 4.5, `${mode}: expected toast contrast >= 4.5:1, got ${info.toastRatio}:1`);
+      assert.equal(info.toastRole, 'status', `${mode}: toast must have role="status"`);
+      assert.equal(info.toastLive, 'polite', `${mode}: toast must have aria-live="polite"`);
     }
   } finally {
     server.kill('SIGTERM');

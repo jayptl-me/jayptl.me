@@ -494,6 +494,8 @@ test('consent settings dialog: sets type=button on close, traps focus, and retur
   window.consentBanner.showConsentSettings();
   let dialog = document.getElementById('consent-settings-dialog');
   assert.ok(dialog);
+  const switchBtn = dialog.querySelector('#analyticsSwitch');
+  assert.equal(document.activeElement, switchBtn, 'opening dialog synchronously focuses #analyticsSwitch');
   const closeBtn = dialog.querySelector('.consent-settings-dialog-close');
   assert.equal(closeBtn.getAttribute('type'), 'button');
   const privacyLink = dialog.querySelector('a[href="/privacy"]');
@@ -546,8 +548,9 @@ test('consent settings dialog: reopening while open or closing within 100ms does
   // stack; reopening must neither add listeners nor stack a stale entry.
   assert.equal(window.DialogFocus.isActive(secondDialog), true, 'new dialog is the active top after reopen');
   assert.equal(window.DialogFocus.isActive(firstDialog), false, 'replaced dialog released its trap entry');
+  assert.equal(document.activeElement, secondDialog.querySelector('#analyticsSwitch'), 'reopened dialog focuses its switch');
 
-  // Close within 100ms (before the 100ms focus timer fires)
+  // Close immediately after reopen
   window.consentBanner.closeSettingsDialog();
   assert.equal(window.DialogFocus.isActive(secondDialog), false, 'close releases the dialog trap entry');
   assert.equal(document.activeElement, trigger, 'focus returns to original trigger even after reopen');
@@ -631,8 +634,26 @@ test('dialogs: degrade safely without throwing when window.DialogFocus is absent
   window.consentBanner.showConsentSettings();
   const dialog = document.getElementById('consent-settings-dialog');
   assert.ok(dialog, 'consent dialog built without DialogFocus');
+  assert.equal(document.activeElement, dialog.querySelector('#analyticsSwitch'), 'fallback synchronously focuses #analyticsSwitch');
   dialog.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   assert.equal(document.getElementById('consent-settings-dialog'), null, 'fallback Escape closes the consent dialog');
+});
+
+test('consent settings dialog: showConfirmation renders accessible status live region and populates message on next frame', () => {
+  const { window, document, flush } = makeWindow({ url: 'https://jayptl.me/privacy' });
+  run(window, 'js/components/consent-banner.js');
+
+  window.consentBanner.showConfirmation('Analytics disabled.');
+  const toast = document.querySelector('.consent-confirmation-toast');
+  assert.ok(toast, 'confirmation toast element is appended');
+  assert.equal(toast.getAttribute('role'), 'status');
+  assert.equal(toast.getAttribute('aria-live'), 'polite');
+  assert.equal(toast.getAttribute('aria-atomic'), 'true');
+  assert.equal(toast.textContent, '', 'live region is appended empty before text is populated');
+
+  flush();
+  assert.equal(toast.textContent, 'Analytics disabled.');
+  assert.equal(toast.classList.contains('is-visible'), true);
 });
 
 test('consent settings dialog: focus timer does not steal focus when a second dialog opens within 100ms', async () => {

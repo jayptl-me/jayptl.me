@@ -51,6 +51,10 @@ export function fakeRedis() {
         return n;
       }
       case 'HGET': return (hashes.get(a[0]) || new Map()).get(a[1]) ?? null;
+      case 'HMGET': {
+        const h = hashes.get(a[0]) || new Map();
+        return a.slice(1).map((f) => (h.has(f) ? h.get(f) : null));
+      }
       case 'HEXISTS': return (hashes.get(a[0]) || new Map()).has(a[1]) ? 1 : 0;
       case 'HLEN': return (hashes.get(a[0]) || new Map()).size;
       case 'HSET': {

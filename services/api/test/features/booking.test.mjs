@@ -553,6 +553,311 @@ test('POST /v1/cancel during an in-flight freeBusy refresh prevents stale data f
   await t.close();
 });
 
+test('GET /v1/slots coalesces booking window reads, reuses warm cache across ranges, and keeps Cache-Control: no-store', async () => {
+  const t = await boot();
+  const seedStore = require('../../src/core/store.js').createStore(t.redis, { keepDays: 30 });
+  const bookedSlot = Date.parse('2026-09-28T05:30:00Z'); // 11:00 IST Monday
+  const tuesdaySlot = Date.parse('2026-09-29T05:30:00Z'); // 11:00 IST Tuesday
+  await seedStore.saveBooking({
+    id: 'bk-mon', eventId: 'evt-mon', name: 'Mon', email: 'mon@example.com', note: '',
+    start: bookedSlot, end: bookedSlot + 15 * 60000
+  }, 'h-mon');
+  await seedStore.saveBooking({
+    id: 'bk-tue', eventId: 'evt-tue', name: 'Tue', email: 'tue@example.com', note: '',
+    start: tuesdaySlot, end: tuesdaySlot + 15 * 60000
+  }, 'h-tue');
+
+  const commands = [];
+  const origCommand = t.redis.command.bind(t.redis);
+  const origPipeline = t.redis.pipeline.bind(t.redis);
+  t.redis.command = async (args) => {
+    commands.push(args);
+    if (args[0] === 'ZRANGEBYSCORE') await new Promise((r) => setTimeout(r, 40));
+    return origCommand(args);
+  };
+  t.redis.pipeline = async (list) => {
+    commands.push(...list);
+    return origPipeline(list);
+  };
+
+  const beforeBurst = t.redis.calls;
+  const burst = await Promise.all(
+    Array.from({ length: 10 }, (_, i) =>
+      t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28', { ip: `203.0.113.${i + 60}` })
+    )
+  );
+  assert.equal(t.redis.calls - beforeBurst, 2, '10 concurrent requests share 1 ZRANGEBYSCORE + 1 HMGET pipeline');
+  assert.ok(commands.every((c) => c[0] !== 'HGETALL'), 'GET /v1/slots never issues HGETALL');
+  assert.ok(commands.some((c) => c[0] === 'HMGET'), 'GET /v1/slots reads booking windows via HMGET');
+  for (const r of burst) {
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(r.body, burst[0].body);
+    assert.ok(!r.body.slots.includes(new Date(bookedSlot).toISOString()), 'Monday booking blocks its slot');
+  }
+
+  // Different from/to range within TTL makes 0 Redis calls and still blocks Tuesday's booking.
+  const beforeWarm = t.redis.calls;
+  const tuesday = await t.call('GET', '/v1/slots?from=2026-09-29&to=2026-09-29');
+  assert.equal(tuesday.status, 200);
+  assert.equal(tuesday.headers.get('cache-control'), 'no-store');
+  assert.equal(t.redis.calls - beforeWarm, 0, 'warm cache serves a different range with 0 Redis calls');
+  assert.ok(!tuesday.body.slots.includes(new Date(tuesdaySlot).toISOString()), 'Tuesday booking blocks its slot');
+  assert.notDeepEqual(tuesday.body.slots, burst[0].body.slots);
+  await t.close();
+});
+
+test('bookingsCache expires after TTL and recovers cleanly after Redis errors', async () => {
+  const t = await boot();
+  assert.equal((await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28')).status, 200);
+  const callsAfterWarm = t.redis.calls;
+
+  // Within TTL: cached.
+  t.setNow(MON_0830_IST + BUSY_TTL_MS - 1000);
+  assert.equal((await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28')).status, 200);
+  assert.equal(t.redis.calls, callsAfterWarm, 'no Redis call within TTL');
+
+  // Past TTL: Redis failure returns 500 without caching the error or blocking retries.
+  t.setNow(MON_0830_IST + BUSY_TTL_MS + 1000);
+  const origCommand = t.redis.command.bind(t.redis);
+  let shouldFail = true;
+  t.redis.command = async (args) => {
+    if (shouldFail && args[0] === 'ZRANGEBYSCORE') throw new Error('redis down');
+    return origCommand(args);
+  };
+
+  const failed = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28');
+  assert.equal(failed.status, 500);
+  assert.deepEqual([failed.body.error, failed.body.message], ['server_error', 'Something went wrong']);
+
+  // Once Redis recovers, next request refreshes and populates cache.
+  shouldFail = false;
+  const recovered = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28');
+  assert.equal(recovered.status, 200);
+  assert.ok(recovered.body.slots.length > 0);
+  const callsAfterRecovery = t.redis.calls;
+  assert.equal((await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28')).status, 200);
+  assert.equal(t.redis.calls, callsAfterRecovery, 'cache populated after recovery');
+  await t.close();
+});
+
+test('POST /v1/book invalidates bookingsCache immediately and blocks stale in-flight refreshes', async () => {
+  const t = await boot();
+  const initial = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  const [slotA, , slotB] = initial.body.slots;
+
+  // Immediate invalidation: booking slotA hides it on the next GET /v1/slots within TTL.
+  const bookedA = await t.call('POST', '/v1/book', {
+    body: { name: 'Booker', email: 'booker@example.com', slot: slotA, company: '', elapsed: 5000 }
+  });
+  assert.equal(bookedA.status, 200);
+  const afterBook = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  assert.equal(afterBook.status, 200);
+  assert.ok(!afterBook.body.slots.includes(slotA), 'newly booked slot disappears immediately within TTL');
+
+  // Stale in-flight refresh guard: expire cache, pause refreshBookings before slotB is saved,
+  // book slotB while refresh is in flight, then release the stale refresh.
+  t.setNow(MON_0830_IST + BUSY_TTL_MS + 1000);
+  let enteredRead;
+  const started = new Promise((r) => { enteredRead = r; });
+  let releaseRead;
+  const gate = new Promise((r) => { releaseRead = r; });
+  const origCommand = t.redis.command.bind(t.redis);
+  let paused = false;
+  t.redis.command = async (args) => {
+    if (!paused && args[0] === 'ZRANGEBYSCORE') {
+      paused = true;
+      const res = await origCommand(args);
+      enteredRead();
+      await gate;
+      return res;
+    }
+    return origCommand(args);
+  };
+
+  const staleReq = t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  await started;
+
+  const bookedB = await t.call('POST', '/v1/book', {
+    body: { name: 'Race', email: 'race@example.com', slot: slotB, company: '', elapsed: 5000 }
+  });
+  assert.equal(bookedB.status, 200);
+
+  releaseRead();
+  assert.equal((await staleReq).status, 200);
+
+  const fresh = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  assert.equal(fresh.status, 200);
+  assert.ok(!fresh.body.slots.includes(slotB), 'stale in-flight refresh did not overwrite post-book invalidation');
+  await t.close();
+});
+
+test('POST /v1/cancel invalidates bookingsCache immediately and blocks stale in-flight refreshes', async () => {
+  const t = await boot();
+  const initial = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  const [slotA, , slotB] = initial.body.slots;
+
+  const bookedA = await t.call('POST', '/v1/book', {
+    body: { name: 'CancelA', email: 'cancela@example.com', slot: slotA, company: '', elapsed: 5000 }
+  });
+  const bookedB = await t.call('POST', '/v1/book', {
+    body: { name: 'CancelB', email: 'cancelb@example.com', slot: slotB, company: '', elapsed: 5000 }
+  });
+  // Warm bookingsCache with both slots taken (Google freeBusy stays empty so only bookingsCache blocks them).
+  const warm = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  assert.ok(!warm.body.slots.includes(slotA) && !warm.body.slots.includes(slotB));
+
+  // Immediate invalidation on cancel.
+  assert.equal((await t.call('POST', '/v1/cancel', { body: { token: bookedA.body.cancelToken } })).status, 200);
+  const afterCancelA = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  assert.ok(afterCancelA.body.slots.includes(slotA), 'cancelled slot reappears immediately within TTL');
+
+  // Stale in-flight refresh guard on cancel.
+  t.setNow(MON_0830_IST + BUSY_TTL_MS + 1000);
+  let enteredRead;
+  const started = new Promise((r) => { enteredRead = r; });
+  let releaseRead;
+  const gate = new Promise((r) => { releaseRead = r; });
+  const origCommand = t.redis.command.bind(t.redis);
+  let paused = false;
+  t.redis.command = async (args) => {
+    if (!paused && args[0] === 'ZRANGEBYSCORE') {
+      paused = true;
+      const res = await origCommand(args);
+      enteredRead();
+      await gate;
+      return res;
+    }
+    return origCommand(args);
+  };
+
+  const staleReq = t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  await started;
+
+  assert.equal((await t.call('POST', '/v1/cancel', { body: { token: bookedB.body.cancelToken } })).status, 200);
+  releaseRead();
+  assert.equal((await staleReq).status, 200);
+
+  const fresh = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  assert.ok(fresh.body.slots.includes(slotB), 'stale in-flight refresh did not overwrite post-cancel invalidation');
+  await t.close();
+});
+
+test('calendar sync release invalidates bookingsCache immediately and blocks stale in-flight refreshes', async () => {
+  const t = await boot();
+  const initial = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  const [slotA, , slotB] = initial.body.slots;
+
+  await t.call('POST', '/v1/book', {
+    body: { name: 'SyncA', email: 'synca@example.com', slot: slotA, company: '', elapsed: 5000 }
+  });
+  await t.call('POST', '/v1/book', {
+    body: { name: 'SyncB', email: 'syncb@example.com', slot: slotB, company: '', elapsed: 5000 }
+  });
+  const [evtA, evtB] = [...t.google.events.values()];
+
+  // Warm bookingsCache (Google freeBusy stays empty so only bookingsCache blocks the slots).
+  const warm = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  assert.ok(!warm.body.slots.includes(slotA) && !warm.body.slots.includes(slotB));
+
+  // First sync releases evtA and invalidates bookingsCache immediately.
+  evtA.declined = true;
+  const tick1 = await t.call('POST', '/v1/tick', { token: 'tick-secret' });
+  assert.equal(tick1.body.released, 1);
+  const afterSync1 = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  assert.ok(afterSync1.body.slots.includes(slotA), 'sync-released slot reappears immediately within TTL');
+
+  // Advance past SYNC_EVERY_MS (10 min) and BUSY_TTL_MS so both sync and cache refresh run.
+  t.setNow(MON_0830_IST + 11 * 60000);
+  let enteredRead;
+  const started = new Promise((r) => { enteredRead = r; });
+  let releaseRead;
+  const gate = new Promise((r) => { releaseRead = r; });
+  const origCommand = t.redis.command.bind(t.redis);
+  let paused = false;
+  t.redis.command = async (args) => {
+    if (!paused && args[0] === 'ZRANGEBYSCORE') {
+      paused = true;
+      const res = await origCommand(args);
+      enteredRead();
+      await gate;
+      return res;
+    }
+    return origCommand(args);
+  };
+
+  const staleReq = t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  await started;
+
+  evtB.declined = true;
+  const tick2 = await t.call('POST', '/v1/tick', { token: 'tick-secret' });
+  assert.equal(tick2.body.released, 1);
+
+  releaseRead();
+  assert.equal((await staleReq).status, 200);
+
+  const fresh = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');
+  assert.ok(fresh.body.slots.includes(slotB), 'stale in-flight refresh did not overwrite post-sync invalidation');
+  await t.close();
+});
+
+test('benchmark: 10-request burst plus 10 warm requests over 40 seeded bookings uses 2 Redis round trips and 41 commands', async () => {
+  const t = await boot();
+  const seedStore = require('../../src/core/store.js').createStore(t.redis, { keepDays: 30 });
+  // Seed 40 bookings spread across 10 weekdays (4 per day) within the 14-day horizon.
+  let seeded = 0;
+  for (let day = 0; day < 14 && seeded < 40; day++) {
+    const base = MON_0830_IST + day * DAY_MS + 2 * 3600000;
+    const dow = new Date(base).getUTCDay();
+    if (dow === 0 || dow === 6) continue;
+    for (let slot = 0; slot < 4 && seeded < 40; slot++) {
+      const start = base + slot * 3600000;
+      await seedStore.saveBooking({
+        id: `seed-${seeded}`,
+        eventId: `evt-${seeded}`,
+        name: `Guest ${seeded}`,
+        email: `guest${seeded}@example.com`,
+        note: 'Benchmark booking',
+        start,
+        end: start + 15 * 60000
+      }, `hash-${seeded}`);
+      seeded++;
+    }
+  }
+  assert.equal(seeded, 40);
+
+  let totalCommands = 0;
+  const origCommand = t.redis.command.bind(t.redis);
+  const origPipeline = t.redis.pipeline.bind(t.redis);
+  t.redis.command = async (args) => {
+    totalCommands += 1;
+    if (args[0] === 'ZRANGEBYSCORE') await new Promise((r) => setTimeout(r, 20));
+    return origCommand(args);
+  };
+  t.redis.pipeline = async (list) => {
+    totalCommands += list.length;
+    return origPipeline(list);
+  };
+
+  const callsBefore = t.redis.calls;
+  const burst = await Promise.all(
+    Array.from({ length: 10 }, (_, i) =>
+      t.call('GET', '/v1/slots?from=2026-09-28&to=2026-10-11', { ip: `203.0.113.${i + 80}` })
+    )
+  );
+  for (const r of burst) assert.equal(r.status, 200);
+
+  for (let i = 0; i < 10; i++) {
+    const r = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-10-11', { ip: `203.0.113.${i + 100}` });
+    assert.equal(r.status, 200);
+  }
+
+  const roundTrips = t.redis.calls - callsBefore;
+  assert.equal(roundTrips, 2, `expected 2 Redis round trips (down from 40), got ${roundTrips}`);
+  assert.equal(totalCommands, 41, `expected 41 total Redis commands (1 ZRANGEBYSCORE + 40 HMGET, down from 820), got ${totalCommands}`);
+  await t.close();
+});
+
 /* ---- slots.js unit tests ------------------------------------------------ */
 
 test('slots handle DST spring-forward and fall-back transitions accurately', () => {

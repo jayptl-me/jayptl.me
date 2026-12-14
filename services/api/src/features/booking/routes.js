@@ -64,12 +64,21 @@ function createBooking(ctx) {
   let busyCache = { at: 0, value: null };
   let busyInflight = null;
   let busyGeneration = 0;
+  let bookingsCache = { at: 0, value: null };
+  let bookingsInflight = null;
+  let bookingsGeneration = 0;
   const emailKey = (email) => keyedHash(email, config.tokenSecret);
 
   function invalidateBusyCache() {
     busyCache = { at: 0, value: null };
     busyGeneration++;
     busyInflight = null;
+  }
+
+  function invalidateBookingsCache() {
+    bookingsCache = { at: 0, value: null };
+    bookingsGeneration++;
+    bookingsInflight = null;
   }
 
   async function refreshBusy(gen) {
@@ -95,6 +104,30 @@ function createBooking(ctx) {
       busyInflight = p;
     }
     return busyInflight;
+  }
+
+  async function refreshBookings(gen) {
+    const t = now();
+    const value = await store.bookingWindowsBetween(
+      t - 2 * DAY_MS,
+      t + (config.booking.horizonDays + 2) * DAY_MS
+    );
+    if (gen === bookingsGeneration) bookingsCache = { at: now(), value };
+    return value;
+  }
+
+  function cachedBookings() {
+    if (bookingsCache.value !== null && now() - bookingsCache.at < BUSY_TTL_MS) {
+      return Promise.resolve(bookingsCache.value);
+    }
+    if (!bookingsInflight) {
+      const gen = bookingsGeneration;
+      const p = refreshBookings(gen).finally(() => {
+        if (bookingsInflight === p) bookingsInflight = null;
+      });
+      bookingsInflight = p;
+    }
+    return bookingsInflight;
   }
 
   /**
@@ -125,10 +158,13 @@ function createBooking(ctx) {
 
   async function computeSlots(fromMs, toMs, { live = false } = {}) {
     const rules = config.booking;
-    const [busy, ours] = await Promise.all([
+    const [busy, rawOurs] = await Promise.all([
       live ? google.busy(fromMs, toMs, rules.timeZone) : cachedBusy(),
-      store.bookingsBetween(fromMs - DAY_MS, toMs + DAY_MS)
+      live ? store.bookingWindowsBetween(fromMs - DAY_MS, toMs + DAY_MS) : cachedBookings()
     ]);
+    const ours = live
+      ? rawOurs
+      : rawOurs.filter((b) => b.start >= fromMs - DAY_MS && b.start <= toMs + DAY_MS);
     // Our own bookings block their slots at once, even before the
     // calendar's free/busy reflects the new event.
     return openSlots(rules, {
@@ -156,7 +192,10 @@ function createBooking(ctx) {
         result.errors++;
       }
     });
-    if (result.released > releasedBefore) invalidateBusyCache();
+    if (result.released > releasedBefore) {
+      invalidateBusyCache();
+      invalidateBookingsCache();
+    }
   }
 
   /**
@@ -264,6 +303,7 @@ function createBooking(ctx) {
             await google.deleteEvent(event.id).catch((err) => log('orphan event cleanup failed', err.message));
             throw e;
           }
+          invalidateBookingsCache();
           return {
             start: new Date(slotMs).toISOString(),
             end: new Date(slotMs + len).toISOString(),
@@ -285,6 +325,7 @@ function createBooking(ctx) {
         await google.deleteEvent(b.eventId);
         await store.deleteBooking(b, emailKey(b.email));
         invalidateBusyCache();
+        invalidateBookingsCache();
         return { ok: true };
       }
     }

@@ -807,6 +807,7 @@ function validateHtmlStructuredData(html, { loc = null, lastmod = null, label = 
 
 function checkStructuredData(distDir) {
   const fsSync = require('fs');
+  const { collectIndexableRoutes, normalizeRoutePath } = require('./sync-metadata-dates');
   const sitemapPath = path.join(distDir, 'sitemap.xml');
   if (!fsSync.existsSync(sitemapPath)) {
     return { count: 0, errors: ['sitemap.xml missing in dist/'] };
@@ -818,6 +819,7 @@ function checkStructuredData(distDir) {
   }
 
   const errors = [];
+  const sitemapRoutes = new Set();
   for (const { loc, lastmod } of entries) {
     let pathname = '/';
     try {
@@ -826,6 +828,7 @@ function checkStructuredData(distDir) {
       errors.push(`Invalid sitemap URL: ${loc}`);
       continue;
     }
+    sitemapRoutes.add(normalizeRoutePath(pathname));
     const slug = pathname.replace(/^\/+|\/+$/g, '');
     const relPath = slug ? path.join(slug, 'index.html') : 'index.html';
     const fullPath = path.join(distDir, relPath);
@@ -839,6 +842,17 @@ function checkStructuredData(distDir) {
       lastmod,
       label: relPath.split(path.sep).join('/')
     }));
+  }
+
+  // Reverse route parity: every indexable HTML page under pages/ (excluding
+  // 404.html and 500.html) must be listed in sitemap.xml.
+  for (const route of collectIndexableRoutes(distDir)) {
+    if (route.sourceRel === 'index.html') continue;
+    if (!sitemapRoutes.has(route.routePath)) {
+      errors.push(
+        `${route.sourceRel}: indexable page (${route.routePath}) is missing from sitemap.xml (add <loc>${route.loc}</loc>)`
+      );
+    }
   }
 
   return { count: entries.length, errors };

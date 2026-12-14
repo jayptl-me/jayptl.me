@@ -4,7 +4,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const {
+  discoverHtmlFiles,
+  validateHeadMetadata,
+  validateWebManifest,
+  validateHumansTxt
+} = require('../scripts/validate.js');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist');
@@ -321,6 +330,78 @@ test('page titles carry the brand token for name-based search', () => {
     const title = read(page).match(/<title>(.*?)<\/title>/)[1];
     assert.ok(/jayptl\.me/.test(title), `${page} title mentions jayptl.me`);
   }
+});
+
+/* ---------------- shared head metadata & brand parity ------------------- */
+
+test('all 19 HTML pages emit identical shared head metadata and omit meta name="title"', () => {
+  const htmlFiles = discoverHtmlFiles(dist);
+  assert.equal(htmlFiles.length, 19, `expected 19 HTML files in dist/, found ${htmlFiles.length}`);
+
+  const problems = [];
+  for (const rel of htmlFiles) {
+    problems.push(...validateHeadMetadata(read(rel), rel));
+  }
+  assert.deepEqual(problems, []);
+});
+
+test('site.webmanifest and humans.txt match canonical role positioning without stale terms', () => {
+  const resume = JSON.parse(read('assets/resumes/resume.json'));
+  const canonicalRole = resume.basics.label;
+
+  const manifestRaw = read('site.webmanifest');
+  assert.deepEqual(validateWebManifest(manifestRaw), []);
+  assert.ok(manifestRaw.includes(canonicalRole), 'site.webmanifest matches resume.json canonical role');
+
+  const humansRaw = read('humans.txt');
+  assert.deepEqual(validateHumansTxt(humansRaw), []);
+  assert.ok(humansRaw.includes(canonicalRole), 'humans.txt matches resume.json canonical role');
+});
+
+test('head metadata parity, negative controls: missing shared tags and meta name="title" are rejected', () => {
+  const minimal = `<!DOCTYPE html><html lang="en"><head>
+    <title>Test</title>
+    <meta name="title" content="Test | Software Developer & Designer">
+    <meta property="og:site_name" content="Jay Patel Portfolio">
+  </head><body></body></html>`;
+  const errors = validateHeadMetadata(minimal, 'negative.html');
+  assert.ok(errors.some((e) => /manifest/.test(e)), 'rejects missing manifest');
+  assert.ok(errors.some((e) => /sitemap/.test(e)), 'rejects missing sitemap');
+  assert.ok(errors.some((e) => /og:site_name/.test(e)), 'rejects wrong og:site_name');
+  assert.ok(errors.some((e) => /light theme-color/.test(e)), 'rejects missing light theme-color');
+  assert.ok(errors.some((e) => /dark theme-color/.test(e)), 'rejects missing dark theme-color');
+  assert.ok(errors.some((e) => /meta name="title"/.test(e)), 'rejects non-standard meta name="title"');
+});
+
+test('brand metadata, negative controls: stale role terms and off-palette manifest colors are rejected', () => {
+  const staleManifest = JSON.stringify({
+    name: 'Jay Patel Portfolio',
+    description: "Jay Patel's portfolio showcasing software development, UI/UX, creative direction, and projects.",
+    background_color: '#000000',
+    theme_color: '#2196f3'
+  });
+  const manifestErrors = validateWebManifest(staleManifest);
+  assert.ok(manifestErrors.some((e) => /name must be/.test(e)), 'rejects conflicting manifest name');
+  assert.ok(manifestErrors.some((e) => /description must include/.test(e)), 'rejects missing canonical role');
+  assert.ok(manifestErrors.some((e) => /stale role/.test(e)), 'rejects stale role terms in manifest');
+  assert.ok(manifestErrors.some((e) => /theme_color/.test(e)), 'rejects off-palette theme_color');
+
+  const staleHumans = [
+    '/* ME */',
+    'Developer: Jay Patel',
+    'Role: Software Developer / UI-UX / Creative Direction',
+    'Last-Updated: not-a-date'
+  ].join('\n');
+  const humansErrors = validateHumansTxt(staleHumans);
+  assert.ok(humansErrors.some((e) => /Role must be/.test(e)), 'rejects non-canonical Role');
+  assert.ok(humansErrors.some((e) => /stale role/.test(e)), 'rejects stale role terms in humans.txt');
+  assert.ok(humansErrors.some((e) => /Last-Updated/.test(e)), 'rejects invalid Last-Updated date');
+
+  const designerCopy = 'Role: Software Developer & Designer\nLast-Updated: 2026-12-14\n';
+  assert.ok(
+    validateHumansTxt(designerCopy).some((e) => /stale role/.test(e)),
+    'rejects Software Developer & Designer'
+  );
 });
 
 /* ------------------- static hosting clean URL routes ------------------- */

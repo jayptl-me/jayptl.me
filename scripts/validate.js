@@ -104,6 +104,36 @@ async function validateRequiredFiles() {
       log.warn(`Optional file not found: ${file.name}`);
     }
   }
+
+  // Validate site.webmanifest content
+  const manifestPath = path.join(config.distDir, 'site.webmanifest');
+  if (await fileExists(manifestPath)) {
+    const raw = await fs.readFile(manifestPath, 'utf8');
+    const manifestErrors = validateWebManifest(raw);
+    if (manifestErrors.length > 0) {
+      for (const err of manifestErrors) {
+        config.errors.push(err);
+        log.error(err);
+      }
+    } else {
+      log.success('site.webmanifest: canonical name, role, and palette verified');
+    }
+  }
+
+  // Validate humans.txt content
+  const humansPath = path.join(config.distDir, 'humans.txt');
+  if (await fileExists(humansPath)) {
+    const raw = await fs.readFile(humansPath, 'utf8');
+    const humansErrors = validateHumansTxt(raw);
+    if (humansErrors.length > 0) {
+      for (const err of humansErrors) {
+        config.errors.push(err);
+        log.error(err);
+      }
+    } else {
+      log.success('humans.txt: canonical role and ISO date verified');
+    }
+  }
 }
 
 /**
@@ -112,76 +142,77 @@ async function validateRequiredFiles() {
 async function validateHTML() {
   log.info('Validating HTML files...');
   
-  const htmlFiles = [
-    { path: 'index.html', name: 'index.html' },
-    { path: 'pages/about.html', name: 'about.html' },
-    { path: 'pages/privacy.html', name: 'privacy.html' },
-    { path: 'pages/design-system.html', name: 'design-system.html' },
-    { path: 'pages/contact.html', name: 'contact.html' },
-    { path: 'pages/book.html', name: 'book.html' },
-    { path: 'pages/now.html', name: 'now.html' },
-    { path: 'pages/uses.html', name: 'uses.html' },
-    { path: 'pages/colophon.html', name: 'colophon.html' },
-    { path: 'pages/changelog.html', name: 'changelog.html' },
-    { path: 'pages/ai.html', name: 'ai.html' },
-    { path: 'pages/404.html', name: '404.html' },
-    { path: 'pages/500.html', name: '500.html' }
-  ];
-  
-  for (const file of htmlFiles) {
-    const filePath = path.join(config.distDir, file.path);
-    
+  const discovered = discoverHtmlFiles(config.distDir);
+  if (discovered.length === 0) {
+    config.errors.push('No HTML files discovered in dist/');
+    log.error('No HTML files discovered in dist/');
+    return;
+  }
+
+  for (const relPath of discovered) {
+    const filePath = path.join(config.distDir, relPath);
+    const name = relPath;
+
     if (await fileExists(filePath)) {
       try {
         const content = await fs.readFile(filePath, 'utf8');
         
         // Basic HTML validation
-        if (!content.includes('<!DOCTYPE html>')) {
-          config.warnings.push(`${file.name}: Missing DOCTYPE declaration`);
-          log.warn(`${file.name}: Missing DOCTYPE`);
+        if (!content.includes('<!DOCTYPE html>') && !content.includes('<!doctype html>')) {
+          config.warnings.push(`${name}: Missing DOCTYPE declaration`);
+          log.warn(`${name}: Missing DOCTYPE`);
         }
         
         if (!content.includes('<html')) {
-          config.errors.push(`${file.name}: Missing <html> tag`);
-          log.error(`${file.name}: Missing <html> tag`);
+          config.errors.push(`${name}: Missing <html> tag`);
+          log.error(`${name}: Missing <html> tag`);
         }
         
-        if (!content.includes('<head>')) {
-          config.errors.push(`${file.name}: Missing <head> tag`);
-          log.error(`${file.name}: Missing <head> tag`);
+        if (!/<head\b/i.test(content)) {
+          config.errors.push(`${name}: Missing <head> tag`);
+          log.error(`${name}: Missing <head> tag`);
         }
         
         if (!content.includes('<body')) {
-          config.errors.push(`${file.name}: Missing <body> tag`);
-          log.error(`${file.name}: Missing <body> tag`);
+          config.errors.push(`${name}: Missing <body> tag`);
+          log.error(`${name}: Missing <body> tag`);
         }
         
         // SEO validation
         if (!content.includes('<title>')) {
-          config.warnings.push(`${file.name}: Missing <title> tag`);
-          log.warn(`${file.name}: Missing <title> tag`);
+          config.warnings.push(`${name}: Missing <title> tag`);
+          log.warn(`${name}: Missing <title> tag`);
         }
         
-        if (!content.includes('name="description"')) {
-          config.warnings.push(`${file.name}: Missing meta description`);
-          log.warn(`${file.name}: Missing meta description`);
+        if (!/name\s*=\s*["']?description["']?/i.test(content)) {
+          config.warnings.push(`${name}: Missing meta description`);
+          log.warn(`${name}: Missing meta description`);
         }
         
         if (!content.includes('og:')) {
-          config.warnings.push(`${file.name}: Missing Open Graph tags`);
-          log.warn(`${file.name}: Missing Open Graph tags`);
+          config.warnings.push(`${name}: Missing Open Graph tags`);
+          log.warn(`${name}: Missing Open Graph tags`);
         }
         
         if (content.includes('<html') && !content.includes('lang=')) {
-          config.warnings.push(`${file.name}: Missing lang attribute on <html>`);
-          log.warn(`${file.name}: Missing lang attribute`);
+          config.warnings.push(`${name}: Missing lang attribute on <html>`);
+          log.warn(`${name}: Missing lang attribute`);
+        }
+
+        // Shared head metadata parity checks
+        const headErrors = validateHeadMetadata(content, name);
+        for (const err of headErrors) {
+          config.errors.push(err);
+          log.error(err);
         }
         
-        log.success(`Validated ${file.name}`);
+        if (headErrors.length === 0) {
+          log.success(`Validated ${name}`);
+        }
         
       } catch {
-        config.errors.push(`${file.name}: Failed to read file`);
-        log.error(`Failed to read ${file.name}`);
+        config.errors.push(`${name}: Failed to read file`);
+        log.error(`Failed to read ${name}`);
       }
     }
   }
@@ -660,6 +691,152 @@ const ALLOWED_OG_TYPES = {
   ProfilePage: ['profile', 'website']
 };
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const CANONICAL_SITE_NAME = 'Jay Patel';
+const CANONICAL_ROLE = 'Software Engineer: Full-Stack, Mobile and Applied AI';
+const ALLOWED_PALETTE_COLORS = new Set(['#ffffff', '#000000']);
+const STALE_ROLE_RE = /\b(?:Software Developer\s*&\s*Designer|UI[/-]UX|Creative Direction)\b/i;
+
+function discoverHtmlFiles(baseDir) {
+  const fsSync = require('fs');
+  const results = [];
+  if (fsSync.existsSync(path.join(baseDir, 'index.html'))) {
+    results.push('index.html');
+  }
+  const pagesDir = path.join(baseDir, 'pages');
+  if (fsSync.existsSync(pagesDir)) {
+    (function walk(dir) {
+      for (const entry of fsSync.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          walk(full);
+        } else if (entry.name.endsWith('.html')) {
+          results.push(path.relative(baseDir, full).split(path.sep).join('/'));
+        }
+      }
+    })(pagesDir);
+  }
+  return results.sort();
+}
+
+function parseTagAttributes(tag) {
+  const attrs = {};
+  const body = tag.replace(/^<\s*[a-zA-Z0-9-]+\s*/, '').replace(/\/?>$/, '');
+  const attrRe = /\b([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  for (const m of body.matchAll(attrRe)) {
+    const key = m[1].toLowerCase();
+    attrs[key] = m[2] ?? m[3] ?? m[4] ?? '';
+  }
+  return attrs;
+}
+
+function validateHeadMetadata(html, label = 'page') {
+  const errors = [];
+  const headMatch = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
+  const head = headMatch ? headMatch[1] : html;
+
+  const linkTags = [...head.matchAll(/<link\b[^>]*>/gi)].map((m) => parseTagAttributes(m[0]));
+  const metaTags = [...head.matchAll(/<meta\b[^>]*>/gi)].map((m) => parseTagAttributes(m[0]));
+
+  const hasManifest = linkTags.some(
+    (a) => (a.rel || '').toLowerCase() === 'manifest' && a.href === '/site.webmanifest'
+  );
+  if (!hasManifest) {
+    errors.push(`${label}: missing <link rel="manifest" href="/site.webmanifest">`);
+  }
+
+  const hasSitemap = linkTags.some(
+    (a) =>
+      (a.rel || '').toLowerCase() === 'sitemap' &&
+      (a.type || '').toLowerCase() === 'application/xml' &&
+      a.title === 'Sitemap' &&
+      a.href === '/sitemap.xml'
+  );
+  if (!hasSitemap) {
+    errors.push(`${label}: missing <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">`);
+  }
+
+  const ogSiteNames = metaTags.filter((a) => (a.property || '').toLowerCase() === 'og:site_name');
+  if (ogSiteNames.length !== 1) {
+    errors.push(`${label}: expected exactly 1 og:site_name meta tag, found ${ogSiteNames.length}`);
+  } else if (ogSiteNames[0].content !== CANONICAL_SITE_NAME) {
+    errors.push(`${label}: og:site_name must be "${CANONICAL_SITE_NAME}", found "${ogSiteNames[0].content}"`);
+  }
+
+  const themeColors = metaTags.filter((a) => (a.name || '').toLowerCase() === 'theme-color');
+  const hasLightTheme = themeColors.some(
+    (a) =>
+      (a.media || '').replace(/\s+/g, '').toLowerCase() === '(prefers-color-scheme:light)' &&
+      (a.content || '').toLowerCase() === '#ffffff'
+  );
+  if (!hasLightTheme) {
+    errors.push(`${label}: missing light theme-color (#ffffff) meta tag`);
+  }
+
+  const hasDarkTheme = themeColors.some(
+    (a) =>
+      (a.media || '').replace(/\s+/g, '').toLowerCase() === '(prefers-color-scheme:dark)' &&
+      (a.content || '').toLowerCase() === '#000000'
+  );
+  if (!hasDarkTheme) {
+    errors.push(`${label}: missing dark theme-color (#000000) meta tag`);
+  }
+
+  const hasMetaTitle = metaTags.some((a) => (a.name || '').toLowerCase() === 'title');
+  if (hasMetaTitle) {
+    errors.push(`${label}: contains non-standard <meta name="title"> tag`);
+  }
+
+  return errors;
+}
+
+function validateWebManifest(rawJson) {
+  const errors = [];
+  let manifest;
+  try {
+    manifest = JSON.parse(rawJson);
+  } catch (err) {
+    return [`site.webmanifest: does not parse as JSON (${err.message})`];
+  }
+
+  if (manifest.name !== CANONICAL_SITE_NAME) {
+    errors.push(`site.webmanifest: name must be "${CANONICAL_SITE_NAME}", found "${manifest.name}"`);
+  }
+  if (typeof manifest.description !== 'string' || !manifest.description.includes(CANONICAL_ROLE)) {
+    errors.push(`site.webmanifest: description must include "${CANONICAL_ROLE}"`);
+  }
+  if (STALE_ROLE_RE.test(rawJson)) {
+    errors.push('site.webmanifest: contains stale role terminology');
+  }
+  if (typeof manifest.theme_color !== 'string' || !ALLOWED_PALETTE_COLORS.has(manifest.theme_color.toLowerCase())) {
+    errors.push(`site.webmanifest: theme_color "${manifest.theme_color}" is not in the site palette (#ffffff or #000000)`);
+  }
+  if (typeof manifest.background_color !== 'string' || !ALLOWED_PALETTE_COLORS.has(manifest.background_color.toLowerCase())) {
+    errors.push(`site.webmanifest: background_color "${manifest.background_color}" is not in the site palette (#ffffff or #000000)`);
+  }
+
+  return errors;
+}
+
+function validateHumansTxt(content) {
+  const errors = [];
+  const roleMatch = content.match(/^Role:\s*(.+)$/m);
+  if (!roleMatch) {
+    errors.push('humans.txt: missing Role field');
+  } else if (roleMatch[1].trim() !== CANONICAL_ROLE) {
+    errors.push(`humans.txt: Role must be "${CANONICAL_ROLE}", found "${roleMatch[1].trim()}"`);
+  }
+
+  const updatedMatch = content.match(/^Last-Updated:\s*(.+)$/m);
+  if (!updatedMatch || !ISO_DATE_RE.test(updatedMatch[1].trim())) {
+    errors.push('humans.txt: Last-Updated must be a valid ISO date (YYYY-MM-DD)');
+  }
+
+  if (STALE_ROLE_RE.test(content)) {
+    errors.push('humans.txt: contains stale role terminology');
+  }
+
+  return errors;
+}
 
 function parseSitemapEntries(xml) {
   const entries = [];
@@ -852,6 +1029,10 @@ if (require.main === module) {
 module.exports = {
   validate,
   checkInlineScriptHashes,
+  discoverHtmlFiles,
+  validateHeadMetadata,
+  validateWebManifest,
+  validateHumansTxt,
   parseSitemapEntries,
   validateHtmlStructuredData,
   checkStructuredData

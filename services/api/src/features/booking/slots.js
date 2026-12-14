@@ -94,29 +94,62 @@ function parseWindow(text) {
 
 function collectCandidates(rules, fromMs, toMs, dayKeys) {
   const windows = rules.hours.map(parseWindow);
-  const seen = new Set();
   const step = rules.slotMinutes;
+  let minStart = Infinity;
+  let maxStart = -Infinity;
+  for (const w of windows) {
+    if (w.from + step <= w.to) {
+      if (w.from < minStart) minStart = w.from;
+      const last = w.from + Math.floor((w.to - step - w.from) / step) * step;
+      if (last > maxStart) maxStart = last;
+    }
+  }
+  if (minStart > maxStart) return [];
+
+  const seen = new Set();
   for (let t = fromMs - DAY_MS; t <= toMs + DAY_MS; t += DAY_MS) {
     const { y, m, d, weekday } = zonedDate(rules.timeZone, t);
     if (!rules.days.includes(weekday)) continue;
     const dateStr = dayKeys ? `${y}-${m}-${d}` : '';
-    for (const w of windows) {
-      for (let min = w.from; min + step <= w.to; min += step) {
-        const hh = Math.floor(min / 60);
-        const mm = min % 60;
-        if (dayKeys) {
-          const guess = Date.UTC(y, m - 1, d, hh, mm);
-          const off1 = zoneOffset(rules.timeZone, guess);
-          const first = guess - off1 * 60000;
-          const off2 = zoneOffset(rules.timeZone, first);
-          const start = guess - off2 * 60000;
+    const dayUtc = Date.UTC(y, m - 1, d);
+    // Probe 14h before earliest slot and 12h after latest slot to cover all
+    // IANA UTC offsets (UTC-12 to UTC+14). When both match, no transition
+    // occurs across any guess or shifted instant for this day.
+    const offLo = zoneOffset(rules.timeZone, dayUtc + minStart * 60000 - 14 * 3600000);
+    const offHi = zoneOffset(rules.timeZone, dayUtc + maxStart * 60000 + 12 * 3600000);
+    if (offLo === offHi) {
+      const offMs = offLo * 60000;
+      for (const w of windows) {
+        for (let min = w.from; min + step <= w.to; min += step) {
+          const start = dayUtc + min * 60000 - offMs;
           if (start >= fromMs && start < toMs && !seen.has(start)) {
             seen.add(start);
-            dayKeys.set(start, (off1 === off2 && hh >= 0 && hh < 24) ? dateStr : dayKey(rules.timeZone, start));
+            if (dayKeys) {
+              const hh = Math.floor(min / 60);
+              dayKeys.set(start, (hh >= 0 && hh < 24) ? dateStr : dayKey(rules.timeZone, start));
+            }
           }
-        } else {
-          const start = zonedToUtc(rules.timeZone, y, m, d, hh, mm);
-          if (start >= fromMs && start < toMs) seen.add(start);
+        }
+      }
+    } else {
+      for (const w of windows) {
+        for (let min = w.from; min + step <= w.to; min += step) {
+          const hh = Math.floor(min / 60);
+          const mm = min % 60;
+          if (dayKeys) {
+            const guess = Date.UTC(y, m - 1, d, hh, mm);
+            const off1 = zoneOffset(rules.timeZone, guess);
+            const first = guess - off1 * 60000;
+            const off2 = zoneOffset(rules.timeZone, first);
+            const start = guess - off2 * 60000;
+            if (start >= fromMs && start < toMs && !seen.has(start)) {
+              seen.add(start);
+              dayKeys.set(start, (off1 === off2 && hh >= 0 && hh < 24) ? dateStr : dayKey(rules.timeZone, start));
+            }
+          } else {
+            const start = zonedToUtc(rules.timeZone, y, m, d, hh, mm);
+            if (start >= fromMs && start < toMs) seen.add(start);
+          }
         }
       }
     }

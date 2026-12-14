@@ -15,16 +15,17 @@ const path = require('path');
 const SHELL_BUNDLE_URL = '/js/shell.bundle.js';
 const AUDIO_BUNDLE_URL = '/js/audio.bundle.js';
 
-// Five feature modules extracted from the eager shell bundle and hydrated on
-// demand by /js/components/shell-lazy.js. Their source <script defer> tags stay
-// in source HTML for local development and unit tests, and are stripped from
-// built HTML pages alongside SHELL_SCRIPTS.
+// Six feature modules extracted from the eager shell bundle and hydrated on
+// demand by /js/components/shell-lazy.js or /js/components/mount.js. Their
+// source <script defer> tags stay in source HTML for local development and
+// unit tests, and are stripped from built HTML pages alongside SHELL_SCRIPTS.
 const LAZY_SHELL_SCRIPTS = [
   '/js/components/consent-banner.js',
   '/js/components/sound-manager.js',
   '/js/components/audio-score.js',
   '/js/components/custom-cursor.js',
-  '/js/components/command-deck.js'
+  '/js/components/command-deck.js',
+  '/js/components/footer-landscape.js'
 ];
 
 // Secondary audio bundle loaded on demand when sound is enabled or hydrated
@@ -34,11 +35,11 @@ const AUDIO_SCRIPTS = [
   '/js/components/audio-score.js'
 ];
 
-// Deterministic dependency order for the 24 eager deferred shell scripts loaded
+// Deterministic dependency order for the 23 eager deferred shell scripts loaded
 // by every page. Notably, shell-lazy.js precedes analytics.js, audio-toggle.js,
-// doodle.js, talk-chip.js, and control-dock.js; mount.js precedes
-// footer-landscape.js and all other Mount-registered components; site-api.js
-// and digit-odometer.js precede view-counter.js.
+// doodle.js, talk-chip.js, and control-dock.js; mount.js precedes all eagerly
+// mounted components and registers footer-landscape.js lazily; site-api.js and
+// digit-odometer.js precede view-counter.js.
 const SHELL_SCRIPTS = [
   '/js/components/navbar.js',
   '/js/components/console-hello.js',
@@ -52,7 +53,6 @@ const SHELL_SCRIPTS = [
   '/js/components/audio-toggle.js',
   '/js/components/doodle.js',
   '/js/components/mount.js',
-  '/js/components/footer-landscape.js',
   '/js/components/arrive.js',
   '/js/components/ink-status.js',
   '/js/components/press-state.js',

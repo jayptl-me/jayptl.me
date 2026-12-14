@@ -88,6 +88,176 @@ test('mount: global chrome mounts once and refreshes on page:ready', () => {
   assert.equal(refreshes, 2);
 });
 
+test('mount: registerLazy makes zero requests before intersection, loads once on intersection, and mounts on register', () => {
+  const { window, document } = makeWindow();
+  document.body.innerHTML = '<footer><figure data-component="footer-landscape"></figure></footer>';
+
+  const observers = [];
+  window.IntersectionObserver = class {
+    constructor(callback, options) {
+      this.callback = callback;
+      this.options = options;
+      this.observed = [];
+      this.unobserved = [];
+      this.disconnected = false;
+      observers.push(this);
+    }
+    observe(el) { this.observed.push(el); }
+    unobserve(el) { this.unobserved.push(el); }
+    disconnect() { this.disconnected = true; }
+  };
+
+  const injected = [];
+  const origAppend = document.head.appendChild.bind(document.head);
+  document.head.appendChild = (node) => {
+    if (node && node.tagName === 'SCRIPT') {
+      injected.push(node);
+      return node;
+    }
+    return origAppend(node);
+  };
+
+  run(window, 'js/components/mount.js');
+
+  assert.equal(injected.length, 0, 'zero script requests before intersection');
+  assert.equal(observers.length, 1, 'one IntersectionObserver created for footer-landscape');
+  assert.equal(observers[0].options.rootMargin, '300px 0px', 'default rootMargin is 300px 0px');
+  const host = document.querySelector('[data-component="footer-landscape"]');
+  assert.deepEqual(observers[0].observed, [host]);
+
+  // Non-intersecting entry does not trigger load.
+  observers[0].callback([{ isIntersecting: false, target: host }]);
+  assert.equal(injected.length, 0, 'non-intersecting entry must not inject script');
+
+  // Repeated intersections while in flight deduplicate to one script tag.
+  observers[0].callback([{ isIntersecting: true, target: host }]);
+  observers[0].callback([{ isIntersecting: true, target: host }]);
+  assert.equal(injected.length, 1, 'concurrent intersections must inject script once');
+  assert.equal(injected[0].getAttribute('src'), '/js/components/footer-landscape.js');
+
+  // When the script registers, lazy entry clears, observer disconnects, and host mounts immediately.
+  let mountedEl = null;
+  window.Mount.register('footer-landscape', { mount: (el) => { mountedEl = el; } });
+  assert.equal(observers[0].disconnected, true, 'observer disconnects after register');
+  assert.equal(mountedEl, host, 'host mounts immediately when lazy script registers');
+});
+
+test('mount: registerLazy unobserves disconnected hosts and observes new hosts across page:ready', () => {
+  const { window, document } = makeWindow();
+  document.body.innerHTML = '<footer><figure id="f1" data-component="footer-landscape"></figure></footer>';
+
+  const observers = [];
+  window.IntersectionObserver = class {
+    constructor(callback, options) {
+      this.callback = callback;
+      this.options = options;
+      this.observed = [];
+      this.unobserved = [];
+      this.disconnected = false;
+      observers.push(this);
+    }
+    observe(el) { this.observed.push(el); }
+    unobserve(el) { this.unobserved.push(el); }
+    disconnect() { this.disconnected = true; }
+  };
+
+  const injected = [];
+  const origAppend = document.head.appendChild.bind(document.head);
+  document.head.appendChild = (node) => {
+    if (node && node.tagName === 'SCRIPT') {
+      injected.push(node);
+      return node;
+    }
+    return origAppend(node);
+  };
+
+  run(window, 'js/components/mount.js');
+  const f1 = document.getElementById('f1');
+  assert.deepEqual(observers[0].observed, [f1]);
+
+  // Swap footer on page:ready before any intersection.
+  document.body.innerHTML = '<footer><figure id="f2" data-component="footer-landscape"></figure></footer>';
+  const f2 = document.getElementById('f2');
+  window.dispatchEvent(new window.CustomEvent('page:ready'));
+
+  assert.deepEqual(observers[0].unobserved, [f1], 'disconnected host is unobserved in sweep()');
+  assert.deepEqual(observers[0].observed, [f1, f2], 'newly inserted host is observed in scan()');
+  assert.equal(injected.length, 0, 'still zero requests before intersection');
+
+  observers[0].callback([{ isIntersecting: true, target: f2 }]);
+  assert.equal(injected.length, 1, 'script loads once when new footer intersects');
+});
+
+test('mount: registerLazy skips injection when already registered, validates same-origin src, retries on error, and falls back without IntersectionObserver', () => {
+  const { window, document } = makeWindow();
+  document.body.innerHTML = '<div data-component="already"></div><div data-component="retryable"></div>';
+
+  const observers = [];
+  window.IntersectionObserver = class {
+    constructor(callback, options) {
+      this.callback = callback;
+      this.options = options;
+      this.observed = [];
+      observers.push(this);
+    }
+    observe(el) { this.observed.push(el); }
+    unobserve() {}
+    disconnect() {}
+  };
+
+  const injected = [];
+  const origAppend = document.head.appendChild.bind(document.head);
+  document.head.appendChild = (node) => {
+    if (node && node.tagName === 'SCRIPT') {
+      injected.push(node);
+      return node;
+    }
+    return origAppend(node);
+  };
+
+  run(window, 'js/components/mount.js');
+
+  // Already-registered component skips lazy registration and injection.
+  let alreadyMounts = 0;
+  window.Mount.register('already', { mount: () => { alreadyMounts++; } });
+  window.Mount.registerLazy('already', '/js/components/already.js');
+  assert.equal(alreadyMounts, 1);
+  assert.equal(observers.length, 0, 'already-registered component must not create lazy observer');
+
+  // Non-same-origin URLs are rejected.
+  window.Mount.registerLazy('evil-abs', 'https://evil.example/x.js');
+  window.Mount.registerLazy('evil-proto', '//evil.example/x.js');
+  window.Mount.registerLazy('evil-rel', 'js/components/x.js');
+  assert.equal(observers.length, 0, 'non-same-origin paths must be rejected');
+
+  // Network error cleans up pending promise so a later intersection retries.
+  window.Mount.registerLazy('retryable', '/js/components/retryable.js', { rootMargin: '120px 0px' });
+  assert.equal(observers.length, 1);
+  assert.equal(observers[0].options.rootMargin, '120px 0px');
+  const retryHost = document.querySelector('[data-component="retryable"]');
+  observers[0].callback([{ isIntersecting: true, target: retryHost }]);
+  assert.equal(injected.length, 1);
+  injected[0].onerror();
+  observers[0].callback([{ isIntersecting: true, target: retryHost }]);
+  assert.equal(injected.length, 2, 'subsequent intersection must retry after network error');
+
+  // Fallback when IntersectionObserver is unavailable loads immediately for present hosts.
+  const noIo = makeWindow();
+  noIo.document.body.innerHTML = '<footer><figure data-component="footer-landscape"></figure></footer>';
+  noIo.window.IntersectionObserver = undefined;
+  const fallbackInjected = [];
+  const origNoIoAppend = noIo.document.head.appendChild.bind(noIo.document.head);
+  noIo.document.head.appendChild = (node) => {
+    if (node && node.tagName === 'SCRIPT') {
+      fallbackInjected.push(node.getAttribute('src'));
+      return node;
+    }
+    return origNoIoAppend(node);
+  };
+  run(noIo.window, 'js/components/mount.js');
+  assert.deepEqual(fallbackInjected, ['/js/components/footer-landscape.js']);
+});
+
 /* ---- Ink Mark --------------------------------------------------------- */
 
 test('ink mark: every mark renders an aria-hidden, draw-ready svg with its default placement', () => {

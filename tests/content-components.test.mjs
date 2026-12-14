@@ -291,3 +291,32 @@ test('every class the new home sections use has a style rule', () => {
     assert.match(css, new RegExp('\\.' + cls + '\\b'), `home.css styles .${cls}`);
   }
 });
+
+test('resume track file paths can shrink and wrap cleanly inside cards', () => {
+  const css = src('css/pages/resume.css');
+  assert.match(
+    css,
+    /\.resume-track\s*\{[^}]*min-width:\s*0;/,
+    '.resume-track sets min-width: 0 so flex children shrink inside grid tracks'
+  );
+  assert.match(
+    css,
+    /\.resume-track-file\s*\{[^}]*align-items:\s*flex-start;/,
+    '.resume-track-file aligns icon to the first wrapped line'
+  );
+  assert.match(
+    css,
+    /\.resume-track-file\s*\{[^}]*min-width:\s*0;/,
+    '.resume-track-file sets min-width: 0'
+  );
+  assert.match(
+    css,
+    /\.resume-track-file\s*\{[^}]*overflow-wrap:\s*anywhere;/,
+    '.resume-track-file sets overflow-wrap: anywhere'
+  );
+  assert.match(
+    css,
+    /\.resume-track-file::before\s*\{[^}]*margin-top:\s*0\.25em;/,
+    '.resume-track-file::before offsets icon to align with first line without off-8pt px'
+  );
+});

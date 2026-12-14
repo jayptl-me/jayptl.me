@@ -196,7 +196,7 @@
 
 /* recipe: light-fill */
 .has-gel:is(.pill-btn--filled, .audio-toggle.is-on, .is-active, input:checked + .day-pill, input:checked + .slot-pill, .mobile-social-pill.highlight) {
-    --g-body: linear-gradient(180deg, rgba(var(--primary-400-rgb), 0.95) 0%, rgba(var(--primary-600-rgb), 0.97) 30%, color-mix(in srgb, var(--primary-800) 98%, transparent) 55%, color-mix(in srgb, var(--primary-900) 98%, transparent) 100%);
+    --g-body: linear-gradient(180deg, color-mix(in srgb, var(--primary-800) 95%, transparent) 0%, color-mix(in srgb, var(--primary-800) 98%, transparent) 30%, color-mix(in srgb, var(--primary-800) 98%, transparent) 55%, color-mix(in srgb, var(--primary-900) 98%, transparent) 100%);
     --g-body-tab: linear-gradient(180deg, color-mix(in srgb, var(--primary-800) 98%, transparent) 0%, color-mix(in srgb, var(--primary-900) 98%, transparent) 100%);
     --g-rim: inset 0 0 0 1px color-mix(in srgb, var(--primary-900) 22%, transparent), inset 0 1.5px 0 rgba(255, 255, 255, 0.55), inset 0 -7px 10px -5px color-mix(in srgb, var(--primary-900) 45%, transparent), inset 0 0 14px 1px color-mix(in srgb, var(--primary-200) 50%, transparent);
     --g-hl: rgba(255, 255, 255, 0.45);

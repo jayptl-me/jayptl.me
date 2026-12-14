@@ -853,7 +853,7 @@ html[data-theme="light"] .dropdown-item:hover {
 }
 
 html[data-theme="light"] .nav-cta-btn {
-    background: linear-gradient(135deg, var(--primary-500) 0%, var(--primary-600) 100%);
+    background: linear-gradient(135deg, var(--theme-primary) 0%, var(--theme-primary-hover) 100%);
     color: var(--white);
     border: none !important;
     box-shadow: 0 4px 12px rgba(var(--primary-500-rgb), 0.28),
@@ -1454,7 +1454,7 @@ html[data-theme="light"] .mobile-social-pill:active {
 }
 
 html[data-theme="light"] .mobile-social-pill.highlight {
-    background: linear-gradient(135deg, var(--primary-500), var(--primary-600));
+    background: linear-gradient(135deg, var(--theme-primary), var(--theme-primary-hover));
     color: var(--white);
     border: 1px solid transparent;
     box-shadow: 0 4px 10px rgba(var(--primary-500-rgb), 0.3);

@@ -39,12 +39,42 @@
         return line;
     }
 
+    function monoSpan(text) {
+        var span = document.createElement('span');
+        span.className = 'font-mono tabular-nums';
+        span.textContent = text;
+        return span;
+    }
+
+    function appendAgo(el, iso) {
+        var rel = ago(iso);
+        if (!rel) return;
+        el.appendChild(document.createTextNode(', '));
+        var match = /^(\d+)(.*)$/.exec(rel);
+        if (match) {
+            el.appendChild(monoSpan(match[1]));
+            if (match[2]) el.appendChild(document.createTextNode(match[2]));
+        } else {
+            el.appendChild(document.createTextNode(rel));
+        }
+    }
+
     function mount(el) {
         if (!window.SiteApi || !window.SiteApi.enabled()) return null;
         window.SiteApi.get('/v1/playing').then(function (data) {
-            var text = format(data);
-            if (!text || !el.isConnected) return;
-            el.textContent = text;
+            if (!data || !data.game || !el.isConnected) return;
+            el.textContent = '';
+            if (data.now) {
+                el.appendChild(document.createTextNode('playing ' + data.game + ' right now'));
+            } else {
+                el.appendChild(document.createTextNode('last played ' + data.game));
+                if (data.at) appendAgo(el, data.at);
+                if (data.recentMinutes) {
+                    el.appendChild(document.createTextNode(' \u00b7 '));
+                    el.appendChild(monoSpan(hours(data.recentMinutes)));
+                    el.appendChild(document.createTextNode(' these two weeks'));
+                }
+            }
             el.hidden = false;
         });
         return null;

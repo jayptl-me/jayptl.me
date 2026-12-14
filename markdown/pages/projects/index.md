@@ -25,7 +25,7 @@ Founding Engineer (Contract) · Self-hosted infrastructure. Built the core Flutt
 
 ### Vini & Tini
 
-AI/ML research. Two small language models trained from scratch: Vini, a ~50M BitNet b1.58 edge assistant (model card and configs public at [jayptl-rq/vini-pico](https://huggingface.co/jayptl-rq/vini-pico)), and Tini, an ~85M dense TypeScript coding model whose weights are not public yet.
+AI/ML research. Two small language models trained from scratch: Vini, a ~50M BitNet b1.58 edge assistant (model card and configs public at [jayptl-rq/vini-pico](https://huggingface.co/jayptl-rq/vini-pico)), and Tini, an ~85M dense TypeScript coding model whose weights are not public.
 
 ### Thhiya
 

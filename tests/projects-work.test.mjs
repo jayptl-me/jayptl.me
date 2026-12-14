@@ -64,10 +64,15 @@ test('projects: claims match what is actually public', () => {
   // Only vini-pico is public on the model hub (checked 2026-10-07); Tini is not.
   for (const rel of ['pages/projects/index.html', 'pages/projects/vini-tini.html', 'markdown/pages/projects/index.md', 'markdown/pages/projects/vini-tini.md',
     'index.html', 'pages/about.html', 'pages/resume.html', 'pages/now.html', 'pages/ai.html', 'markdown/index.md', 'markdown/pages/about.md',
-    'markdown/pages/resume.md', 'markdown/pages/now.md', 'markdown/pages/ai.md', 'llms.txt', 'assets/resumes/resume.json']) {
+    'markdown/pages/resume.md', 'markdown/pages/now.md', 'markdown/pages/ai.md', 'llms.txt', 'assets/resumes/resume.json',
+    'assets/resumes/html/ai.html', 'assets/resumes/html/fullstack.html', 'assets/resumes/html/mobile.html', 'assets/resumes/html/fde.html']) {
     const text = src(rel);
     assert.doesNotMatch(text, /jayptl-rq\/tini/, `${rel} links a model that is not public`);
-    assert.doesNotMatch(text, /Tini[^.]{0,80}published/, `${rel} claims Tini is published`);
+    assert.doesNotMatch(text, /Tini[^.]{0,80}published/i, `${rel} claims Tini is published`);
+    assert.doesNotMatch(text, /in progress|under way|not\s+public yet/i, `${rel} still calls v1 in progress or Tini not public yet`);
+    if (rel.includes('vini-tini')) {
+      assert.match(text, /retired on purpose/, `${rel} says both v1 models are retired on purpose`);
+    }
   }
   assert.match(html, /href="https:\/\/huggingface\.co\/jayptl-rq"/, 'Vini and Tini links the profile');
   assert.match(html, /href="https:\/\/www\.thhiya\.com\/#home"/);

@@ -56,6 +56,7 @@
             this.viewport = root.querySelector('[data-workdeck-viewport]');
             this.track = root.querySelector('[data-workdeck-track]');
             this.sheets = this.track ? Array.from(this.track.querySelectorAll('[data-workdeck-sheet]')) : [];
+            this.tablist = root.querySelector('[role="tablist"]');
             this.pills = Array.from(root.querySelectorAll('[data-workdeck-pill]'));
             this.live = root.querySelector('[data-workdeck-live]');
 
@@ -86,6 +87,7 @@
             this.frame = this.frame.bind(this);
             this._onWheel = this._onWheel.bind(this);
             this._onKeyDown = this._onKeyDown.bind(this);
+            this._onTabKeyDown = this._onTabKeyDown.bind(this);
             this._onPointerDown = this._onPointerDown.bind(this);
             this._onPointerMove = this._onPointerMove.bind(this);
             this._onPointerUp = this._onPointerUp.bind(this);
@@ -128,6 +130,10 @@
             this.viewport.addEventListener('pointerup', this._onPointerUp);
             this.viewport.addEventListener('pointercancel', this._onPointerUp);
             this.viewport.addEventListener('click', this._onClickCapture, true);
+
+            if (this.tablist) {
+                this.tablist.addEventListener('keydown', this._onTabKeyDown);
+            }
 
             this.pills.forEach(function (pill, idx) {
                 pill.addEventListener('click', function () {
@@ -288,6 +294,7 @@
                 var on = p === next;
                 this.pills[p].classList.toggle('is-active', on);
                 this.pills[p].setAttribute('aria-selected', on ? 'true' : 'false');
+                this.pills[p].setAttribute('tabindex', on ? '0' : '-1');
             }
 
             // The accessible path the dropped counter used to carry.
@@ -368,6 +375,33 @@
             } else if (key === 'End') {
                 e.preventDefault();
                 this.goTo(this.total - 1);
+            }
+        }
+
+        _onTabKeyDown(e) {
+            if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+            var pill = e.target && e.target.closest ? e.target.closest('[data-workdeck-pill]') : null;
+            var currentIndex = pill ? this.pills.indexOf(pill) : -1;
+            if (currentIndex < 0 || this.pills.length === 0) return;
+
+            var key = e.key;
+            var nextIndex = -1;
+            if (key === 'ArrowRight') {
+                nextIndex = (currentIndex + 1) % this.pills.length;
+            } else if (key === 'ArrowLeft') {
+                nextIndex = (currentIndex - 1 + this.pills.length) % this.pills.length;
+            } else if (key === 'Home') {
+                nextIndex = 0;
+            } else if (key === 'End') {
+                nextIndex = this.pills.length - 1;
+            } else {
+                return;
+            }
+
+            e.preventDefault();
+            this.goTo(nextIndex);
+            if (this.pills[nextIndex] && typeof this.pills[nextIndex].focus === 'function') {
+                this.pills[nextIndex].focus();
             }
         }
 
@@ -489,6 +523,9 @@
             } catch { /* noop */ }
             this.observer = null;
             try {
+                if (this.tablist) {
+                    this.tablist.removeEventListener('keydown', this._onTabKeyDown);
+                }
                 window.removeEventListener('resize', this._onResize);
                 if (this._motionQuery && this._onMotionChange) {
                     if (this._motionQuery.removeEventListener) this._motionQuery.removeEventListener('change', this._onMotionChange);
@@ -499,6 +536,7 @@
             this.root = null;
             this.viewport = null;
             this.track = null;
+            this.tablist = null;
             this.sheets = [];
             this.pills = [];
             this.live = null;

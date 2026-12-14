@@ -32,6 +32,8 @@ const CASES = [
   ['css/components/theme-toggle.css', '.theme-toggle:focus-visible'],
   ['css/components/command-deck.css', '.deck-search:focus-within'],
   ['css/pages/case-study.css', '.case-body pre:focus-visible'],
+  ['css/components/consent-banner.css', '.consent-settings-dialog-close:focus-visible'],
+  ['css/components/consent-banner.css', '.consent-switch:focus-visible'],
 ];
 
 test('focus: the sound toggle, theme toggle, deck search and case-study code blocks show the pill ring', () => {

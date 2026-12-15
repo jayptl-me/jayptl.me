@@ -160,7 +160,7 @@
 .privacy-actions {
     background: var(--sf-pill);
     border: 1px solid var(--sf-border);
-    border-radius: 20px;
+    border-radius: var(--radius-card);
     box-shadow: var(--sf-pill-shadow);
     padding: var(--space-6);
     margin-bottom: var(--space-12);

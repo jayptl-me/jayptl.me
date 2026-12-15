@@ -35,7 +35,7 @@
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-1) var(--space-2);
-  border-radius: 999px;
+  border-radius: var(--radius-badge);
   border: 1px solid var(--sf-border);
   color: var(--sf-text);
   font-weight: 600;

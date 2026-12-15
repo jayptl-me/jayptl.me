@@ -14,7 +14,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 999px;
+    border-radius: var(--radius-panel);
     border: 1px solid rgba(128, 128, 128, 0.22);
     background: rgba(128, 128, 128, 0.10);
     color: var(--theme-text);
@@ -114,7 +114,7 @@ html[data-theme="dark"] .audio-toggle.is-on {
     right: 0;
     width: 232px;
     padding: var(--space-4);
-    border-radius: 14px;
+    border-radius: var(--radius-panel);
     z-index: 60;
     background: rgba(var(--theme-bg-rgb, 255, 255, 255), 0.92);
     border: 1px solid rgba(128, 128, 128, 0.25);
@@ -155,7 +155,7 @@ html[data-theme="dark"] .audio-toggle.is-on {
 .audio-switch {
     min-width: 52px;
     padding: var(--space-1) var(--space-4);
-    border-radius: 999px;
+    border-radius: var(--radius-badge);
     border: 1px solid rgba(128, 128, 128, 0.3);
     background: transparent;
     color: var(--theme-text);
@@ -198,7 +198,7 @@ html:not([data-theme="light"]) .audio-switch.is-on:not([aria-disabled="true"]) {
 
 .audio-seg-btn {
     padding: var(--space-1) var(--space-2);
-    border-radius: 999px;
+    border-radius: var(--radius-badge);
     border: 1px solid rgba(128, 128, 128, 0.3);
     background: transparent;
     color: var(--theme-text);

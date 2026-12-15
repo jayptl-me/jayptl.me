@@ -130,7 +130,7 @@
   flex-direction: column;
   background: var(--theme-surface);
   border: 1px solid var(--theme-border);
-  border-radius: var(--rounded-2xl);
+  border-radius: var(--radius-card);
   overflow: hidden;
   box-shadow: var(--theme-surface-shadow-sm);
   transition: transform 220ms var(--ease-out), box-shadow 220ms var(--ease-out), border-color 220ms var(--ease-out);
@@ -184,7 +184,7 @@
   color: var(--white);
   background: var(--theme-primary);
   padding: var(--space-1) var(--space-2);
-  border-radius: 999px;
+  border-radius: var(--radius-badge);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
 }
 
@@ -231,7 +231,7 @@
   font-size: 0.6875rem;
   letter-spacing: 0.03em;
   padding: var(--space-1) var(--space-2);
-  border-radius: 999px;
+  border-radius: var(--radius-badge);
   background: var(--marker-band);
   color: var(--hud-label);
 }

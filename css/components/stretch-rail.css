@@ -35,7 +35,7 @@
     margin: 0;
     padding: var(--rail-pad);
     border: 1px solid var(--sf-border);
-    border-radius: 999px;
+    border-radius: var(--radius-panel);
     background: var(--sf-fog);
     box-shadow: var(--sf-pill-shadow-press);
     touch-action: pan-y;
@@ -76,7 +76,7 @@
     gap: 8px;
     height: calc(var(--rail-h) - var(--rail-pad) * 2);
     padding: 0 16px;
-    border-radius: 999px;
+    border-radius: var(--radius-badge);
     font-family: var(--font-display);
     font-size: 0.875rem;
     font-weight: 600;
@@ -134,7 +134,7 @@ html[data-theme="dark"] .stretch-rail input:checked + label {
     left: 0;
     width: 0;
     height: calc(var(--rail-h) - var(--rail-pad) * 2);
-    border-radius: 999px;
+    border-radius: var(--radius-badge);
     background: var(--sf-accent);
     box-shadow: var(--sf-pill-shadow);
     transform-origin: left center;
@@ -193,7 +193,7 @@ html[data-theme="dark"] .stretch-rail:not(.is-live) input:checked + label {
     top: var(--rail-pad);
     left: 0;
     height: calc(var(--rail-h) - var(--rail-pad) * 2);
-    border-radius: 999px;
+    border-radius: var(--radius-badge);
     background: var(--sf-accent);
     box-shadow: var(--sf-pill-shadow);
     transform-origin: left center;
@@ -229,7 +229,7 @@ html[data-theme="dark"] .stretch-rail-ghost {
     padding: var(--space-2);
     list-style: none;
     border: 1px solid var(--sf-border);
-    border-radius: 18px;
+    border-radius: var(--radius-card);
     background: var(--sf-panel);
     box-shadow: var(--sf-shadow);
     -webkit-backdrop-filter: var(--sf-panel-blur);

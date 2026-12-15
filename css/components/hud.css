@@ -67,7 +67,7 @@
 .corner-frame {
   position: relative;
   border: 1px solid var(--theme-border);
-  border-radius: 14px;
+  border-radius: var(--radius-card);
 }
 @supports (mask: conic-gradient(#000 0 0)) {
   .corner-frame {

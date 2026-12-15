@@ -25,13 +25,13 @@
 
 .slash-updated {
     margin: var(--space-4) 0 0;
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     color: var(--theme-text-tertiary);
 }
 
 .slash-more {
     margin: var(--space-4) 0 0;
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
 }
 
 .slash-facts {
@@ -50,7 +50,7 @@
 
 .slash-facts dt {
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--sf-accent);
@@ -210,13 +210,13 @@
 .day-count,
 .slot-ist {
     font-family: var(--font-mono);
-    font-size: 0.6875rem;
+    font-size: var(--text-xs);
     color: var(--sf-text-dim);
 }
 
 .day-date {
     font-family: var(--font-display);
-    font-size: 1.25rem;
+    font-size: var(--text-xl);
     font-weight: 600;
 }
 
@@ -259,7 +259,7 @@ input:disabled + .day-pill {
 
 .slot-tz {
     margin: 0 0 var(--space-3);
-    font-size: 0.8125rem;
+    font-size: var(--text-sm);
     color: var(--sf-text-dim);
 }
 
@@ -344,7 +344,7 @@ html[data-theme="dark"] .book-label :is(input, textarea) {
 
 .book-optional {
     font-family: var(--font-mono);
-    font-size: 0.6875rem;
+    font-size: var(--text-xs);
     color: var(--sf-text-dim);
 }
 
@@ -363,7 +363,7 @@ html[data-theme="dark"] .book-label :is(input, textarea) {
 
 .book-fine {
     margin: 0;
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     color: var(--sf-text-dim);
 }
 

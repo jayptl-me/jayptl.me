@@ -43,7 +43,7 @@
 /* Handwriting caption, counter-rotated a touch so it sits level */
 .sticker .sticker-caption {
   font-family: var(--font-hand);
-  font-size: 1.0625rem; /* 17px (>=16px floor) */
+  font-size: var(--text-base); /* 17px (>=16px floor) */
   line-height: 1.25;
   text-align: center;
   color: var(--ink-hand);
@@ -63,7 +63,7 @@
 /* Reset button sits under the stickers (home page, .sticker-reset) */
 .reset-stickers {
   font-family: var(--font-hand);
-  font-size: 1.0625rem;
+  font-size: var(--text-base);
   color: var(--hud-label);
   background: none;
   border: 0;

@@ -145,7 +145,7 @@ html[data-theme="dark"] .audio-toggle.is-on {
     justify-content: space-between;
     gap: var(--space-2);
     padding: var(--space-2) 0;
-    font-size: 0.9rem;
+    font-size: var(--text-sm);
 }
 
 .audio-row + .audio-row {
@@ -159,7 +159,7 @@ html[data-theme="dark"] .audio-toggle.is-on {
     border: 1px solid rgba(128, 128, 128, 0.3);
     background: transparent;
     color: var(--theme-text);
-    font-size: 0.8rem;
+    font-size: var(--text-sm);
     cursor: pointer;
     transition: background-color 200ms ease-out,
         border-color 200ms ease-out,
@@ -202,7 +202,7 @@ html:not([data-theme="light"]) .audio-switch.is-on:not([aria-disabled="true"]) {
     border: 1px solid rgba(128, 128, 128, 0.3);
     background: transparent;
     color: var(--theme-text);
-    font-size: 0.78rem;
+    font-size: var(--text-xs);
     cursor: pointer;
 }
 
@@ -223,7 +223,7 @@ html:not([data-theme="light"]) .audio-seg-btn.is-on {
 
 .audio-hint {
     margin: 8px 0 0;
-    font-size: 0.75rem;
+    font-size: var(--text-xs);
     line-height: 1.5;
     opacity: 0.7;
 }

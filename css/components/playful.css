@@ -181,13 +181,13 @@
 
 .lab-folder-label {
   font-family: var(--font-hand);
-  font-size: 1.125rem;
+  font-size: var(--text-lg);
   color: var(--ink-hand);
 }
 
 .lab-folder-count {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--sf-text-dim);
 }
 
@@ -215,7 +215,7 @@
 
 .change-feed time {
   font-family: var(--font-mono);
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
   color: var(--sf-accent);
 }
@@ -227,7 +227,7 @@
 
 .feed-new {
   grid-column: 1;
-  font-size: 1rem;
+  font-size: var(--text-base);
   color: var(--sf-accent);
   rotate: -4deg;
   justify-self: start;

@@ -45,7 +45,7 @@ html[data-theme="dark"] .api-dot.is-down .api-dot-light {
 .uptime-head {
   margin: 0;
   font-family: var(--font-mono);
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
   color: var(--sf-text-dim);
 }
 

@@ -212,6 +212,14 @@
    --text-6xl: 3.75rem;
    /* 60px */
 
+   /* Fluid Display Sizes (anchored to --text-* bounds, minimum >= 12px) */
+   --text-fluid-mono: clamp(var(--text-xs), 2.5vw, var(--text-sm));
+   --text-fluid-subtitle: clamp(var(--text-lg), 2.5vw, var(--text-2xl));
+   --text-fluid-section: clamp(var(--text-2xl), 3.4vw, var(--text-4xl));
+   --text-fluid-title: clamp(var(--text-3xl), 5vw, var(--text-5xl));
+   --text-fluid-hero: clamp(var(--text-4xl), 6vw, var(--text-6xl));
+   --text-fluid-display: clamp(var(--text-5xl), 10vw, 6rem);
+
    /* Font Weights */
    --weight-normal: 400;
    --weight-medium: 500;

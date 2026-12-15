@@ -9,11 +9,13 @@
  * js/ and source HTML templates stay split for local development and testing.
  */
 
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
 const SHELL_BUNDLE_URL = '/js/shell.bundle.js';
 const AUDIO_BUNDLE_URL = '/js/audio.bundle.js';
+const PAGE_BUNDLE_PREFIX = '/js/pages/';
 
 // Five feature modules extracted from the eager shell bundle and hydrated on
 // demand by /js/components/shell-lazy.js. Their source <script defer> tags stay
@@ -141,6 +143,30 @@ function rewriteHtmlScripts(html, options = {}) {
   };
 }
 
+function collectRemainingDeferredScripts(html, excludeUrls = []) {
+  const excluded = new Set(excludeUrls);
+  const seen = new Set();
+  const remaining = [];
+  let match;
+  SCRIPT_TAG_PATTERN.lastIndex = 0;
+  while ((match = SCRIPT_TAG_PATTERN.exec(html))) {
+    const src = parseDeferredLocalSrc(match[2]);
+    if (!src || excluded.has(src) || seen.has(src)) continue;
+    seen.add(src);
+    remaining.push(src);
+  }
+  return remaining;
+}
+
+function pageBundleUrlFor(scripts, prefix = PAGE_BUNDLE_PREFIX) {
+  const hash = crypto
+    .createHash('sha256')
+    .update(scripts.join('\n'))
+    .digest('hex')
+    .slice(0, 10);
+  return `${prefix}bundle-${hash}.js`;
+}
+
 function bundleJsInDist(options) {
   const distDir = options.distDir;
   const root = options.root;
@@ -167,16 +193,49 @@ function bundleJsInDist(options) {
   }
 
   const htmlFiles = walkHtml(distDir, []);
+  const excludeFromPageBundle = [bundleUrl, audioBundleUrl];
+  const generatedPageBundles = new Map();
   let pages = 0;
   let removedTags = 0;
+  let pageBundlePages = 0;
 
   for (const file of htmlFiles) {
     const original = fs.readFileSync(file, 'utf8');
-    const result = rewriteHtmlScripts(original, { scripts, stripScripts, bundleUrl });
-    if (result.matched > 0) {
-      fs.writeFileSync(file, result.html);
+    const shellResult = rewriteHtmlScripts(original, { scripts, stripScripts, bundleUrl });
+    let html = shellResult.html;
+    let changed = shellResult.matched > 0;
+    if (shellResult.matched > 0) {
       pages += 1;
-      removedTags += result.removed;
+      removedTags += shellResult.removed;
+    }
+
+    const remaining = collectRemainingDeferredScripts(html, excludeFromPageBundle);
+    if (remaining.length >= 2) {
+      const key = remaining.join('\n');
+      let pageBundleUrl = generatedPageBundles.get(key);
+      if (!pageBundleUrl) {
+        pageBundleUrl = pageBundleUrlFor(remaining);
+        const pageBundle = bundleShellJs(root, remaining);
+        const pageTarget = path.join(distDir, pageBundleUrl.replace(/^\//, ''));
+        fs.mkdirSync(path.dirname(pageTarget), { recursive: true });
+        fs.writeFileSync(pageTarget, pageBundle.js);
+        generatedPageBundles.set(key, pageBundleUrl);
+      }
+      const pageResult = rewriteHtmlScripts(html, {
+        scripts: remaining,
+        stripScripts: [],
+        bundleUrl: pageBundleUrl
+      });
+      if (pageResult.matched > 0) {
+        html = pageResult.html;
+        changed = true;
+        pageBundlePages += 1;
+        removedTags += pageResult.removed;
+      }
+    }
+
+    if (changed) {
+      fs.writeFileSync(file, html);
     }
   }
 
@@ -186,6 +245,8 @@ function bundleJsInDist(options) {
     audioBundle: audioIncluded.length ? audioBundleUrl : null,
     audioScripts: audioIncluded.length,
     pages,
+    pageBundles: generatedPageBundles.size,
+    pageBundlePages,
     removedTags
   };
 }
@@ -193,10 +254,13 @@ function bundleJsInDist(options) {
 module.exports = {
   SHELL_BUNDLE_URL,
   AUDIO_BUNDLE_URL,
+  PAGE_BUNDLE_PREFIX,
   SHELL_SCRIPTS,
   LAZY_SHELL_SCRIPTS,
   AUDIO_SCRIPTS,
   bundleShellJs,
+  collectRemainingDeferredScripts,
+  pageBundleUrlFor,
   rewriteHtmlScripts,
   bundleJsInDist
 };

@@ -77,6 +77,9 @@
     }
 
     function isMac() {
+        if (window.ShellUtils && typeof window.ShellUtils.isMac === 'function') {
+            return window.ShellUtils.isMac();
+        }
         try {
             var p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
             return /mac|iphone|ipad/i.test(p);
@@ -86,16 +89,20 @@
     }
 
     function sound(kind) {
+        if (kind === 'tick') {
+            var now = Date.now();
+            if (now - lastTick < 160) return;
+            lastTick = now;
+        }
+        if (window.ShellUtils && typeof window.ShellUtils.playSound === 'function') {
+            window.ShellUtils.playSound(kind);
+            return;
+        }
         try {
             var sm = window.SoundManager;
             if (!sm) return;
             if (kind === 'select' && typeof sm.playSelectSound === 'function') sm.playSelectSound();
-            if (kind === 'tick' && typeof sm.playTickSound === 'function') {
-                var now = Date.now();
-                if (now - lastTick < 160) return;
-                lastTick = now;
-                sm.playTickSound();
-            }
+            if (kind === 'tick' && typeof sm.playTickSound === 'function') sm.playTickSound();
         } catch { /* sound never blocks the deck */ }
     }
 
@@ -168,6 +175,9 @@
     }
 
     function soundOn() {
+        if (window.ShellUtils && typeof window.ShellUtils.soundOn === 'function') {
+            return window.ShellUtils.soundOn();
+        }
         try {
             return Boolean(window.SoundManager && window.SoundManager.getPrefs().master);
         } catch {
@@ -359,21 +369,16 @@
 
     function copy(text, message) {
         function done() { announce(message); }
+        if (window.ShellUtils && typeof window.ShellUtils.copyText === 'function') {
+            window.ShellUtils.copyText(text).then(done, done);
+            return;
+        }
         try {
-            if (navigator.clipboard && navigator.clipboard.writeText) {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
                 navigator.clipboard.writeText(text).then(done, done);
                 return;
             }
         } catch { /* fall through */ }
-        var area = document.createElement('textarea');
-        area.value = text;
-        area.setAttribute('readonly', '');
-        area.style.position = 'fixed';
-        area.style.opacity = '0';
-        document.body.appendChild(area);
-        area.select();
-        try { document.execCommand('copy'); } catch { /* noop */ }
-        document.body.removeChild(area);
         done();
     }
 

@@ -25,6 +25,9 @@
     }
 
     function isHomepageFlow() {
+        if (window.ShellUtils && typeof window.ShellUtils.isHomeDocument === 'function') {
+            return window.ShellUtils.isHomeDocument(document);
+        }
         return Boolean(document.getElementById('preloader') || document.querySelector('.text-reveal-container'));
     }
 

@@ -21,6 +21,11 @@
     var TILT = 12;     // deg cap, the sticker law
 
     function sound(kind) {
+        if (kind !== 'pick' && kind !== 'drop') return;
+        if (window.ShellUtils && typeof window.ShellUtils.playSound === 'function') {
+            window.ShellUtils.playSound(kind);
+            return;
+        }
         try {
             var sm = window.SoundManager;
             if (!sm) return;

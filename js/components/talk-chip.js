@@ -35,26 +35,15 @@
     }
 
     function writeClipboard(text) {
+        if (window.ShellUtils && typeof window.ShellUtils.copyText === 'function') {
+            return window.ShellUtils.copyText(text);
+        }
         try {
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return fallback(text); });
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return false; });
             }
         } catch { /* fall through */ }
-        return Promise.resolve(fallback(text));
-    }
-
-    function fallback(text) {
-        var area = document.createElement('textarea');
-        area.value = text;
-        area.setAttribute('readonly', '');
-        area.style.position = 'fixed';
-        area.style.opacity = '0';
-        document.body.appendChild(area);
-        area.select();
-        var ok = false;
-        try { ok = document.execCommand('copy'); } catch { ok = false; }
-        document.body.removeChild(area);
-        return ok;
+        return Promise.resolve(false);
     }
 
     function swapLabel(btn, ok) {
@@ -153,11 +142,17 @@
             showNote(btn, ok);
             if (btn.classList.contains('pill-btn') && window.PillPress) window.PillPress.flash(btn, ok);
             liveRegion().textContent = ok ? 'Copied ' + value : 'Copy failed, the address is ' + value;
-            try {
-                if (ok && window.SoundManager && typeof window.SoundManager.playSuccessSound === 'function') {
-                    window.SoundManager.playSuccessSound();
+            if (ok) {
+                if (window.ShellUtils && typeof window.ShellUtils.playSound === 'function') {
+                    window.ShellUtils.playSound('success');
+                } else {
+                    try {
+                        if (window.SoundManager && typeof window.SoundManager.playSuccessSound === 'function') {
+                            window.SoundManager.playSuccessSound();
+                        }
+                    } catch { /* noop */ }
                 }
-            } catch { /* noop */ }
+            }
         });
     });
 

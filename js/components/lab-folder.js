@@ -24,6 +24,10 @@
     var FAN = [-7, 0, 6];
 
     function sound() {
+        if (window.ShellUtils && typeof window.ShellUtils.playSound === 'function') {
+            window.ShellUtils.playSound('select');
+            return;
+        }
         try {
             if (window.SoundManager && window.SoundManager.playSelectSound) window.SoundManager.playSelectSound();
         } catch { /* noop */ }

@@ -158,6 +158,7 @@ function glideEnv(opts) {
   const { window, document } = env;
   document.body.innerHTML = '<main style="height:5000px"><p id="t">x</p></main>';
   Object.defineProperty(document.documentElement, 'scrollHeight', { value: 5000, configurable: true });
+  run(window, 'js/components/shell-utils.js');
   run(window, 'js/components/scroll-glide.js');
   const wheel = (init) => {
     const e = new window.WheelEvent('wheel', Object.assign({ bubbles: true, cancelable: true, deltaMode: 0 }, init));
@@ -220,6 +221,7 @@ function deckEnv() {
   const env = makeWindow({ reduced: true });
   const { window, document } = env;
   document.body.innerHTML = '<button id="opener" data-deck-open>deck</button><main><h2 id="beyond">Beyond the Code</h2></main>';
+  run(window, 'js/components/shell-utils.js');
   run(window, 'js/components/dialog-focus.js');
   run(window, 'js/components/command-deck.js');
   return env;
@@ -245,6 +247,7 @@ test('command deck fix: reopened during its 140ms close, it is visible, not stuc
   const env = makeWindow();
   const { window, document } = env;
   document.body.innerHTML = '<button id="opener" data-deck-open>deck</button><main></main>';
+  run(window, 'js/components/shell-utils.js');
   run(window, 'js/components/command-deck.js');
   window.CommandDeck.open();
   window.CommandDeck.close(false);
@@ -299,6 +302,7 @@ test('talk chip: copy button writes the address and shows the hand note', async 
   let copied = null;
   Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: async (t) => { copied = t; } }, configurable: true });
   document.body.innerHTML = '<div class="talk-chip"><a class="talk-chip-book" href="/book">Book 15 min</a><button class="talk-chip-copy" type="button" data-copy="hello@jayptl.me">Copy email</button></div>';
+  run(window, 'js/components/shell-utils.js');
   run(window, 'js/components/talk-chip.js');
   document.querySelector('.talk-chip-copy').click();
   await new Promise((r) => setTimeout(r, 0));
@@ -313,6 +317,7 @@ test('edge blur: one static band of five layers, away while the stepper holds th
   const { window, document, flush } = makeWindow();
   document.body.innerHTML = '<div class="text-reveal-container"></div><main></main>';
   Object.defineProperty(document.documentElement, 'scrollHeight', { value: 4000, configurable: true });
+  run(window, 'js/components/shell-utils.js');
   run(window, 'js/components/mount.js');
   run(window, 'js/components/edge-blur.js');
   const band = document.querySelector('.edge-blur');
@@ -330,6 +335,7 @@ test('control dock: hidden and inert until the page scrolls one screen', () => {
   const { window, document, flush } = makeWindow();
   document.body.innerHTML = '<main></main>';
   Object.defineProperty(document.documentElement, 'scrollHeight', { value: 4000, configurable: true });
+  run(window, 'js/components/shell-utils.js');
   run(window, 'js/components/mount.js');
   run(window, 'js/components/control-dock.js');
   const dock = document.querySelector('.control-dock');
@@ -638,6 +644,7 @@ test('dialogs: degrade safely without throwing when window.DialogFocus is absent
 test('consent settings dialog: focus timer does not steal focus when a second dialog opens within 100ms', async () => {
   const { window, document } = makeWindow({ url: 'https://jayptl.me/privacy' });
   document.body.innerHTML = '<button id="privacySettingsBtn" type="button">Privacy Settings</button><button id="deckBtn" data-deck-open type="button">Deck</button>';
+  run(window, 'js/components/shell-utils.js');
   run(window, 'js/components/dialog-focus.js');
   run(window, 'js/components/command-deck.js');
   run(window, 'js/components/consent-banner.js');
@@ -667,9 +674,13 @@ test('dialog focus: all 19 HTML pages load dialog-focus.js with defer before con
   assert.equal(pages.length, 19);
   for (const file of pages) {
     const html = src(file);
+    const suIdx = html.indexOf('<script defer src="/js/components/shell-utils.js"></script>');
+    const navIdx = html.indexOf('<script defer src="/js/components/navbar.js"></script>');
     const dfIdx = html.indexOf('<script defer src="/js/components/dialog-focus.js"></script>');
     const cbIdx = html.indexOf('<script defer src="/js/components/consent-banner.js"></script>');
     const cdIdx = html.indexOf('<script defer src="/js/components/command-deck.js"></script>');
+    assert.ok(suIdx !== -1, `${file} must load /js/components/shell-utils.js with defer`);
+    assert.ok(suIdx < navIdx, `${file} must load shell-utils.js before navbar.js`);
     assert.ok(dfIdx !== -1, `${file} must load /js/components/dialog-focus.js with defer`);
     assert.ok(dfIdx < cbIdx, `${file} must load dialog-focus.js before consent-banner.js`);
     assert.ok(dfIdx < cdIdx, `${file} must load dialog-focus.js before command-deck.js`);

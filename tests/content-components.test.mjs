@@ -84,6 +84,7 @@ test('stack chip: adds a glyph, and a described tooltip only when the count is r
 
 test('role ledger: closing fades first, then collapses', async () => {
   const { window, document } = makeWindow({ reduced: false });
+  run(window, 'js/components/shell-utils.js');
   run(window, 'js/components/mount.js');
   document.body.innerHTML = '<div data-component="role-ledger"><details class="role" open><summary class="role-head">Role</summary><div class="role-body"><p>a</p><ul><li>b</li></ul></div></details></div>';
   run(window, 'js/components/role-ledger.js');
@@ -208,6 +209,7 @@ test('commit field: renders stats, one cell per day and a readable readout', asy
 
 test('lab folder: starts closed with JS, opens and closes with Escape', async () => {
   const { window, document } = makeWindow();
+  run(window, 'js/components/shell-utils.js');
   run(window, 'js/components/mount.js');
   document.body.innerHTML = '<div class="lab-folder" data-component="lab-folder"><button class="lab-folder-tab" type="button" aria-expanded="true" aria-controls="c">Lab</button><ul class="lab-folder-cards" id="c"><li class="lab-card">1</li><li class="lab-card">2</li></ul></div>';
   run(window, 'js/components/lab-folder.js');
@@ -238,6 +240,7 @@ test('change feed: tags a fresh newest entry as new', () => {
 
 test('sticker peel: keyboard picks up and drops a sticker, reset sends it home', () => {
   const { window, document } = makeWindow();
+  run(window, 'js/components/shell-utils.js');
   run(window, 'js/components/mount.js');
   document.body.innerHTML = '<div class="sticker-zone" id="stickerZone"><div class="sticker"><span class="sticker-caption">hi</span></div></div><button id="resetStickers">reset</button>';
   run(window, 'js/components/sticker-peel.js');

@@ -21,12 +21,36 @@
     }
 
     function masterOn() {
+        if (window.ShellUtils && typeof window.ShellUtils.soundOn === 'function') {
+            return window.ShellUtils.soundOn();
+        }
         try {
             var sm = sound();
-            return Boolean(sm && sm.prefs && sm.prefs.master);
+            return Boolean(sm && typeof sm.getPrefs === 'function' && sm.getPrefs().master);
         } catch {
             return false;
         }
+    }
+
+    function playCue(name) {
+        if (window.ShellUtils && typeof window.ShellUtils.playSound === 'function') {
+            window.ShellUtils.playSound.apply(window.ShellUtils, arguments);
+            return;
+        }
+        try {
+            var sm = sound();
+            if (!sm) return;
+            var map = {
+                motif: 'playMotif',
+                riser: 'playRiser',
+                select: 'playSelectSound',
+                hover: 'playHoverSound'
+            };
+            var method = map[name] || name;
+            if (typeof sm[method] === 'function') {
+                sm[method].apply(sm, Array.prototype.slice.call(arguments, 1));
+            }
+        } catch { /* noop */ }
     }
 
     function reducedMotion() {
@@ -114,16 +138,15 @@
             var inside = new WeakSet();
             lineObserver = new IntersectionObserver(function (entries) {
                 entries.forEach(function (entry) {
-                    var sm = sound();
-                    if (!sm || !masterOn()) return;
+                    if (!masterOn()) return;
                     var name = motifFor(entry.target);
                     try {
                         if (entry.isIntersecting) {
                             inside.add(entry.target);
-                            sm.playMotif('arrive', name);
+                            playCue('motif', 'arrive', name);
                         } else if (inside.has(entry.target)) {
                             inside.delete(entry.target);
-                            sm.playMotif('leave', name);
+                            playCue('motif', 'leave', name);
                         }
                     } catch { /* score never breaks scroll */ }
                 });
@@ -138,8 +161,7 @@
 
     function playRiser() {
         try {
-            var sm = sound();
-            if (sm && masterOn() && !reducedMotion()) sm.playRiser();
+            if (masterOn() && !reducedMotion()) playCue('riser');
         } catch { /* noop */ }
     }
 
@@ -148,14 +170,12 @@
         document.addEventListener('click', function (e) {
             try {
                 if (!masterOn()) return;
-                var sm = sound();
-                if (!sm) return;
                 var pill = e.target && e.target.closest ? e.target.closest('.scroll-stack-pill, .sticker, .filter-btn') : null;
                 if (pill) {
                     var now = Date.now();
                     if (now - lastTap < 140) return;
                     lastTap = now;
-                    sm.playSelectSound();
+                    playCue('select');
                 }
             } catch { /* taps never break */ }
         }, { passive: true });
@@ -172,8 +192,7 @@
                 var el = e.target && e.target.closest ? e.target.closest(HOVER_TARGETS) : null;
                 if (!el || el === lastEl) return;
                 lastEl = el;
-                var sm = sound();
-                if (sm && sm.playHoverSound) sm.playHoverSound(el);
+                playCue('hover', el);
             } catch { /* hover never breaks */ }
         }, { passive: true });
     }

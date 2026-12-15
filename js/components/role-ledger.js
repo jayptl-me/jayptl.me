@@ -43,9 +43,14 @@
     }
 
     function sound(kind) {
+        if (kind !== 'open') return;
+        if (window.ShellUtils && typeof window.ShellUtils.playSound === 'function') {
+            window.ShellUtils.playSound('select');
+            return;
+        }
         try {
             var sm = window.SoundManager;
-            if (sm && kind === 'open' && typeof sm.playSelectSound === 'function') sm.playSelectSound();
+            if (sm && typeof sm.playSelectSound === 'function') sm.playSelectSound();
         } catch { /* noop */ }
     }
 

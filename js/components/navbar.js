@@ -425,7 +425,9 @@
     const deckChip = nav.querySelector('.nav-deck-chip');
     const deckKeys = nav.querySelector('.nav-deck-keys');
     if (deckKeys || deckChip) {
-      const mac = /mac|iphone|ipad/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '');
+      const mac = window.ShellUtils && typeof window.ShellUtils.isMac === 'function'
+        ? window.ShellUtils.isMac()
+        : /mac|iphone|ipad/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '');
       if (deckKeys) deckKeys.textContent = mac ? '\u2318K' : 'Ctrl K';
       if (deckChip) deckChip.setAttribute('aria-keyshortcuts', mac ? 'Meta+K' : 'Control+K');
     }

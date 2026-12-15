@@ -322,6 +322,40 @@ test('llms.txt external profiles match the rel=me set', () => {
   assert.deepEqual([...new Set(external)].sort(), [...ENTITY_PROFILES].sort(), 'llms.txt external profile set');
 });
 
+/* --------------- SEO wave 2 remainder pin (15 Dec 2026) --------------- */
+
+test('wave 2 remainder: twitter creator tags reuse the og image alt on the entity pages', () => {
+  const metaOf = (html, attr, name) => {
+    const re = new RegExp(`<meta\\s+${attr}="${name}"\\s+content="([^"]*)"`, 'g');
+    return [...html.matchAll(re)].map((m) => m[1]);
+  };
+  for (const page of ENTITY_PAGES) {
+    const html = read(page);
+    assert.deepEqual(metaOf(html, 'name', 'twitter:site'), ['@jayptl_rq'], `${page} twitter:site`);
+    assert.deepEqual(metaOf(html, 'name', 'twitter:creator'), ['@jayptl_rq'], `${page} twitter:creator`);
+    const ogAlt = metaOf(html, 'property', 'og:image:alt')[0];
+    assert.deepEqual(metaOf(html, 'name', 'twitter:image:alt'), [ogAlt], `${page} twitter:image:alt reuses og:image:alt`);
+    assert.ok(/Jay Patel/.test(ogAlt), `${page} og alt names Jay Patel`);
+  }
+});
+
+test('wave 2 remainder: contact Elsewhere carries the visible X link beside its neighbours', () => {
+  const contact = read('pages/contact.html');
+  const elsewhere = contact.match(/<ul class="links-row">([\s\S]*?)<\/ul>/);
+  assert.ok(elsewhere, 'contact Elsewhere list present');
+  assert.match(elsewhere[1], /<li><a href="https:\/\/x\.com\/jayptl_rq" target="_blank" rel="noopener noreferrer">X<\/a><\/li>/, 'contact Elsewhere carries X in the neighbour pattern');
+});
+
+test('wave 2 remainder: manifest description is the pinned line, name and short_name kept', () => {
+  const manifest = JSON.parse(read('site.webmanifest'));
+  assert.equal(manifest.name, 'Jay Patel Portfolio');
+  assert.equal(manifest.short_name, 'Jay Patel');
+  assert.equal(
+    manifest.description,
+    'Jay Patel, Software Engineer: Full-Stack, Mobile & Applied AI from Anand, Gujarat, India. 31 shipped projects. jayptl.me'
+  );
+});
+
 test('page titles carry the brand token for name-based search', () => {
   for (const page of ['index.html', 'pages/about.html', 'pages/resume.html', 'pages/projects/index.html',
     'pages/privacy.html', 'pages/projects/aviz-health.html', 'pages/projects/swalook.html',
@@ -351,7 +385,10 @@ test('site.webmanifest and humans.txt match canonical role positioning without s
 
   const manifestRaw = read('site.webmanifest');
   assert.deepEqual(validateWebManifest(manifestRaw), []);
-  assert.ok(manifestRaw.includes(canonicalRole), 'site.webmanifest matches resume.json canonical role');
+  assert.ok(
+    manifestRaw.replace(/ & /g, ' and ').includes(canonicalRole),
+    'site.webmanifest matches resume.json canonical role'
+  );
 
   const humansRaw = read('humans.txt');
   assert.deepEqual(validateHumansTxt(humansRaw), []);
@@ -375,13 +412,15 @@ test('head metadata parity, negative controls: missing shared tags and meta name
 
 test('brand metadata, negative controls: stale role terms and off-palette manifest colors are rejected', () => {
   const staleManifest = JSON.stringify({
-    name: 'Jay Patel Portfolio',
+    name: 'Old Designer Portfolio',
+    short_name: 'Old',
     description: "Jay Patel's portfolio showcasing software development, UI/UX, creative direction, and projects.",
     background_color: '#000000',
     theme_color: '#2196f3'
   });
   const manifestErrors = validateWebManifest(staleManifest);
   assert.ok(manifestErrors.some((e) => /name must be/.test(e)), 'rejects conflicting manifest name');
+  assert.ok(manifestErrors.some((e) => /short_name must be/.test(e)), 'rejects conflicting manifest short_name');
   assert.ok(manifestErrors.some((e) => /description must include/.test(e)), 'rejects missing canonical role');
   assert.ok(manifestErrors.some((e) => /stale role/.test(e)), 'rejects stale role terms in manifest');
   assert.ok(manifestErrors.some((e) => /theme_color/.test(e)), 'rejects off-palette theme_color');

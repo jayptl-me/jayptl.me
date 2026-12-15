@@ -313,6 +313,40 @@ test('llms.txt external profiles match the rel=me set', () => {
   assert.deepEqual([...new Set(external)].sort(), [...ENTITY_PROFILES].sort(), 'llms.txt external profile set');
 });
 
+/* --------------- SEO wave 2 remainder pin (15 Dec 2026) --------------- */
+
+test('wave 2 remainder: twitter creator tags reuse the og image alt on the entity pages', () => {
+  const metaOf = (html, attr, name) => {
+    const re = new RegExp(`<meta\\s+${attr}="${name}"\\s+content="([^"]*)"`, 'g');
+    return [...html.matchAll(re)].map((m) => m[1]);
+  };
+  for (const page of ENTITY_PAGES) {
+    const html = read(page);
+    assert.deepEqual(metaOf(html, 'name', 'twitter:site'), ['@jayptl_rq'], `${page} twitter:site`);
+    assert.deepEqual(metaOf(html, 'name', 'twitter:creator'), ['@jayptl_rq'], `${page} twitter:creator`);
+    const ogAlt = metaOf(html, 'property', 'og:image:alt')[0];
+    assert.deepEqual(metaOf(html, 'name', 'twitter:image:alt'), [ogAlt], `${page} twitter:image:alt reuses og:image:alt`);
+    assert.ok(/Jay Patel/.test(ogAlt), `${page} og alt names Jay Patel`);
+  }
+});
+
+test('wave 2 remainder: contact Elsewhere carries the visible X link beside its neighbours', () => {
+  const contact = read('pages/contact.html');
+  const elsewhere = contact.match(/<ul class="links-row">([\s\S]*?)<\/ul>/);
+  assert.ok(elsewhere, 'contact Elsewhere list present');
+  assert.match(elsewhere[1], /<li><a href="https:\/\/x\.com\/jayptl_rq" target="_blank" rel="noopener noreferrer">X<\/a><\/li>/, 'contact Elsewhere carries X in the neighbour pattern');
+});
+
+test('wave 2 remainder: manifest description is the pinned line, name and short_name kept', () => {
+  const manifest = JSON.parse(read('site.webmanifest'));
+  assert.equal(manifest.name, 'Jay Patel Portfolio');
+  assert.equal(manifest.short_name, 'Jay Patel');
+  assert.equal(
+    manifest.description,
+    'Jay Patel, Software Engineer: Full-Stack, Mobile & Applied AI from Anand, Gujarat, India. 31 shipped projects. jayptl.me'
+  );
+});
+
 test('page titles carry the brand token for name-based search', () => {
   for (const page of ['index.html', 'pages/about.html', 'pages/resume.html', 'pages/projects/index.html',
     'pages/privacy.html', 'pages/projects/aviz-health.html', 'pages/projects/swalook.html',

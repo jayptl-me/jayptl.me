@@ -21,7 +21,13 @@
 
     /* Owned handles so seamless revisits can re-scan without leaking. */
     var drawObserver = null;
-    var caseRailHandler = null;
+    var caseRailScrollHandler = null;
+    var caseRailResizeHandler = null;
+    var caseRailLoadHandler = null;
+    var caseRailResizeObserver = null;
+    var caseRailRafId = null;
+    var caseRailAttached = false;
+    var caseRailAttachToken = 0;
     var caseRailMql = null;
     var caseRailMqlHandler = null;
 
@@ -72,9 +78,33 @@
 
     /* ---- Case-study numbered side-rail scrollspy ------------------------- */
     function detachCaseRailScroll() {
-        if (caseRailHandler) {
-            try { window.removeEventListener('scroll', caseRailHandler); } catch { /* noop */ }
-            caseRailHandler = null;
+        caseRailAttached = false;
+        caseRailAttachToken += 1;
+        if (caseRailRafId !== null) {
+            try {
+                if (typeof cancelAnimationFrame === 'function') {
+                    cancelAnimationFrame(caseRailRafId);
+                } else if (window && typeof window.cancelAnimationFrame === 'function') {
+                    window.cancelAnimationFrame(caseRailRafId);
+                }
+            } catch { /* noop */ }
+            caseRailRafId = null;
+        }
+        if (caseRailScrollHandler) {
+            try { window.removeEventListener('scroll', caseRailScrollHandler); } catch { /* noop */ }
+            caseRailScrollHandler = null;
+        }
+        if (caseRailResizeHandler) {
+            try { window.removeEventListener('resize', caseRailResizeHandler); } catch { /* noop */ }
+            caseRailResizeHandler = null;
+        }
+        if (caseRailLoadHandler) {
+            try { window.removeEventListener('load', caseRailLoadHandler); } catch { /* noop */ }
+            caseRailLoadHandler = null;
+        }
+        if (caseRailResizeObserver) {
+            try { caseRailResizeObserver.disconnect(); } catch { /* noop */ }
+            caseRailResizeObserver = null;
         }
     }
 
@@ -106,33 +136,132 @@
             .filter(Boolean);
         if (targets.length < 2) return;
 
-        var onScroll = function () {
-            var pos = window.scrollY + 140; // offset for fixed nav
-            var current = targets[0];
-            for (var i = 0; i < targets.length; i++) {
-                if (pos >= targets[i].el.getBoundingClientRect().top + window.scrollY) {
-                    current = targets[i];
+        var body = (typeof rail.closest === 'function' ? rail.closest('.case-body') : null)
+            || document.querySelector('.case-body');
+        var offsets = [];
+        var activeIndex = -1;
+        var lastRead = '';
+        var ticking = false;
+        var needMeasure = false;
+
+        // Layout reads only. Runs on attach, resize, load, fonts.ready, and .case-body resize.
+        var measureOffsets = function () {
+            needMeasure = false;
+            var scrollY = window.scrollY || 0;
+            var tops = targets.map(function (t) {
+                return t.el.getBoundingClientRect().top + scrollY;
+            });
+            offsets = targets.map(function (t, i) {
+                var top = tops[i];
+                var end = i + 1 < targets.length
+                    ? tops[i + 1]
+                    : top + (t.el.offsetHeight || 0);
+                return { top: top, end: end };
+            });
+        };
+
+        // Scroll path: reads only window.scrollY and skips redundant DOM writes.
+        var update = function () {
+            if (!offsets.length) return;
+            var pos = (window.scrollY || 0) + 140; // offset for fixed nav
+            var nextIndex = 0;
+            for (var i = 0; i < offsets.length; i++) {
+                if (pos >= offsets[i].top) {
+                    nextIndex = i;
                 }
             }
-            targets.forEach(function (t) {
-                t.link.classList.toggle('active', t === current);
-            });
+            if (nextIndex !== activeIndex) {
+                for (var j = 0; j < targets.length; j++) {
+                    targets[j].link.classList.toggle('active', j === nextIndex);
+                }
+                activeIndex = nextIndex;
+                lastRead = '';
+            }
             // Reading progress through the active section, as a readout
             // (no easing of its own; it follows the scroll).
-            var i = targets.indexOf(current);
-            var top = current.el.getBoundingClientRect().top + window.scrollY;
-            var end = targets[i + 1]
-                ? targets[i + 1].el.getBoundingClientRect().top + window.scrollY
-                : top + current.el.offsetHeight;
-            var read = Math.max(0, Math.min(1, (pos - top) / Math.max(1, end - top)));
-            current.link.style.setProperty('--read', read.toFixed(3));
+            var current = offsets[nextIndex];
+            var read = Math.max(0, Math.min(1, (pos - current.top) / Math.max(1, current.end - current.top)));
+            var formatted = read.toFixed(3);
+            if (formatted !== lastRead) {
+                targets[nextIndex].link.style.setProperty('--read', formatted);
+                lastRead = formatted;
+            }
+        };
+
+        var frame = function () {
+            ticking = false;
+            caseRailRafId = null;
+            if (!caseRailAttached) return;
+            if (needMeasure) measureOffsets();
+            update();
+        };
+
+        var queue = function () {
+            if (ticking || !caseRailAttached) return;
+            ticking = true;
+            var raf = typeof requestAnimationFrame === 'function'
+                ? requestAnimationFrame
+                : (window && typeof window.requestAnimationFrame === 'function' ? window.requestAnimationFrame : null);
+            if (raf) {
+                var id = raf(frame);
+                if (ticking) {
+                    caseRailRafId = id;
+                }
+            } else {
+                frame();
+            }
+        };
+
+        var remeasure = function () {
+            if (!caseRailAttached) return;
+            needMeasure = true;
+            queue();
+        };
+
+        var onScroll = function () {
+            queue();
         };
 
         var attach = function () {
-            if (caseRailHandler) return;
+            if (caseRailAttached) return;
+            caseRailAttached = true;
+            var token = ++caseRailAttachToken;
+            ticking = false;
+            needMeasure = false;
+            activeIndex = -1;
+            lastRead = '';
+
+            measureOffsets();
+            update();
+
             window.addEventListener('scroll', onScroll, { passive: true });
-            caseRailHandler = onScroll;
-            onScroll();
+            window.addEventListener('resize', remeasure, { passive: true });
+            window.addEventListener('load', remeasure);
+            caseRailScrollHandler = onScroll;
+            caseRailResizeHandler = remeasure;
+            caseRailLoadHandler = remeasure;
+
+            var RO = typeof window.ResizeObserver === 'function'
+                ? window.ResizeObserver
+                : (typeof ResizeObserver === 'function' ? ResizeObserver : null);
+            if (RO && body) {
+                try {
+                    caseRailResizeObserver = new RO(remeasure);
+                    caseRailResizeObserver.observe(body);
+                } catch {
+                    caseRailResizeObserver = null;
+                }
+            }
+
+            try {
+                if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
+                    document.fonts.ready.then(function () {
+                        if (caseRailAttached && token === caseRailAttachToken) {
+                            remeasure();
+                        }
+                    });
+                }
+            } catch { /* noop */ }
         };
 
         if (typeof window.matchMedia === 'function') {

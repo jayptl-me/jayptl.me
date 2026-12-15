@@ -353,7 +353,7 @@ class ConsentBanner {
         this.closeSettingsDialog();
 
         // Show confirmation message
-        this.showConfirmation('Analytics enabled. Thank you for helping improve this portfolio!');
+        this.showConfirmation('Analytics enabled. Your preference has been saved.');
     }
 
     disableAnalytics() {
@@ -381,7 +381,7 @@ class ConsentBanner {
         this.initializeAnalytics();
 
         // Show confirmation message
-        this.showConfirmation('Analytics enabled. Thank you for helping improve this portfolio!');
+        this.showConfirmation('Analytics enabled. Your preference has been saved.');
     }
 
     declineConsent() {

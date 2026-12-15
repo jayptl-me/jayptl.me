@@ -34,7 +34,7 @@ If it ships, I can build it, design it, plan it, film it, and make the launch tr
 - **Homelab operator**, A self-hosted stack runs at home: Ollama inference, n8n automation workflows, vector databases, a 20TB storage cluster.
 - **Sound & motion tinkerer**, This site's lightsaber theme-toggle swoosh was synthesized by hand with the Web Audio API. Same itch behind the Figma files, the motion graphics, and cutting my own launch videos.
 
-## Hills I will die on
+## Engineering principles
 
 1. **Ship the boring version first.** The clever version can wait until real people are using the boring one.
 2. **Fake numbers are worse than no numbers.** If a dashboard, a demo or a resume cannot back a figure, the figure goes.

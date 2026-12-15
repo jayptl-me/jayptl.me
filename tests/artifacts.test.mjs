@@ -256,7 +256,7 @@ const ENTITY_PROFILES = [
   'https://hashnode.com/@jayptl-rq',
   'https://app.daily.dev/jayptl_rq',
   'https://x.com/jayptl_rq',
-  'https://www.reddit.com/user/ReadyAd1016/',
+  'https://www.reddit.com/user/jayptl-rq/',
   'https://medium.com/@jayptl-rq',
   'https://devfolio.co/@jayptl_rq'
 ];
@@ -311,6 +311,40 @@ test('llms.txt external profiles match the rel=me set', () => {
     .map(m => m[1])
     .filter(u => !/^https:\/\/(api\.)?jayptl\.me(\/|$)/.test(u));
   assert.deepEqual([...new Set(external)].sort(), [...ENTITY_PROFILES].sort(), 'llms.txt external profile set');
+});
+
+/* --------------- SEO wave 2 remainder pin (15 Dec 2026) --------------- */
+
+test('wave 2 remainder: twitter creator tags reuse the og image alt on the entity pages', () => {
+  const metaOf = (html, attr, name) => {
+    const re = new RegExp(`<meta\\s+${attr}="${name}"\\s+content="([^"]*)"`, 'g');
+    return [...html.matchAll(re)].map((m) => m[1]);
+  };
+  for (const page of ENTITY_PAGES) {
+    const html = read(page);
+    assert.deepEqual(metaOf(html, 'name', 'twitter:site'), ['@jayptl_rq'], `${page} twitter:site`);
+    assert.deepEqual(metaOf(html, 'name', 'twitter:creator'), ['@jayptl_rq'], `${page} twitter:creator`);
+    const ogAlt = metaOf(html, 'property', 'og:image:alt')[0];
+    assert.deepEqual(metaOf(html, 'name', 'twitter:image:alt'), [ogAlt], `${page} twitter:image:alt reuses og:image:alt`);
+    assert.ok(/Jay Patel/.test(ogAlt), `${page} og alt names Jay Patel`);
+  }
+});
+
+test('wave 2 remainder: contact Elsewhere carries the visible X link beside its neighbours', () => {
+  const contact = read('pages/contact.html');
+  const elsewhere = contact.match(/<ul class="links-row">([\s\S]*?)<\/ul>/);
+  assert.ok(elsewhere, 'contact Elsewhere list present');
+  assert.match(elsewhere[1], /<li><a href="https:\/\/x\.com\/jayptl_rq" target="_blank" rel="noopener noreferrer">X<\/a><\/li>/, 'contact Elsewhere carries X in the neighbour pattern');
+});
+
+test('wave 2 remainder: manifest description is the pinned line, name and short_name kept', () => {
+  const manifest = JSON.parse(read('site.webmanifest'));
+  assert.equal(manifest.name, 'Jay Patel Portfolio');
+  assert.equal(manifest.short_name, 'Jay Patel');
+  assert.equal(
+    manifest.description,
+    'Jay Patel, Software Engineer: Full-Stack, Mobile & Applied AI from Anand, Gujarat, India. 31 shipped projects. jayptl.me'
+  );
 });
 
 test('page titles carry the brand token for name-based search', () => {
@@ -408,6 +442,9 @@ test('resume.json carries dated work history and the canonical headline', () => 
   for (const w of r.work) assert.match(w.startDate || '', /^\d{4}(-\d{2})?$/, `${w.name} has a start date`);
   assert.equal(r.basics.email, 'hello@jayptl.me');
   assert.match(r.basics.label, /Software Engineer/);
+  const award = (r.awards || []).find((a) => /CHARUSAT-Odoo/.test(a.title || ''));
+  assert.ok(award, 'CHARUSAT-Odoo award is present');
+  assert.equal(award.date, '2025-03', 'Ai-Vestor award date is 2025-03');
 });
 
 /* ------------------------ asset publish policy -------------------------- */

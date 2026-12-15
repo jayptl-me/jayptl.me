@@ -47,6 +47,7 @@ function makeWindow({ width = 1280, height = 800, reduced = false, url = 'https:
       batch.forEach((cb) => cb(now));
     }
   };
+  run(window, 'js/components/site-motion.js');
   return { window, document: window.document, flush, setScroll: (y) => { scrollY = y; } };
 }
 

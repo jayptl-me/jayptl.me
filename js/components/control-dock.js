@@ -24,14 +24,6 @@
     var soundBtn = null;
     var ticking = false;
 
-    function reduced() {
-        try {
-            return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        } catch {
-            return false;
-        }
-    }
-
     function stepperHolds() {
         var overlay = document.querySelector('.text-reveal-container');
         return Boolean(overlay && !overlay.classList.contains('released'));
@@ -75,10 +67,10 @@
     }
 
     function toTop() {
-        if (window.ScrollGlide && !reduced()) {
+        if (window.ScrollGlide && !window.SiteMotion.isReduced()) {
             window.ScrollGlide.to(0);
         } else {
-            window.scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' });
+            window.scrollTo({ top: 0, behavior: window.SiteMotion.isReduced() ? 'auto' : 'smooth' });
         }
         try {
             var skip = document.querySelector('.skip-link') || document.getElementById('glassNavBrand');

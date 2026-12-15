@@ -133,7 +133,7 @@ class ThemeToggle {
                 };
 
                 const isNoop = document.documentElement.getAttribute('data-theme') === theme;
-                const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                const reduceMotion = window.SiteMotion.isReduced();
                 const canViewTransition = Boolean(!isNoop && document.startViewTransition && !reduceMotion && opts.animate !== false);
 
                 if (!canViewTransition) {

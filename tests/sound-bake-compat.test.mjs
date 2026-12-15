@@ -107,6 +107,7 @@ function load({ objectHasOwn = true } = {}) {
   const object = objectHasOwn ? Object : new Proxy(Object, {
     get: (target, key) => (key === 'hasOwn' ? undefined : Reflect.get(target, key))
   });
+  new Function('window', fs.readFileSync(path.join(root, 'js/components/site-motion.js'), 'utf8'))(window);
   const fn = new Function(
     'window', 'document', 'navigator', 'location', 'localStorage', 'performance',
     'CustomEvent', 'setTimeout', 'clearTimeout', 'Math', 'console', 'Object',

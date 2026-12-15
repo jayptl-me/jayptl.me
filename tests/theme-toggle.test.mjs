@@ -114,6 +114,7 @@ function createEnv({
   });
 
   const run = (rel) => new Function(...GLOBALS, src(rel))(...args);
+  run('js/components/site-motion.js');
   const ready = () => document.dispatchEvent(new window.Event('DOMContentLoaded'));
   const emitOsThemeChange = (dark) => {
     currentPrefersDark = dark;

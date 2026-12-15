@@ -3,9 +3,9 @@
 /**
  * Build-time shared shell JavaScript bundler.
  *
- * Concatenates the site's 28 shared deferred shell scripts in deterministic
+ * Concatenates the site's 25 eager shared deferred shell scripts in deterministic
  * dependency order into dist/js/shell.bundle.js and rewrites built HTML pages
- * to load that single bundle instead of 28 separate requests. Source files in
+ * to load that single bundle instead of separate requests. Source files in
  * js/ and source HTML templates stay split for local development and testing.
  */
 
@@ -34,12 +34,14 @@ const AUDIO_SCRIPTS = [
   '/js/components/audio-score.js'
 ];
 
-// Deterministic dependency order for the 24 eager deferred shell scripts loaded
-// by every page. Notably, shell-lazy.js precedes analytics.js, audio-toggle.js,
-// doodle.js, talk-chip.js, and control-dock.js; mount.js precedes
-// footer-landscape.js and all other Mount-registered components; site-api.js
-// and digit-odometer.js precede view-counter.js.
+// Deterministic dependency order for the 25 eager deferred shell scripts loaded
+// by every page. site-motion.js sits at index 0 so window.SiteMotion is ready
+// before every reduced-motion consumer. Notably, shell-lazy.js precedes
+// analytics.js, audio-toggle.js, doodle.js, talk-chip.js, and control-dock.js;
+// mount.js precedes footer-landscape.js and all other Mount-registered
+// components; site-api.js and digit-odometer.js precede view-counter.js.
 const SHELL_SCRIPTS = [
+  '/js/components/site-motion.js',
   '/js/components/navbar.js',
   '/js/components/console-hello.js',
   '/js/components/pixel-swap.js',

@@ -44,14 +44,6 @@
         if (!window.SnapEase) window.SnapEase = snap;
     } catch { /* noop */ }
 
-    function reduced() {
-        try {
-            return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        } catch {
-            return false;
-        }
-    }
-
     function format(n, el) {
         var decimals = Number(el.getAttribute('data-tally-decimals') || 0);
         var text = n.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
@@ -74,7 +66,7 @@
         if (!isFinite(target)) return null;
         el.classList.add('tally');
         el.setAttribute('aria-label', format(target, el));
-        if (reduced() || !('IntersectionObserver' in window)) {
+        if (window.SiteMotion.isReduced() || !('IntersectionObserver' in window)) {
             el.textContent = format(target, el);
             return null;
         }

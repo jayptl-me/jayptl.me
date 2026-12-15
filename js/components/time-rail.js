@@ -71,7 +71,6 @@
         var fill = rail.querySelector('.time-rail-fill');
         var marker = rail.querySelector('.time-rail-marker');
         var wideQ = query('(min-width: 1024px)');
-        var calmQ = query('(prefers-reduced-motion: reduce)');
 
         var ys = [];       // stop centres, px from the host top
         var hostTop = 0;   // host top in document coordinates
@@ -87,7 +86,7 @@
         }
 
         function calm() {
-            return Boolean(calmQ && calmQ.matches);
+            return window.SiteMotion.isReduced();
         }
 
         // Layout reads, then writes. Runs on mount, toggle and resize only.
@@ -200,7 +199,7 @@
             row.addEventListener('toggle', remeasure);
         });
         listen(wideQ, sync);
-        listen(calmQ, sync);
+        var unsubCalm = window.SiteMotion.subscribe(sync);
         try {
             if (document.fonts && document.fonts.ready) document.fonts.ready.then(remeasure);
         } catch { /* noop */ }
@@ -216,7 +215,7 @@
                     row.removeEventListener('toggle', remeasure);
                 });
                 unlisten(wideQ, sync);
-                unlisten(calmQ, sync);
+                unsubCalm();
                 following = false;
             }
         };

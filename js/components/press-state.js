@@ -270,14 +270,6 @@
     var spring = { easing: 'cubic-bezier(0.16, 1, 0.3, 1)', ms: 200 };
     if (supports('transition-timing-function', 'linear(0, 1)')) spring = springCurve(600, 34, 1, 40);
 
-    function reducedMotion() {
-        try {
-            return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        } catch {
-            return false;
-        }
-    }
-
     // The box that sits among neighbours: the element itself, or the wrapper
     // it is the only child of (a pill inside its own list item).
     function spacer(el) {
@@ -344,7 +336,7 @@
     var squished = null; // { el, spring, src } where src is a pointerId or 'key'
 
     function squishDown(el, src) {
-        if (reducedMotion() || inert(el)) return;
+        if (window.SiteMotion.isReduced() || inert(el)) return;
         var squishy = el.matches(SQUISHY);
         var to = squashFor(el, squishy);
         if (!to) return;

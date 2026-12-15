@@ -34,14 +34,6 @@
         if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
     } catch { /* advisory */ }
 
-    function reduceMotion() {
-        try {
-            return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        } catch {
-            return false;
-        }
-    }
-
     function isHomeDocument(doc) {
         try {
             return Boolean(doc.getElementById('preloader') || doc.querySelector('.text-reveal-container'));
@@ -481,7 +473,7 @@
         try {
             var html = document.documentElement;
             html.classList.remove('pt-exiting', 'pt-covering');
-            if (reduceMotion()) {
+            if (window.SiteMotion.isReduced()) {
                 html.classList.add('pt-entered');
                 var swapped = document.querySelector('main.pt-swapped');
                 if (swapped) swapped.classList.remove('pt-swapped');
@@ -575,7 +567,7 @@
     }
 
     function cover() {
-        if (reduceMotion()) return Promise.resolve();
+        if (window.SiteMotion.isReduced()) return Promise.resolve();
         try {
             var html = document.documentElement;
             html.classList.remove('pt-entered');
@@ -612,7 +604,7 @@
     var MORPH_NAMES = ['case-cover', 'case-title'];
 
     function canMorph() {
-        return typeof document.startViewTransition === 'function' && !reduceMotion();
+        return typeof document.startViewTransition === 'function' && !window.SiteMotion.isReduced();
     }
 
     function morphSource(anchor) {

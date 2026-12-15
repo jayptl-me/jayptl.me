@@ -28,6 +28,7 @@ function makeWindow({ reduced = false, url = 'https://jayptl.me/about', fetch } 
   window.setTimeout = setTimeout;
   window.clearTimeout = clearTimeout;
   window.fetch = fetch || (async () => ({ ok: false, text: async () => '' }));
+  run(window, 'js/components/site-motion.js');
   return { window, document: window.document };
 }
 

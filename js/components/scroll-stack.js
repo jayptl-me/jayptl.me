@@ -37,7 +37,7 @@
             this.breakpoint = 860;
             this.soundManager = window.SoundManager || null;
             this.lastActiveIndex = -1;
-            this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            this.reducedMotion = window.SiteMotion.isReduced();
 
             // Geometry Cache
             this.cachedContainerTop = 0;
@@ -123,21 +123,12 @@
             window.addEventListener('resize', this._onResize, { passive: true });
 
             // Reduced motion media query listener
-            this._motionQuery = null;
-            try {
-                this._motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-            } catch { /* noop */ }
             this._onMotionChange = (e) => {
                 this.reducedMotion = e.matches;
                 this.checkMode();
                 this.onScroll();
             };
-            try {
-                if (this._motionQuery && this._onMotionChange) {
-                    if (this._motionQuery.addEventListener) this._motionQuery.addEventListener('change', this._onMotionChange);
-                    else if (this._motionQuery.addListener) this._motionQuery.addListener(this._onMotionChange);
-                }
-            } catch { /* noop */ }
+            this._unsubMotion = window.SiteMotion.subscribe(this._onMotionChange);
 
             // Interactive jump pills
             this.pills.forEach((pill, idx) => {
@@ -431,14 +422,12 @@
             try {
                 if (this._onScroll) window.removeEventListener('scroll', this._onScroll);
                 if (this._onResize) window.removeEventListener('resize', this._onResize);
-                if (this._motionQuery && this._onMotionChange) {
-                    if (this._motionQuery.removeEventListener) this._motionQuery.removeEventListener('change', this._onMotionChange);
-                    else if (this._motionQuery.removeListener) this._motionQuery.removeListener(this._onMotionChange);
-                }
+                if (this._unsubMotion) this._unsubMotion();
             } catch { /* noop */ }
             this._onScroll = null;
             this._onResize = null;
             this._onMotionChange = null;
+            this._unsubMotion = null;
             this.container = null;
             this.stage = null;
             this.viewport = null;

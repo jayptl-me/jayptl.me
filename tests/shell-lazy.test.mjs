@@ -132,7 +132,8 @@ function createEnv(options = {}) {
   interceptAppend(document.head);
   interceptAppend(document.body);
 
-  // Load shell-lazy.js first.
+  // Load site-motion.js before shell-lazy.js (mirrors SHELL_SCRIPTS order).
+  runCode(readSource('js/components/site-motion.js'));
   runCode(readSource('js/components/shell-lazy.js'));
 
   return { window, document, requests, pendingLoads, runCode };

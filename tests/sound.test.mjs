@@ -213,6 +213,7 @@ function setup({
   const math = random === null
     ? Math
     : Object.assign(Object.create(Math), { random: typeof random === 'function' ? random : () => random });
+  run(window, 'js/components/site-motion.js', math);
   run(window, SM, math);
   if (score) run(window, AS, math);
   return {

@@ -78,10 +78,7 @@
             this.gestureAt = 0;
             this.soundManager = window.SoundManager || null;
 
-            this.reducedMotion = false;
-            try {
-                this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            } catch { /* noop */ }
+            this.reducedMotion = window.SiteMotion.isReduced();
 
             this.frame = this.frame.bind(this);
             this._onWheel = this._onWheel.bind(this);
@@ -137,13 +134,7 @@
 
             window.addEventListener('resize', this._onResize, { passive: true });
 
-            try {
-                this._motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-                if (this._motionQuery) {
-                    if (this._motionQuery.addEventListener) this._motionQuery.addEventListener('change', this._onMotionChange);
-                    else if (this._motionQuery.addListener) this._motionQuery.addListener(this._onMotionChange);
-                }
-            } catch { /* noop */ }
+            this._unsubMotion = window.SiteMotion.subscribe(this._onMotionChange);
 
             // The deck starts at rest on sheet one: styles, not an animation.
             // Under reduced motion nothing is written at all, the CSS grid is
@@ -490,12 +481,9 @@
             this.observer = null;
             try {
                 window.removeEventListener('resize', this._onResize);
-                if (this._motionQuery && this._onMotionChange) {
-                    if (this._motionQuery.removeEventListener) this._motionQuery.removeEventListener('change', this._onMotionChange);
-                    else if (this._motionQuery.removeListener) this._motionQuery.removeListener(this._onMotionChange);
-                }
+                if (this._unsubMotion) this._unsubMotion();
             } catch { /* noop */ }
-            this._motionQuery = null;
+            this._unsubMotion = null;
             this.root = null;
             this.viewport = null;
             this.track = null;

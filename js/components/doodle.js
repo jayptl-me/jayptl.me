@@ -166,11 +166,6 @@
        strokes with stroke-dashoffset:1 and draws them to 0 on .is-drawn.
        JS only staggers children via --d and flips the class on first
        reveal. Respects prefers-reduced-motion (collapses to fully drawn). */
-    function prefersReducedMotion() {
-        return Boolean(window.matchMedia &&
-            window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    }
-
     function createDrawObserver() {
         var io = new IntersectionObserver(function (entries) {
             entries.forEach(function (entry) {
@@ -201,7 +196,7 @@
         }
         var drawings = document.querySelectorAll('.doodle-draw, .icon-draw');
         if (!drawings.length) return;
-        if (prefersReducedMotion() || !('IntersectionObserver' in window)) {
+        if (window.SiteMotion.isReduced() || !('IntersectionObserver' in window)) {
             drawings.forEach(function (el) { el.classList.add('is-drawn'); });
             return;
         }
@@ -214,7 +209,7 @@
     /* Draw-on for a drawing added after the scan (Ink Mark helper). */
     function draw(el) {
         if (!el || el.classList.contains('is-drawn')) return;
-        if (prefersReducedMotion() || !('IntersectionObserver' in window)) {
+        if (window.SiteMotion.isReduced() || !('IntersectionObserver' in window)) {
             el.classList.add('is-drawn');
             return;
         }

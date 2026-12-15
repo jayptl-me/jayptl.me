@@ -15,7 +15,7 @@
             this.soundManager = window.SoundManager || null;
             this.lastHoverSoundTime = 0;
             this.hoverSoundThrottle = 180; // ms between hover sounds
-            this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            this.reducedMotion = window.SiteMotion.isReduced();
 
             if (this.grid) this.init();
         }

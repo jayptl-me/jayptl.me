@@ -22,7 +22,7 @@
     function allowed() {
         try {
             return window.matchMedia('(hover: hover) and (pointer: fine)').matches &&
-                !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                !window.SiteMotion.isReduced();
         } catch {
             return false;
         }

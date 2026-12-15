@@ -27,10 +27,6 @@
     var STEP_MS = 30;
     var MAX_STAGGER = 10;
 
-    function reduced() {
-        try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
-    }
-
     function plural(n) {
         return n + (n === 1 ? ' project' : ' projects');
     }
@@ -83,7 +79,7 @@
             clearTimers();
             var next = items.filter(function (el) { return matches(el, value); });
             report(next.length);
-            if (reduced()) {
+            if (window.SiteMotion.isReduced()) {
                 items.forEach(function (el) { el.hidden = next.indexOf(el) < 0; el.classList.remove('is-leaving', 'is-entering'); });
                 layout();
                 return;

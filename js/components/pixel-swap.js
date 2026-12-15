@@ -147,7 +147,7 @@
             activeTransitions.get(element).cancel();
         }
 
-        var isReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var isReduced = window.SiteMotion.isReduced();
         if (isReduced) {
             if (onStart) onStart();
             if (onComplete) onComplete();

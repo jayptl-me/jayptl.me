@@ -183,7 +183,6 @@
     const foliage = {};
     const coarseInk = ' .,:;+=x#';
     const view = host.querySelector('.footer-landscape-view');
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     const prefersDark = matchMedia('(prefers-color-scheme: dark)');
     const fullRows = Math.round(rows * fullHeight / height);
     const cellW = width / cols, cellH = fullHeight / fullRows;
@@ -205,7 +204,7 @@
     let switchStart;
     let previous;
     const direction = () => document.documentElement.getAttribute('data-theme') || (prefersDark.matches ? 'dark' : 'light');
-    const canAnimate = () => active && visible && !reduce.matches && !document.hidden;
+    const canAnimate = () => active && visible && !window.SiteMotion.isReduced() && !document.hidden;
 
     function stop() {
       cancelAnimationFrame(frame);
@@ -368,7 +367,7 @@
 
     function select() {
       if (!visible) return;
-      if (!reduce.matches && !wildlifeLoading) {
+      if (!window.SiteMotion.isReduced() && !wildlifeLoading) {
         const image = new Image();
         image.src = host.dataset.wildlifeSheet;
         wildlifeLoading = image.decode().then(() => {
@@ -935,7 +934,7 @@
     else { visible=true; select(); }
     window.addEventListener('themechange',select);
     prefersDark.addEventListener('change',select);
-    reduce.addEventListener('change',onMotionPreference);
+    const unsubMotion = window.SiteMotion.subscribe(onMotionPreference);
     document.addEventListener('visibilitychange',syncPlayback);
 
     return () => {
@@ -944,7 +943,7 @@
       observer?.disconnect();
       window.removeEventListener('themechange',select);
       prefersDark.removeEventListener('change',select);
-      reduce.removeEventListener('change',onMotionPreference);
+      unsubMotion();
       document.removeEventListener('visibilitychange',syncPlayback);
     };
   }

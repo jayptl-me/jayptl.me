@@ -16,14 +16,6 @@
     var UNCOVER_DURATION = 640;
     var UNCOVER_PIXEL = 440;
 
-    function reduceMotion() {
-        try {
-            return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        } catch {
-            return false;
-        }
-    }
-
     function isHomepageFlow() {
         return Boolean(document.getElementById('preloader') || document.querySelector('.text-reveal-container'));
     }
@@ -76,7 +68,7 @@
 
     function revealEntry() {
         var html = document.documentElement;
-        if (reduceMotion()) {
+        if (window.SiteMotion.isReduced()) {
             html.classList.add('pt-entered');
             cleanupVeil();
             return;
@@ -153,7 +145,7 @@
     }
 
     function bindExit() {
-        if (reduceMotion()) return;
+        if (window.SiteMotion.isReduced()) return;
         var navigating = false;
         document.addEventListener('click', function (e) {
             if (navigating) return;

@@ -24,23 +24,8 @@ const { bundleCssInDist } = require('./css-bundle');
 const { bundleJsInDist } = require('./js-bundle');
 const { injectFontPreloadsInDist } = require('./font-preloads');
 const { ships: assetShips } = require('./asset-policy');
-
-// ANSI color codes for terminal output
-const colors = {
-  reset: '\x1b[0m',
-  bright: '\x1b[1m',
-  green: '\x1b[32m',
-  blue: '\x1b[34m',
-  yellow: '\x1b[33m',
-  red: '\x1b[31m'
-};
-
-const log = {
-  info: (msg) => console.log(`${colors.blue}[INFO]${colors.reset} ${msg}`),
-  success: (msg) => console.log(`${colors.green}[OK]${colors.reset} ${msg}`),
-  warn: (msg) => console.log(`${colors.yellow}[WARN]${colors.reset} ${msg}`),
-  error: (msg) => console.log(`${colors.red}[ERROR]${colors.reset} ${msg}`)
-};
+const { colors, log } = require('./lib/cli-log');
+const { walkFiles } = require('./lib/fs-walk');
 
 // Build configuration
 const config = {
@@ -118,29 +103,22 @@ async function copyAssets() {
   let shipped = 0;
   let withheld = 0;
 
-  async function walk(dir, rel) {
-    const entries = await fs.readdir(dir, { withFileTypes: true });
-    for (const entry of entries) {
-      const entryRel = rel ? `${rel}/${entry.name}` : entry.name;
-      const srcPath = path.join(dir, entry.name);
-      if (shouldExclude(srcPath)) continue;
-      if (entry.isDirectory()) {
-        await walk(srcPath, entryRel);
-        continue;
-      }
-      if (!assetShips(entryRel)) {
+  try {
+    const files = await walkFiles(base, {
+      skipDir: (dirPath) => shouldExclude(dirPath),
+      filter: (filePath) => !shouldExclude(filePath),
+      includeMeta: true
+    });
+    for (const file of files) {
+      if (!assetShips(file.relativePath)) {
         withheld += 1;
         continue;
       }
-      const destPath = path.join(config.distDir, 'assets', entryRel);
+      const destPath = path.join(config.distDir, 'assets', file.relativePath);
       await fs.mkdir(path.dirname(destPath), { recursive: true });
-      await fs.copyFile(srcPath, destPath);
+      await fs.copyFile(file.path, destPath);
       shipped += 1;
     }
-  }
-
-  try {
-    await walk(base, '');
     log.success(`Copied ${shipped} assets, withheld ${withheld} not named in scripts/asset-policy.js`);
   } catch (error) {
     log.warn(`Could not copy assets: ${error.message}`);
@@ -626,29 +604,24 @@ async function applyCspMeta() {
     hashed += inlineScripts(html).length;
   }
 
-  async function walk(dir) {
-    const entries = await fs.readdir(dir, { withFileTypes: true });
-    for (const entry of entries) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        await walk(full);
-      } else if (entry.name.endsWith('.html')) {
-        const html = await fs.readFile(full, 'utf8');
-        if (!/<head[^>]*>/i.test(html)) continue;
-        checkInlineScripts(html, path.relative(config.distDir, full).split(path.sep).join('/'));
-        const next = existing.test(html)
-          ? html.replace(existing, tag)
-          : html.replace(/<meta charset="[^"]*"\s*\/?>/i, (m) => `${m}\n    ${tag}`);
-        if (next === html && !existing.test(html)) {
-          throw new Error(`No <meta charset> to anchor the CSP tag in ${path.relative(config.distDir, full)}`);
-        }
-        await fs.writeFile(full, next);
-        count++;
-      }
+  const htmlFiles = await walkFiles(config.distDir, {
+    extensions: ['.html'],
+    includeMeta: true
+  });
+  for (const file of htmlFiles) {
+    const html = await fs.readFile(file.path, 'utf8');
+    if (!/<head[^>]*>/i.test(html)) continue;
+    checkInlineScripts(html, file.relativePath);
+    const next = existing.test(html)
+      ? html.replace(existing, tag)
+      : html.replace(/<meta charset="[^"]*"\s*\/?>/i, (m) => `${m}\n    ${tag}`);
+    if (next === html && !existing.test(html)) {
+      throw new Error(`No <meta charset> to anchor the CSP tag in ${path.relative(config.distDir, file.path)}`);
     }
+    await fs.writeFile(file.path, next);
+    count++;
   }
 
-  await walk(config.distDir);
   log.success(`Applied CSP meta tag to ${count} HTML files (${hashed} inline script(s), each allowed by its hash)`);
 }
 

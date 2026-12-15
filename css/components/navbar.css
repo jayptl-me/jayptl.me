@@ -340,7 +340,7 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
 .dropdown-card-desc {
     font-size: 11px;
     line-height: 1.2;
-    opacity: 0.7;
+    color: var(--theme-text-muted);
     margin-top: var(--space-1);
     white-space: nowrap;
     overflow: hidden;
@@ -627,10 +627,6 @@ html[data-theme="dark"] .dropdown-card:hover .dropdown-card-title {
     color: var(--accent-300);
 }
 
-html[data-theme="dark"] .dropdown-card-desc {
-    color: var(--neutral-400);
-}
-
 html[data-theme="dark"] .dropdown-footer-link {
     color: var(--accent-300);
 }
@@ -829,10 +825,6 @@ html[data-theme="light"] .dropdown-card-title {
 
 html[data-theme="light"] .dropdown-card:hover .dropdown-card-title {
     color: var(--primary-600);
-}
-
-html[data-theme="light"] .dropdown-card-desc {
-    color: var(--neutral-600);
 }
 
 html[data-theme="light"] .dropdown-footer-link {

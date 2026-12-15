@@ -134,7 +134,7 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
     height: 9px;
     border-radius: 50%;
     background-color: var(--sf-ok);
-    border: 2px solid var(--sf-bezel);
+    border: 1px solid var(--sf-bezel);
     /* Own stacking context so the pulse disc can sit behind the dot, where
        the old box-shadow was painted, and still above the avatar. */
     z-index: 1;
@@ -149,7 +149,7 @@ body:has(.text-reveal-container:not(.released)) .glass-nav:not(.visible) {
 .nav-status-dot::after {
     content: "";
     position: absolute;
-    inset: -2px;
+    inset: -1px;
     border-radius: 50%;
     background-color: rgba(var(--success-rgb), 0.7);
     z-index: -1;
@@ -549,7 +549,7 @@ html[data-theme="dark"] .nav-island-container {
 }
 
 html[data-theme="dark"] .nav-avatar {
-    border: 1.5px solid rgba(var(--accent-500-rgb), 0.35);
+    border: 1px solid rgba(var(--accent-500-rgb), 0.35);
     box-shadow: 0 0 10px rgba(var(--accent-500-rgb), 0.2);
 }
 
@@ -686,7 +686,7 @@ html[data-theme="dark"] .nav-toggle:hover {
     }
 
     :root:not([data-theme="light"]) .nav-avatar {
-        border: 1.5px solid rgba(var(--accent-500-rgb), 0.35);
+        border: 1px solid rgba(var(--accent-500-rgb), 0.35);
         box-shadow: 0 0 10px rgba(var(--accent-500-rgb), 0.2);
     }
 
@@ -749,7 +749,7 @@ html[data-theme="light"] .nav-island-container {
 }
 
 html[data-theme="light"] .nav-avatar {
-    border: 1.5px solid rgba(var(--primary-500-rgb), 0.35);
+    border: 1px solid rgba(var(--primary-500-rgb), 0.35);
     box-shadow: 0 2px 6px rgba(var(--primary-500-rgb), 0.15);
 }
 

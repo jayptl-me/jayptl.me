@@ -98,13 +98,13 @@ test('consent status badge: resolved token pairs pass WCAG 2.2 AA (>= 4.5:1) in 
   const primary800Light = varsCss.match(/--primary-800:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
   const accent400 = varsCss.match(/--accent-400:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
   const primary50Dark = varsCss.match(/html\[data-theme="dark"\][\s\S]*?--primary-50:\s*(rgba\([^)]+\))/)?.[1];
-  const darkSurfaceRaw =
-    bannerCss.match(/html\[data-theme="dark"\][\s\S]*?--theme-surface-secondary:\s*([^;]+)/)?.[1]?.trim() ||
-    themeCss.match(/html\[data-theme="dark"\][\s\S]*?--theme-surface-secondary:\s*([^;]+)/)?.[1]?.trim();
-  const darkSurfaceVar = darkSurfaceRaw?.match(/^var\((--[a-zA-Z0-9-]+)\)$/)?.[1];
-  const darkSurface = darkSurfaceVar
-    ? varsCss.match(new RegExp(`${darkSurfaceVar}:\\s*(#[0-9a-fA-F]{3,6})`))?.[1]
-    : darkSurfaceRaw?.match(/^(#[0-9a-fA-F]{3,6})$/)?.[1];
+  // Dark surface is a theme token alias (var(--neutral-800) in theme.css),
+  // not a hex literal in consent-banner.css; resolve the alias in variables.css.
+  const darkSurfaceToken = themeCss.match(/html\[data-theme="dark"\][\s\S]*?--theme-surface-secondary:\s*var\((--[a-z0-9-]+)\)/)?.[1];
+  const darkSurface = darkSurfaceToken
+    ? varsCss.match(new RegExp(`${darkSurfaceToken}:\\s*(#[0-9a-fA-F]{3,6})`))?.[1]
+    : (themeCss.match(/html\[data-theme="dark"\][\s\S]*?--theme-surface-secondary:\s*(#[0-9a-fA-F]{3,6})/)?.[1]
+      || bannerCss.match(/html\[data-theme="dark"\][\s\S]*?--theme-surface-secondary:\s*(#[0-9a-fA-F]{3,6})/)?.[1]);
 
   assert.ok(primary50Light && primary800Light && accent400 && primary50Dark && darkSurface);
 

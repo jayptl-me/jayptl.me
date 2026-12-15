@@ -6,8 +6,8 @@ Two halves of the same habit: training small models to understand how they work,
 
 ## What I build
 
-- **Vini**, a ~50M BitNet b1.58 edge assistant, pretrained from scratch on ~1.05B tokens; instruction tuning in progress.
-- **Tini**, an ~85M dense TypeScript model trained for about 46 hours on a single T4; weights not public yet. Vini's model card is on [Hugging Face](https://huggingface.co/jayptl-rq).
+- **Vini**, a ~50M BitNet b1.58 edge assistant, pretrained from scratch on ~1.05B tokens; retired v1.
+- **Tini**, an ~85M dense TypeScript model trained for about 46 hours on a single T4; weights not public. Vini's model card is on [Hugging Face](https://huggingface.co/jayptl-rq).
 - **A self-hosted agent stack**: local inference, n8n workflows wired to MCP tool servers, and RAG over Qdrant and Chroma.
 - **AI inside client products**, like provider matching and compliance insights at Thhiya.
 

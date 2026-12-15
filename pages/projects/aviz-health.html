@@ -64,7 +64,21 @@
                 "url": "https://jayptl.me/"
             },
             "isPartOf": { "@id": "https://jayptl.me/#website" },
-            "mainEntityOfPage": "https://jayptl.me/projects/aviz-health"
+            "mainEntityOfPage": {
+                "@type": "WebPage",
+                "@id": "https://jayptl.me/projects/aviz-health"
+            }
+        }
+    </script>
+    <script type="application/ld+json">
+        {
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+                { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://jayptl.me/" },
+                { "@type": "ListItem", "position": 2, "name": "Projects", "item": "https://jayptl.me/projects" },
+                { "@type": "ListItem", "position": 3, "name": "Aviz Health", "item": "https://jayptl.me/projects/aviz-health" }
+            ]
         }
     </script>
 </head>

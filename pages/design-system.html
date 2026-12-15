@@ -66,7 +66,7 @@
         }
         .ds-hero {
             text-align: center;
-            margin-bottom: var(--space-14, var(--space-12));
+            margin-bottom: var(--space-12);
         }
         .ds-hero .hud-label {
             justify-content: center;
@@ -126,6 +126,14 @@
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
             gap: var(--space-4);
+        }
+        .ds-contract-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: var(--space-2);
+        }
+        .ds-contract-grid .ds-tile {
+            padding: var(--space-4);
         }
         .ds-tile {
             padding: var(--space-5);
@@ -206,7 +214,7 @@
         }
         .swatch {
             width: 88px;
-            border-radius: 10px;
+            border-radius: var(--rounded-lg);
             overflow: hidden;
             border: 1px solid var(--theme-border);
         }
@@ -282,12 +290,21 @@
             color: var(--theme-text-tertiary);
         }
 
-        @media (max-width: 640px) {
+        @media (max-width: 1023.98px) {
+            .ds-contract-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 599.98px) {
             .ds-page {
                 padding: calc(var(--space-16) + var(--space-6)) var(--space-4) var(--space-10);
             }
             .ds-section {
                 padding: var(--space-5);
+            }
+            .ds-contract-grid {
+                grid-template-columns: 1fr;
             }
         }
     </style>
@@ -325,15 +342,40 @@
         <header class="ds-hero">
             <p class="hud-label">Design System</p>
             <h1>Engineer Notebook</h1>
-            <p class="lead">The single source of truth for the jayptl.me redesign: four type voices, one handwriting,
-                a doodle-led surface with HUD accents, and two themes that never mix. Everything here is
-                hand-written vanilla HTML/CSS/JS.</p>
+            <p class="lead">Living visual showcase for DESIGN.md: four type voices, one handwriting,
+                a doodle-led surface with technical labels, and two themes that never mix. Normative
+                rules live in root DESIGN.md.</p>
         </header>
+
+        <!-- 00 · Contract law -->
+        <section class="ds-section" aria-labelledby="ds-contract">
+            <h2 class="section-title" id="ds-contract">Contract law</h2>
+            <p class="section-lede">Shared layout, border, and contrast rules synced with DESIGN.md.</p>
+
+            <div class="ds-contract-grid">
+                <div class="ds-tile">
+                    <h4>8pt spacing grid</h4>
+                    <p>All margins, gaps, and padding step on 8px increments.</p>
+                </div>
+                <div class="ds-tile">
+                    <h4>Hairline borders</h4>
+                    <p>1px borders, small radii, pills reserved for call-to-action buttons.</p>
+                </div>
+                <div class="ds-tile">
+                    <h4>4.5:1 contrast</h4>
+                    <p>Every text and ink pair passes WCAG AA in light and dark themes.</p>
+                </div>
+                <div class="ds-tile">
+                    <h4>Four screen tiers</h4>
+                    <p>Phone under 600px, tablet 600 to 1023px, laptop 1024 to 1439px, wide 1440px+.</p>
+                </div>
+            </div>
+        </section>
 
         <!-- 01 · Type -->
         <section class="ds-section" aria-labelledby="ds-type">
             <h2 class="section-title" id="ds-type">Type</h2>
-            <p class="section-lede">Stack A, "Engineer Notebook" (dossier <span class="font-mono tabular-nums">04</span> <span class="font-mono tabular-nums">§1A</span>). Drafting-desk DNA across all
+            <p class="section-lede">Stack A, Engineer Notebook. Drafting-desk DNA across all
                 four roles. Handwriting is never body text; mono carries every number.</p>
 
             <div class="ds-grid">
@@ -355,7 +397,7 @@
                     <h4>Hand, Architects Daughter</h4>
                     <p class="face-hand">this is where the work happens</p>
                     <p>The one casual voice. Annotations only: captions, margin notes, sticker labels. Minimum <span class="font-mono tabular-nums">16px</span>;
-                        dark theme uses near-black-teal ink for <span class="font-mono tabular-nums">4.5:1</span> over glass.</p>
+                        dark theme uses luminous mint ink at <span class="font-mono tabular-nums">17.2:1</span> over dark glass.</p>
                     <span class="token">--font-hand · --ink-hand</span>
                 </div>
                 <div class="ds-tile">
@@ -382,7 +424,8 @@
                 <div class="swatch"><span class="chip" style="background:#64b5f6"></span><span class="meta"><b>300</b>#64b5f6</span></div>
                 <div class="swatch"><span class="chip" style="background:#2196f3"></span><span class="meta"><b>500</b>#2196f3</span></div>
                 <div class="swatch"><span class="chip" style="background:#1976d2"></span><span class="meta"><b>600</b>#1976d2</span></div>
-                <div class="swatch"><span class="chip" style="background:#1565c0"></span><span class="meta"><b>700</b>#1565c0</span></div>
+                <div class="swatch"><span class="chip" style="background:#1976d2"></span><span class="meta"><b>700</b>#1976d2</span></div>
+                <div class="swatch"><span class="chip" style="background:#1565c0"></span><span class="meta"><b>800</b>#1565c0</span></div>
             </div>
 
             <p class="ds-subhead">Dark theme, turquoise glass ramp</p>
@@ -391,13 +434,13 @@
                 <div class="swatch"><span class="chip" style="background:#00b8cc"></span><span class="meta"><b>500</b>#00b8cc</span></div>
                 <div class="swatch"><span class="chip" style="background:#009fb3"></span><span class="meta"><b>600</b>#009fb3</span></div>
                 <div class="swatch"><span class="chip" style="background:#008190"></span><span class="meta"><b>700</b>#008190</span></div>
-                <div class="swatch"><span class="chip" style="background:#123b42"></span><span class="meta"><b>ink</b>#123b42</span></div>
+                <div class="swatch"><span class="chip" style="background:#b3f4f8"></span><span class="meta"><b>ink</b>#b3f4f8</span></div>
             </div>
 
             <p class="ds-subhead">Working tokens</p>
             <div class="ds-grid">
-                <div class="ds-tile"><h4>Doodle ink</h4><p>Handwriting reads in neutral or dark-teal ink; lines use the
-                    accent at reduced alpha.</p><span class="token">--doodle-line · --marker-band</span></div>
+                <div class="ds-tile"><h4>Doodle ink</h4><p>Handwriting reads in neutral ink in light mode and
+                    luminous mint (#b3f4f8) in dark mode; lines use the accent at reduced alpha.</p><span class="token">--doodle-line · --marker-band</span></div>
                 <div class="ds-tile"><h4>HUD accents</h4><p>Labels and readouts always resolve to the committed ramp
                     (blue light / turquoise dark).</p><span class="token">--hud-label · --hud-bracket</span></div>
                 <div class="ds-tile"><h4>Paper grid</h4><p>Optional flat ground, alpha baked to <span class="font-mono tabular-nums">8%</span> max so it never
@@ -481,7 +524,7 @@
                 </div>
                 <div class="ds-tile">
                     <h4>Metric chips</h4>
-                    <div style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0">
+                    <div style="display:flex;flex-wrap:wrap;gap:var(--space-2);margin:var(--space-2) 0">
                         <div class="metric"><b>30+</b><span>products shipped</span></div>
                         <div class="metric"><b>1st</b><span>CHARUSAT FinTech</span></div>
                     </div>
@@ -496,7 +539,7 @@
                 </div>
                 <div class="ds-tile">
                     <h4>Corner frame</h4>
-                    <div class="corner-frame scanlines" style="padding:14px;height:72px;display:grid;place-items:center">
+                    <div class="corner-frame scanlines" style="padding:var(--space-4);height:72px;display:grid;place-items:center">
                         <span class="hud-readout" style="font-size:.75rem">SYS.LOCK: ACQUIRED</span>
                     </div>
                     <p>Bracket-only border via CSS mask; scanlines stay panel-sized.</p>
@@ -609,21 +652,21 @@
                 </div>
                 <div class="ds-tile">
                     <h4>Tag run</h4>
-                    <ul class="tag-row" style="margin:10px 0">
+                    <ul class="tag-row" style="margin:var(--space-2) 0">
                         <li>Flutter ×3</li><li>Next.js 16</li><li>Bun + Hono</li>
                     </ul>
                     <span class="token">.tag-row</span>
                 </div>
                 <div class="ds-tile">
                     <h4>Links row</h4>
-                    <ul class="links-row" style="margin:10px 0">
+                    <ul class="links-row" style="margin:var(--space-2) 0">
                         <li><a href="/">Case study</a></li><li><a href="/">Live</a></li><li><a href="/">Source</a></li>
                     </ul>
                     <span class="token">.links-row</span>
                 </div>
                 <div class="ds-tile">
                     <h4>Talk Chip</h4>
-                    <div class="talk-chip" style="margin:10px 0">
+                    <div class="talk-chip" style="margin:var(--space-2) 0">
                         <a class="talk-chip-book pill-btn pill-btn--filled" href="/book"><span>Book <span class="font-mono tabular-nums">15</span> min</span></a>
                         <button class="talk-chip-copy pill-btn pill-btn--outline" type="button" data-copy="hello@jayptl.me">Copy email</button>
                     </div>
@@ -632,13 +675,13 @@
                 <div class="ds-tile">
                     <h4>Command Deck</h4>
                     <p>Pages, sections on this page, case studies, all <span class="font-mono tabular-nums">31</span> projects and actions, one keystroke away.</p>
-                    <button class="pill-btn pill-btn--outline" type="button" data-deck-open style="margin:10px 0">Open the deck</button>
+                    <button class="pill-btn pill-btn--outline" type="button" data-deck-open style="margin:var(--space-2) 0">Open the deck</button>
                     <span class="token">Cmd K · Ctrl K · [data-deck-open]</span>
                 </div>
                 <div class="ds-tile">
                     <h4>Glide Wheel</h4>
                     <p>Desktop mouse-wheel notches ease to a stop in about a second. Trackpads, touch and keys stay
-                        native; the stepper and scroll-stack keep their own control.</p>
+                        native; the stepper and overlap-deck keep their own control.</p>
                     <span class="token">window.ScrollGlide.to(el)</span>
                 </div>
                 <div class="ds-tile">
@@ -649,23 +692,23 @@
                 </div>
                 <div class="ds-tile">
                     <h4>Hand note</h4>
-                    <p class="hand hand--md" style="margin:10px 0">five lanes, one garage</p>
+                    <p class="hand hand--md" style="margin:var(--space-2) 0">five lanes, one garage</p>
                     <span class="token">.hand .hand--md</span>
                 </div>
                 <div class="ds-tile">
                     <h4>Stack Chip</h4>
-                    <p style="margin:10px 0">Ships in <span data-stack="flutter">Flutter</span>, <span data-stack="nextjs">Next.js</span> and <span data-stack="bun">Bun + Hono</span>.</p>
+                    <p style="margin:var(--space-2) 0">Ships in <span data-stack="flutter">Flutter</span>, <span data-stack="nextjs">Next.js</span> and <span data-stack="bun">Bun + Hono</span>.</p>
                     <span class="token">&lt;span data-stack="flutter"&gt;</span>
                 </div>
                 <div class="ds-tile">
                     <h4>Ship Status Line</h4>
-                    <p class="ship-line" style="margin:10px 0"><span class="ship-pill" data-status="live">Live</span><time datetime="2025-12">Dec 2025 to now</time><span class="ship-role">Full-stack developer</span></p>
-                    <p class="ship-line" style="margin:10px 0"><span class="ship-pill" data-status="shipped">Shipped <span data-ink="check"></span></span><span class="ship-role">Team lead</span></p>
+                    <p class="ship-line" style="margin:var(--space-2) 0"><span class="ship-pill" data-status="live">Live</span><time datetime="2025-12">Dec 2025 to now</time><span class="ship-role">Full-stack developer</span></p>
+                    <p class="ship-line" style="margin:var(--space-2) 0"><span class="ship-pill" data-status="shipped">Shipped <span data-ink="check"></span></span><span class="ship-role">Team lead</span></p>
                     <span class="token">.ship-line · data-status live | shipped | building | archived</span>
                 </div>
                 <div class="ds-tile">
                     <h4>Tally Roll</h4>
-                    <p class="metric" style="margin:10px 0"><b><span data-tally="35" data-tally-suffix="+">35+</span></b><span>endpoints</span></p>
+                    <p class="metric" style="margin:var(--space-2) 0"><b><span data-tally="35" data-tally-suffix="+">35+</span></b><span>endpoints</span></p>
                     <span class="token">data-tally · 800ms snap, once</span>
                 </div>
                 <div class="ds-tile" data-glow>
@@ -675,7 +718,7 @@
                 </div>
                 <div class="ds-tile">
                     <h4>Clay Glare and Pull Button</h4>
-                    <div style="display:flex;flex-wrap:wrap;gap:10px;margin:10px 0">
+                    <div style="display:flex;flex-wrap:wrap;gap:var(--space-2);margin:var(--space-2) 0">
                         <button class="pill-btn pill-btn--filled clay-glare" type="button">Clay Glare</button>
                         <button class="pill-btn pill-btn--outline" type="button" data-pull>Pull Button</button>
                     </div>
@@ -683,7 +726,7 @@
                 </div>
                 <div class="ds-tile">
                     <h4>Ink Spark</h4>
-                    <button class="pill-btn pill-btn--quiet" type="button" data-spark style="margin:10px 0">Click me</button>
+                    <button class="pill-btn pill-btn--quiet" type="button" data-spark style="margin:var(--space-2) 0">Click me</button>
                     <span class="token">data-spark · draw 240ms, fade 140ms</span>
                 </div>
             </div>

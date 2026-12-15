@@ -73,6 +73,7 @@ const config = {
     'package.json',
     'package-lock.json',
     'README.md',
+    'DESIGN.md',
     'LICENSE'
   ]
 };

@@ -309,31 +309,76 @@ test('press: sliding off the pill cancels, the click never fires', () => {
   assert.equal(clicks, 0);
 });
 
-test('press: hold to confirm fires only after 600ms, early release cancels', async () => {
-  const { window, btn, flush } = setup('<button class="pill-btn pill-btn--outline" type="button" data-hold-confirm>Cancel call</button>');
+test('press: two-step confirm arms on first click, announces via InkStatus, and confirms on second click', async () => {
+  const { document, btn } = setup('<button class="pill-btn pill-btn--outline" type="button" data-hold-confirm data-confirm-label="Confirm cancellation?">Cancel this call</button>');
   let clicks = 0;
   btn.addEventListener('click', () => clicks++);
-  pointer(window, 'pointerdown', btn);
-  flush();
-  assert.ok(btn.classList.contains('is-holding'));
-  await wait(200);
-  pointer(window, 'pointerup', btn);
+
   btn.click();
-  assert.equal(clicks, 0, 'released at 200ms: nothing fires');
-  pointer(window, 'pointerdown', btn);
-  await wait(650);
-  assert.equal(clicks, 1, 'held past 600ms: one confirmed click');
-  pointer(window, 'pointerup', btn);
+  assert.equal(clicks, 0, 'first click arms without firing destructive listener');
+  assert.ok(btn.classList.contains('is-armed'), 'armed class is set');
+  assert.equal(btn.getAttribute('data-confirm-armed'), 'true');
+  assert.equal(btn.textContent.trim(), 'Confirm cancellation?');
+  await wait(45);
+  const live = document.getElementById('inkStatusLive');
+  assert.ok(live && live.textContent.includes('Confirm cancellation?'), 'armed state is announced in polite live region');
+
   btn.click();
-  assert.equal(clicks, 1, 'the native click after release is swallowed');
+  assert.equal(clicks, 1, 'second click while armed fires the destructive listener once');
+  assert.ok(!btn.classList.contains('is-armed'), 'armed class is cleared after confirm');
+  assert.equal(btn.textContent.trim(), 'Cancel this call', 'original label is restored');
 });
 
-test('press: a hold-to-confirm pill ignores a plain click or Enter without the hold', () => {
-  const { btn } = setup('<button class="pill-btn pill-btn--outline" type="button" data-hold-confirm>Clear all data</button>');
+test('press: two-step confirm works with keyboard Enter/Space and disarms on Escape, blur, or outside click', () => {
+  const { window, document, btn } = setup(
+    '<div><button class="pill-btn pill-btn--outline" type="button" data-hold-confirm><span>Clear all data</span></button><button id="other" type="button">Other</button></div>'
+  );
+  const other = document.getElementById('other');
   let clicks = 0;
   btn.addEventListener('click', () => clicks++);
+
+  // Arm via keyboard Enter + click (standard button activation)
+  btn.focus();
+  btn.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
   btn.click();
-  assert.equal(clicks, 0, 'a click that did not come from a completed hold never fires');
+  btn.dispatchEvent(new window.KeyboardEvent('keyup', { key: 'Enter', bubbles: true, cancelable: true }));
+  assert.equal(clicks, 0);
+  assert.ok(btn.classList.contains('is-armed'));
+  assert.equal(btn.querySelector('span:not(.gel-shadow):not(.gel-body)').textContent, 'Confirm: Clear all data');
+  assert.ok(btn.querySelector(':scope > .gel-body'), 'gel layers remain intact across label swap');
+
+  // Escape disarms and restores original label
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  assert.ok(!btn.classList.contains('is-armed'));
+  assert.equal(btn.textContent.trim(), 'Clear all data');
+  assert.equal(clicks, 0);
+
+  // Arm again, then move focus away (focusout) -> disarms
+  btn.click();
+  assert.ok(btn.classList.contains('is-armed'));
+  btn.dispatchEvent(new window.FocusEvent('focusout', { bubbles: true, relatedTarget: other }));
+  assert.ok(!btn.classList.contains('is-armed'));
+  assert.equal(btn.textContent.trim(), 'Clear all data');
+
+  // Arm again, then click outside -> disarms
+  btn.click();
+  assert.ok(btn.classList.contains('is-armed'));
+  pointer(window, 'pointerdown', other);
+  other.click();
+  assert.ok(!btn.classList.contains('is-armed'));
+  assert.equal(btn.textContent.trim(), 'Clear all data');
+
+  // Arm and confirm via Space without any hold delay
+  btn.focus();
+  btn.dispatchEvent(new window.KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+  btn.dispatchEvent(new window.KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true }));
+  btn.click();
+  assert.equal(clicks, 0, 'first Space arms');
+  assert.ok(btn.classList.contains('is-armed'));
+  btn.dispatchEvent(new window.KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+  btn.dispatchEvent(new window.KeyboardEvent('keyup', { key: ' ', bubbles: true, cancelable: true }));
+  btn.click();
+  assert.equal(clicks, 1, 'second Space confirms');
 });
 
 test('press: disabled pills never press or click', () => {

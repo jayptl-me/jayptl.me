@@ -13,20 +13,10 @@
 'use strict';
 
 class ConsentBanner {
-    // Configuration object for better maintainability
-    static CONSENT_MESSAGES = {
-        currentSettingsTitle: 'Current Privacy Settings:',
-        enableAnalytics: 'Enable Analytics - Help improve this portfolio',
-        disableAnalytics: 'Disable Analytics - Browse privately',
-        resetBanner: 'Reset - Show the consent banner again',
-        analyticsDescription: 'Analytics helps me understand which sections are most engaging and improve the user experience. No personal information is collected.'
-    };
-
     constructor() {
         this.consentKey = 'user-analytics-consent';
         this.consentBannerKey = 'consent-banner-shown';
         this.consentData = this.getStoredConsent();
-        this.banner = null;
         this._focusTimer = null;
         this.gaLoaded = Boolean(window.__gaLoaded);
 
@@ -34,42 +24,8 @@ class ConsentBanner {
     }
 
     init() {
-        // Don't show banner anymore - only use the FAB settings toggle
         // Initialize Google Analytics based on consent
         this.initializeAnalytics();
-
-        // Initialize consent settings toggle
-        this.initConsentToggle();
-    }
-
-    initConsentToggle() {
-        const toggle = document.getElementById('consentSettingsToggle');
-        const indicator = document.getElementById('consentStatusIndicator');
-
-        if (toggle && indicator) {
-            // Update indicator based on current consent status
-            this.updateConsentIndicator();
-
-            // Add click handler
-            toggle.addEventListener('click', () => {
-                this.showConsentSettings();
-            });
-        }
-    }
-
-    updateConsentIndicator() {
-        const indicator = document.getElementById('consentStatusIndicator');
-        if (!indicator) return;
-
-        indicator.classList.remove('accepted', 'declined');
-
-        if (this.consentData.hasResponded) {
-            if (this.consentData.accepted) {
-                indicator.classList.add('accepted');
-            } else {
-                indicator.classList.add('declined');
-            }
-        }
     }
 
     showConsentSettings() {
@@ -346,96 +302,6 @@ class ConsentBanner {
         }
     }
 
-    enableAnalytics() {
-        this.saveConsent(true, true);
-        this.initializeAnalytics();
-        this.updateConsentIndicator();
-        this.closeSettingsDialog();
-
-        // Show confirmation message
-        this.showConfirmation('Analytics enabled. Thank you for helping improve this portfolio!');
-    }
-
-    disableAnalytics() {
-        this.saveConsent(false, true);
-        this.disableAnalyticsTracking();
-        this.updateConsentIndicator();
-        this.closeSettingsDialog();
-
-        // Show confirmation message
-        this.showConfirmation('Analytics disabled. Your privacy choice has been respected.');
-    }
-
-    resetConsentFromDialog() {
-        // Reset consent data
-        this.resetConsent();
-        this.updateConsentIndicator();
-        this.closeSettingsDialog();
-
-        // Show confirmation message
-        this.showConfirmation('Consent settings have been reset.');
-    }
-
-    acceptConsent() {
-        this.saveConsent(true, true);
-        this.initializeAnalytics();
-
-        // Show confirmation message
-        this.showConfirmation('Analytics enabled. Thank you for helping improve this portfolio!');
-    }
-
-    declineConsent() {
-        this.saveConsent(false, true);
-        this.disableAnalyticsTracking();
-
-        // Show confirmation message
-        this.showConfirmation('Analytics disabled. Your privacy choice has been respected.');
-    }
-
-    dismissBanner() {
-        // No longer needed since we don't show the banner
-        // but keep method for backward compatibility
-        this.markBannerAsDismissed();
-
-        // Default to no analytics if dismissed without choice
-        this.saveConsent(false, false);
-    }
-
-    showSettings() {
-        alert(`Analytics Settings:
-        
-What we track:
-• Page views and navigation patterns
-• Time spent on different sections  
-• Device and browser information (anonymized)
-• Geographic region (country level only)
-
-What we DON'T track:
-• Personal information or identity
-• Exact location or IP address
-• Keystrokes or form inputs
-• Cross-site browsing activity
-
-Purpose:
-This data helps me understand which portfolio sections are most engaging and improve the user experience.
-
-You can change your preference anytime by clearing your browser cookies for this site.`);
-    }
-
-    showPrivacyInfo() {
-        alert(`Privacy Information:
-        
-This portfolio is built with privacy in mind:
-
-Analytics Purpose: Only to improve portfolio presentation and user experience
-Data Minimization: Only essential interaction data is collected
-No Personal Data: No names, emails, or personal information stored
-Anonymized: All data is processed anonymously by Google Analytics
-Your Choice: You can opt-out anytime
-
-For questions about data handling, you can contact me through the portfolio contact section.`);
-    }
-
     showConfirmation(message) {
         // Create a temporary notification
         const notification = document.createElement('div');
@@ -475,14 +341,13 @@ For questions about data handling, you can contact me through the portfolio cont
     }
 
     setConsentInline(accepted) {
-        // Save without closing the dialog; update analytics and indicator
+        // Save without closing the dialog; update analytics
         this.saveConsent(accepted, true);
         if (accepted) {
             this.initializeAnalytics();
         } else {
             this.disableAnalyticsTracking();
         }
-        this.updateConsentIndicator();
         this.showConfirmation(accepted ? 'Analytics enabled.' : 'Analytics disabled.');
     }
 
@@ -490,16 +355,6 @@ For questions about data handling, you can contact me through the portfolio cont
         const isOn = this.consentData.accepted && this.consentData.hasResponded;
         switchEl.classList.toggle('is-on', isOn);
         switchEl.setAttribute('aria-pressed', isOn ? 'true' : 'false');
-    }
-
-    _syncStatusChip(root = document) {
-        const statusEl = root.querySelector('.consent-status-value');
-        if (!statusEl) return;
-        statusEl.classList.remove('accepted', 'declined', 'not-set');
-        const has = this.consentData.hasResponded;
-        const txt = has ? (this.consentData.accepted ? 'Analytics enabled' : 'Analytics disabled') : 'Not set';
-        statusEl.textContent = txt;
-        statusEl.classList.add(has ? (this.consentData.accepted ? 'accepted' : 'declined') : 'not-set');
     }
 
     saveConsent(accepted, hasResponded = true) {
@@ -561,18 +416,6 @@ For questions about data handling, you can contact me through the portfolio cont
             timestamp: null,
             version: '1.0'
         };
-    }
-
-    markBannerAsDismissed() {
-        localStorage.setItem(this.consentBannerKey, 'true');
-        const expires = new Date();
-        expires.setDate(expires.getDate() + 7); // Show again after 1 week if dismissed
-        document.cookie = `${this.consentBannerKey}=true;expires=${expires.toUTCString()};path=/;SameSite=Lax`;
-    }
-
-    hasBeenDismissed() {
-        return localStorage.getItem(this.consentBannerKey) === 'true' ||
-            document.cookie.includes(`${this.consentBannerKey}=true`);
     }
 
     initializeAnalytics() {
@@ -700,34 +543,6 @@ For questions about data handling, you can contact me through the portfolio cont
         // Google Analytics disabled and cookie removal attempted (client-side best-effort)
     }
 
-    addKeyboardListeners() {
-        if (!this.banner) return;
-
-        this.banner.addEventListener('keydown', (e) => {
-            // Handle Escape key
-            if (e.key === 'Escape') {
-                this.dismissBanner();
-            }
-
-            // Handle Tab navigation
-            if (e.key === 'Tab') {
-                const focusableElements = this.banner.querySelectorAll(
-                    'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-                );
-                const firstElement = focusableElements[0];
-                const lastElement = focusableElements[focusableElements.length - 1];
-
-                if (e.shiftKey && document.activeElement === firstElement) {
-                    e.preventDefault();
-                    lastElement.focus();
-                } else if (!e.shiftKey && document.activeElement === lastElement) {
-                    e.preventDefault();
-                    firstElement.focus();
-                }
-            }
-        });
-    }
-
     // Public method to check current consent status
     hasConsent() {
         return this.consentData.accepted && this.consentData.hasResponded;
@@ -746,9 +561,6 @@ For questions about data handling, you can contact me through the portfolio cont
             timestamp: null,
             version: '1.0'
         };
-
-        // Update the indicator without reloading the page
-        this.updateConsentIndicator();
 
         // Disable analytics tracking
         this.disableAnalyticsTracking();

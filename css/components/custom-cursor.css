@@ -319,7 +319,6 @@ button,
 
 /* Ensure custom cursor appears on dialogs and modals */
 .consent-settings-dialog,
-.consent-banner,
 [role="dialog"],
 [role="modal"],
 .modal,
@@ -329,7 +328,6 @@ button,
 }
 
 .consent-settings-dialog *,
-.consent-banner *,
 [role="dialog"] *,
 [role="modal"] *,
 .modal *,
@@ -342,9 +340,6 @@ button,
 .consent-settings-dialog button,
 .consent-settings-dialog a,
 .consent-settings-dialog [role="button"],
-.consent-banner button,
-.consent-banner a,
-.consent-banner [role="button"],
 [role="dialog"] button,
 [role="dialog"] a,
 [role="dialog"] [role="button"],
@@ -360,15 +355,11 @@ button,
     cursor: none !important;
 }
 
-/* Ensure dialog and banner inputs still allow interaction but keep native mouse cursor hidden */
+/* Ensure dialog inputs still allow interaction but keep native mouse cursor hidden */
 .consent-settings-dialog input[type="text"],
 .consent-settings-dialog input[type="email"],
 .consent-settings-dialog textarea,
 .consent-settings-dialog [contenteditable],
-.consent-banner input[type="text"],
-.consent-banner input[type="email"],
-.consent-banner textarea,
-.consent-banner [contenteditable],
 [role="dialog"] input[type="text"],
 [role="dialog"] input[type="email"],
 [role="dialog"] textarea,

@@ -20,13 +20,13 @@ BitNet b1.58 quantizes weights to three values, −1, 0, +1, replacing most mult
 
 ## Training them
 
-- **Vini (the assistant)**, ~50M BitNet b1.58, pretrained on ~1.05B tokens (FineWeb-Edu, StarCoder TypeScript and Dart, tool traces, OpenHermes) for ~17.6h on a single L4, then curriculum-staged instruction data for chat, IoT commands, and tool routing. Instruction tuning is still in progress.
+- **Vini (the assistant)**, ~50M BitNet b1.58, pretrained on ~1.05B tokens (FineWeb-Edu, StarCoder TypeScript and Dart, tool traces, OpenHermes) for ~17.6h on a single L4, then curriculum-staged instruction data for chat, IoT commands, and tool routing.
 - **Tini (the coder)**, ~85M dense transformer on ~257k cleaned TypeScript samples from The Stack (MinHash dedupe, secret scrubbing), 32k SentencePiece tokenizer, 15 epochs on a T4 for ~46h. Validation loss fell from 2.07 to 1.31.
 - **Evaluation**, qualitative probes and loss tracking. The gap, no pass@k and no task-level benchmark, is the main lesson carried into v2.
 
 ## Shipping it
 
-Vini's model card and training configs are public at [jayptl-rq/vini-pico](https://huggingface.co/jayptl-rq/vini-pico) on Jay's [Hugging Face profile](https://huggingface.co/jayptl-rq). Tini's weights are not public yet. Vini was designed to plug into a self-hosted stack: Ollama-based local inference, n8n workflows with MCP connectors for tool calls, and Qdrant vector storage for retrieval. Both v1 models are now retired on purpose; their postmortems (dense-first architecture, instruction-tuning gates, real evals) drive the multi-expert rebuild.
+Vini's model card and training configs are public at [jayptl-rq/vini-pico](https://huggingface.co/jayptl-rq/vini-pico) on Jay's [Hugging Face profile](https://huggingface.co/jayptl-rq). Tini's weights are not public. Vini was designed to plug into a self-hosted stack: Ollama-based local inference, n8n workflows with MCP connectors for tool calls, and Qdrant vector storage for retrieval. Both v1 models are now retired on purpose; their postmortems (dense-first architecture, instruction-tuning gates, real evals) drive the multi-expert rebuild.
 
 ## What it proves
 

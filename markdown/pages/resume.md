@@ -47,7 +47,7 @@ Led a squad shipping a Flutter e-commerce app with Firebase and Razorpay, plus i
 
 ## Projects
 
-- **Vini and Tini**, small language models trained from scratch in PyTorch. Vini: a ~50M BitNet b1.58 edge assistant, pretrained on ~1.05B tokens, instruction tuning in progress. Tini: an ~85M dense TypeScript coder, 46h on a T4, weights not public yet. [Case study](/projects/vini-tini.md)
+- **Vini and Tini**, small language models trained from scratch in PyTorch. Vini: a ~50M BitNet b1.58 edge assistant, pretrained on ~1.05B tokens, retired v1. Tini: an ~85M dense TypeScript coder, 46h on a T4, weights not public. [Case study](/projects/vini-tini.md)
 - **Self-hosted AI agent stack**, local LLM inference, n8n workflows with MCP tool servers, and RAG pipelines over Qdrant and Chroma.
 - **Tenet PG Management**, Next.js 16 and Hono in a Bun Turborepo with SSE, UPI payments, WhatsApp Cloud API, and Playwright coverage.
 - **Ai-Vestor**, 1st place FinTech, CHARUSAT-Odoo Hackathon 2025: 90% accuracy with 100+ LSTM models, 650+ applicants.

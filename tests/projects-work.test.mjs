@@ -64,11 +64,24 @@ test('projects: claims match what is actually public', () => {
   // Only vini-pico is public on the model hub (checked 2026-10-07); Tini is not.
   for (const rel of ['pages/projects/index.html', 'pages/projects/vini-tini.html', 'markdown/pages/projects/index.md', 'markdown/pages/projects/vini-tini.md',
     'index.html', 'pages/about.html', 'pages/resume.html', 'pages/now.html', 'pages/ai.html', 'markdown/index.md', 'markdown/pages/about.md',
-    'markdown/pages/resume.md', 'markdown/pages/now.md', 'markdown/pages/ai.md', 'llms.txt', 'assets/resumes/resume.json']) {
+    'markdown/pages/resume.md', 'markdown/pages/now.md', 'markdown/pages/ai.md', 'llms.txt', 'assets/resumes/resume.json',
+    'assets/resumes/html/ai.html', 'assets/resumes/html/fullstack.html', 'assets/resumes/html/mobile.html', 'assets/resumes/html/fde.html']) {
     const text = src(rel);
     assert.doesNotMatch(text, /jayptl-rq\/tini/, `${rel} links a model that is not public`);
-    assert.doesNotMatch(text, /Tini[^.]{0,80}published/, `${rel} claims Tini is published`);
+    assert.doesNotMatch(text, /Tini[^.]{0,80}published/i, `${rel} claims Tini is published`);
+    assert.doesNotMatch(text, /in progress|under way|not\s+public yet/i, `${rel} still calls v1 in progress or Tini not public yet`);
+    if (rel.includes('vini-tini')) {
+      assert.match(text, /retired on purpose/, `${rel} says both v1 models are retired on purpose`);
+    }
   }
+  const viniCard = features.find((card) => idOf(card) === 'project-vini-tini');
+  assert.ok(viniCard, 'Vini & Tini feature card is present');
+  assert.match(viniCard, /<span class="ship-pill" data-status="archived">Retired<\/span>/, 'Vini & Tini card pill matches retired v1 status');
+  assert.doesNotMatch(viniCard, /data-status="building"/, 'Vini & Tini card pill is not Building');
+  const viniHero = src('pages/projects/vini-tini.html').match(/<p class="ship-line case-ship">[\s\S]*?<\/p>/);
+  assert.ok(viniHero, 'Vini & Tini case-study ship line is present');
+  assert.match(viniHero[0], /<span class="ship-pill" data-status="archived">Retired<\/span>/, 'Vini & Tini hero pill matches retired v1 status');
+  assert.doesNotMatch(viniHero[0], /data-status="building"/, 'Vini & Tini hero pill is not Building');
   assert.match(html, /href="https:\/\/huggingface\.co\/jayptl-rq"/, 'Vini and Tini links the profile');
   assert.match(html, /href="https:\/\/www\.thhiya\.com\/#home"/);
   assert.match(html, /href="https:\/\/schoolofhathayoga\.org\/"/);

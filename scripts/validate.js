@@ -692,7 +692,9 @@ const ALLOWED_OG_TYPES = {
 };
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const CANONICAL_SITE_NAME = 'Jay Patel';
+const ALLOWED_MANIFEST_NAMES = new Set(['Jay Patel', 'Jay Patel Portfolio']);
 const CANONICAL_ROLE = 'Software Engineer: Full-Stack, Mobile and Applied AI';
+const CANONICAL_ROLE_RE = /Software Engineer: Full-Stack, Mobile (?:and|&) Applied AI/;
 const ALLOWED_PALETTE_COLORS = new Set(['#ffffff', '#000000']);
 const STALE_ROLE_RE = /\b(?:Software Developer\s*&\s*Designer|UI[/-]UX|Creative Direction)\b/i;
 
@@ -798,11 +800,14 @@ function validateWebManifest(rawJson) {
     return [`site.webmanifest: does not parse as JSON (${err.message})`];
   }
 
-  if (manifest.name !== CANONICAL_SITE_NAME) {
-    errors.push(`site.webmanifest: name must be "${CANONICAL_SITE_NAME}", found "${manifest.name}"`);
+  if (!ALLOWED_MANIFEST_NAMES.has(manifest.name)) {
+    errors.push(`site.webmanifest: name must be "Jay Patel" or "Jay Patel Portfolio", found "${manifest.name}"`);
   }
-  if (typeof manifest.description !== 'string' || !manifest.description.includes(CANONICAL_ROLE)) {
-    errors.push(`site.webmanifest: description must include "${CANONICAL_ROLE}"`);
+  if (manifest.short_name !== CANONICAL_SITE_NAME) {
+    errors.push(`site.webmanifest: short_name must be "${CANONICAL_SITE_NAME}", found "${manifest.short_name}"`);
+  }
+  if (typeof manifest.description !== 'string' || !CANONICAL_ROLE_RE.test(manifest.description)) {
+    errors.push(`site.webmanifest: description must include "${CANONICAL_ROLE}" (or "&" variant)`);
   }
   if (STALE_ROLE_RE.test(rawJson)) {
     errors.push('site.webmanifest: contains stale role terminology');

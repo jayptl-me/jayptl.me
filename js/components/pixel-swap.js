@@ -191,7 +191,6 @@
 
         element.classList.add('pixel-swap-host');
         element.style.clipPath = 'url(#' + clipId + ')';
-        element.style.webkitClipPath = 'url(#' + clipId + ')';
 
         if (onStart) {
             try { onStart(); } catch (e) { console.error(e); }
@@ -222,7 +221,6 @@
 
             animations.forEach(function (a) { a.cancel(); });
             element.style.clipPath = '';
-            element.style.webkitClipPath = '';
             element.classList.remove('pixel-swap-host');
 
             if (clipPath.parentNode) {

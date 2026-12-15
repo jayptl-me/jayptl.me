@@ -251,7 +251,6 @@
                 if (reduced) stop();
             };
             if (mq.addEventListener) mq.addEventListener('change', onChange);
-            else if (mq.addListener) mq.addListener(onChange);
         }
         window.addEventListener('wheel', onWheel, { passive: false });
         window.addEventListener('touchstart', onNativeInput, { passive: true });

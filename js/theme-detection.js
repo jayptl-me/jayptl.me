@@ -75,7 +75,6 @@
                     const relay = function () { fn.call(live, { matches: live.matches, media: live.media }); };
                     relays.set(fn, relay);
                     if (real.addEventListener) real.addEventListener('change', relay);
-                    else if (real.addListener) real.addListener(relay);
                     window.addEventListener('motion:change', relay);
                 },
                 removeEventListener: function (type, fn) {
@@ -83,11 +82,8 @@
                     if (type !== 'change' || !relay) return;
                     relays.delete(fn);
                     if (real.removeEventListener) real.removeEventListener('change', relay);
-                    else if (real.removeListener) real.removeListener(relay);
                     window.removeEventListener('motion:change', relay);
                 },
-                addListener: function (fn) { live.addEventListener('change', fn); },
-                removeListener: function (fn) { live.removeEventListener('change', fn); },
                 dispatchEvent: function () { return false; }
             };
             return live;

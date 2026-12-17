@@ -15,6 +15,16 @@
     var COVER_PIXEL = 320;
     var UNCOVER_DURATION = 640;
     var UNCOVER_PIXEL = 440;
+    var navigating = false;
+    var exitTimers = [];
+    var exitGen = 0;
+
+    function clearExitTimers() {
+        for (var i = 0; i < exitTimers.length; i++) {
+            clearTimeout(exitTimers[i]);
+        }
+        exitTimers.length = 0;
+    }
 
     function reduceMotion() {
         try {
@@ -154,7 +164,6 @@
 
     function bindExit() {
         if (reduceMotion()) return;
-        var navigating = false;
         document.addEventListener('click', function (e) {
             if (navigating) return;
             if (e.defaultPrevented) return;
@@ -174,9 +183,13 @@
 
             var dest = anchor.href;
             var done = false;
+            clearExitTimers();
+            exitGen += 1;
+            var gen = exitGen;
             function go() {
-                if (done) return;
+                if (done || gen !== exitGen) return;
                 done = true;
+                clearExitTimers();
                 window.location.assign(dest);
             }
 
@@ -198,22 +211,31 @@
                         onComplete: go
                     });
                     // Navigate once covered: the reload happens behind the veil.
-                    setTimeout(go, Math.max(200, COVER_DURATION - 100));
+                    exitTimers.push(setTimeout(go, Math.max(200, COVER_DURATION - 100)));
                 } catch {
                     go();
                 }
             } else {
-                setTimeout(go, 60);
+                exitTimers.push(setTimeout(go, 60));
             }
             // Hard safety: never trap the user
-            setTimeout(go, 1200);
+            exitTimers.push(setTimeout(go, 1200));
         }, true);
     }
 
     function bindCache() {
-        window.addEventListener('pageshow', function () {
-            document.documentElement.classList.remove('pt-exiting');
-            document.documentElement.classList.remove('pt-covering');
+        window.addEventListener('pageshow', function (e) {
+            clearExitTimers();
+            exitGen += 1;
+            var wasExiting = navigating;
+            navigating = false;
+            var html = document.documentElement;
+            var hadExitClass = html.classList.contains('pt-exiting') || html.classList.contains('pt-covering');
+            html.classList.remove('pt-exiting', 'pt-covering');
+            if (wasExiting || hadExitClass || (e && e.persisted) || !html.classList.contains('pt-uncovering')) {
+                var veil = document.getElementById('ptVeil');
+                if (veil && veil.parentNode) veil.parentNode.removeChild(veil);
+            }
         });
     }
 

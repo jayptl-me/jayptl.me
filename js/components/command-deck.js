@@ -21,7 +21,7 @@
 (function () {
     'use strict';
 
-    if (window.CommandDeck) return;
+    if (window.CommandDeck && !window.CommandDeck.__lazy) return;
 
     var EMAIL = 'hello@jayptl.me';
     var CLOSE_MS = 140;
@@ -435,7 +435,7 @@
             '    <input class="deck-input" id="deckInput" type="text" autocomplete="off" spellcheck="false"' +
             '      role="combobox" aria-expanded="true" aria-controls="deckList" aria-autocomplete="list"' +
             '      aria-label="Search pages, projects and actions" placeholder="Jump to a page, project or action" />' +
-            '    <button class="deck-esc kbd" type="button" data-deck-close aria-label="Close command deck">Esc</button>' +
+            '    <button class="deck-esc kbd" type="button" data-deck-close aria-keyshortcuts="Escape">Esc<span class="sr-only">, close command deck</span></button>' +
             '  </div>' +
             '  <ul class="deck-list" id="deckList" role="listbox" aria-label="Results"></ul>' +
             '  <div class="deck-foot" aria-hidden="true">' +
@@ -459,8 +459,10 @@
 
     function onKeydown(e) {
         if (e.key === 'Escape') {
-            e.preventDefault();
-            close(false);
+            if (!window.DialogFocus) {
+                e.preventDefault();
+                close(false);
+            }
         } else if (e.key === 'ArrowDown') {
             e.preventDefault();
             setActive(active + 1, true);
@@ -473,14 +475,9 @@
         } else if (e.key === 'End' && e.ctrlKey) {
             e.preventDefault();
             setActive(items.length - 1, true);
-        } else if (e.key === 'Enter') {
+        } else if (e.key === 'Enter' && document.activeElement === input) {
             e.preventDefault();
             run(active);
-        } else if (e.key === 'Tab') {
-            // Two stops inside: the field and the Esc cap.
-            var esc = root.querySelector('.deck-esc');
-            e.preventDefault();
-            (document.activeElement === input ? esc : input).focus();
         }
     }
 
@@ -502,7 +499,13 @@
             return;
         }
         isOpen = true;
-        opener = document.activeElement;
+        if (window.DialogFocus) {
+            window.DialogFocus.activate(root.querySelector('.deck-panel') || root, {
+                onClose: function () { close(false); }
+            });
+        } else {
+            opener = document.activeElement;
+        }
         try {
             if (window.ScrollGlide) window.ScrollGlide.stop();
         } catch { /* noop */ }
@@ -536,7 +539,9 @@
             root.classList.remove('is-closing');
             closeTimer = null;
         }, reduced() ? 0 : CLOSE_MS);
-        if (!keepFocus && opener && typeof opener.focus === 'function' && opener.isConnected) {
+        if (window.DialogFocus) {
+            window.DialogFocus.deactivate(!keepFocus, root.querySelector('.deck-panel') || root);
+        } else if (!keepFocus && opener && typeof opener.focus === 'function' && opener.isConnected) {
             try { opener.focus({ preventScroll: true }); } catch { /* noop */ }
         }
         opener = null;

@@ -17,9 +17,10 @@ function createTick(ctx, { uptime, booking }) {
         uptime.invalidate();
         const result = { ok: true, at: new Date(t).toISOString(), meetLinks: 0, released: 0, cleaned: 0, errors: 0 };
         if (on.booking) {
-          await booking.jobs.sync(t, result);
-          await booking.jobs.addMeetLinks(t, result);
-          await booking.jobs.cleanup(t, result);
+          await Promise.all([
+            booking.jobs.sync(t, result).then(() => booking.jobs.addMeetLinks(t, result)),
+            booking.jobs.cleanup(t, result)
+          ]);
         }
         return result;
       }

@@ -189,9 +189,9 @@
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #fff;
+  color: var(--white);
   background: var(--theme-primary);
-  padding: 4px 10px;
+  padding: var(--space-1) var(--space-2);
   border-radius: 999px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
 }
@@ -255,12 +255,14 @@
   font-size: var(--text-base);
   margin: var(--space-4) 0 0;
 }
-.work-all-link a {
+.work-all-link a,
+a.work-all-link {
   color: var(--theme-primary);
   font-weight: 600;
   text-decoration: none;
 }
-.work-all-link a:hover {
+.work-all-link a:hover,
+a.work-all-link:hover {
   text-decoration: underline;
 }
 
@@ -401,12 +403,12 @@
 .home-closing-note .ink--loop-arrow {
   color: var(--doodle-line);
   vertical-align: -0.6em;
-  margin-left: 4px;
+  margin-left: var(--space-1);
   rotate: 18deg;
 }
 .home-closing-chip {
   justify-content: center;
 }
 .work-card .ship-line {
-  margin: 6px 0 2px;
+  margin: var(--space-2) 0 var(--space-1);
 }

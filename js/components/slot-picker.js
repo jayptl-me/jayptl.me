@@ -377,12 +377,16 @@
         }
         var submitting = false;
         form.addEventListener('submit', onSubmit);
-        form.elements.name.addEventListener('input', function () {
-            form.elements.name.removeAttribute('aria-invalid');
-        });
-        form.elements.email.addEventListener('input', function () {
-            form.elements.email.removeAttribute('aria-invalid');
-        });
+        if (form.elements.name) {
+            form.elements.name.addEventListener('input', function () {
+                form.elements.name.removeAttribute('aria-invalid');
+            });
+        }
+        if (form.elements.email) {
+            form.elements.email.addEventListener('input', function () {
+                form.elements.email.removeAttribute('aria-invalid');
+            });
+        }
         if (retryBtn) {
             retryBtn.addEventListener('click', function () {
                 load({ retry: true });

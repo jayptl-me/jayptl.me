@@ -33,11 +33,17 @@ const log = {
   error: (msg) => console.log(`${colors.red}[ERROR]${colors.reset} ${msg}`)
 };
 
-const config = {
-  distDir: path.join(process.cwd(), 'dist'),
-  errors: [],
-  warnings: []
-};
+function createValidationState({
+  distDir = path.join(process.cwd(), 'dist'),
+  rootDir = process.cwd()
+} = {}) {
+  return {
+    distDir,
+    rootDir,
+    errors: [],
+    warnings: []
+  };
+}
 
 /**
  * Check if file exists
@@ -54,7 +60,7 @@ async function fileExists(filePath) {
 /**
  * Validate required files
  */
-async function validateRequiredFiles() {
+async function validateRequiredFiles(state = createValidationState()) {
   log.info('Validating required files...');
   
   const requiredFiles = [
@@ -71,13 +77,13 @@ async function validateRequiredFiles() {
   ];
   
   for (const file of requiredFiles) {
-    const filePath = path.join(config.distDir, file.path);
+    const filePath = path.join(state.distDir, file.path);
     const exists = await fileExists(filePath);
     
     if (exists) {
       log.success(`Found ${file.name}`);
     } else {
-      config.errors.push(`Missing required file: ${file.name}`);
+      state.errors.push(`Missing required file: ${file.name}`);
       log.error(`Missing ${file.name}`);
     }
   }
@@ -95,7 +101,7 @@ async function validateRequiredFiles() {
   ];
   
   for (const file of optionalFiles) {
-    const filePath = path.join(config.distDir, file.path);
+    const filePath = path.join(state.distDir, file.path);
     const exists = await fileExists(filePath);
     
     if (exists) {
@@ -104,12 +110,14 @@ async function validateRequiredFiles() {
       log.warn(`Optional file not found: ${file.name}`);
     }
   }
+
+  return state;
 }
 
 /**
  * Validate HTML files
  */
-async function validateHTML() {
+async function validateHTML(state = createValidationState()) {
   log.info('Validating HTML files...');
   
   const htmlFiles = [
@@ -124,12 +132,18 @@ async function validateHTML() {
     { path: 'pages/colophon.html', name: 'colophon.html' },
     { path: 'pages/changelog.html', name: 'changelog.html' },
     { path: 'pages/ai.html', name: 'ai.html' },
+    { path: 'pages/resume.html', name: 'resume.html' },
+    { path: 'pages/projects/index.html', name: 'projects/index.html' },
+    { path: 'pages/projects/aviz-health.html', name: 'projects/aviz-health.html' },
+    { path: 'pages/projects/swalook.html', name: 'projects/swalook.html' },
+    { path: 'pages/projects/genuinest.html', name: 'projects/genuinest.html' },
+    { path: 'pages/projects/vini-tini.html', name: 'projects/vini-tini.html' },
     { path: 'pages/404.html', name: '404.html' },
     { path: 'pages/500.html', name: '500.html' }
   ];
   
   for (const file of htmlFiles) {
-    const filePath = path.join(config.distDir, file.path);
+    const filePath = path.join(state.distDir, file.path);
     
     if (await fileExists(filePath)) {
       try {
@@ -137,77 +151,79 @@ async function validateHTML() {
         
         // Basic HTML validation
         if (!content.includes('<!DOCTYPE html>')) {
-          config.warnings.push(`${file.name}: Missing DOCTYPE declaration`);
-          log.warn(`${file.name}: Missing DOCTYPE`);
+          state.errors.push(`${file.name}: Missing DOCTYPE declaration`);
+          log.error(`${file.name}: Missing DOCTYPE`);
         }
         
         if (!content.includes('<html')) {
-          config.errors.push(`${file.name}: Missing <html> tag`);
+          state.errors.push(`${file.name}: Missing <html> tag`);
           log.error(`${file.name}: Missing <html> tag`);
         }
         
         if (!content.includes('<head>')) {
-          config.errors.push(`${file.name}: Missing <head> tag`);
+          state.errors.push(`${file.name}: Missing <head> tag`);
           log.error(`${file.name}: Missing <head> tag`);
         }
         
         if (!content.includes('<body')) {
-          config.errors.push(`${file.name}: Missing <body> tag`);
+          state.errors.push(`${file.name}: Missing <body> tag`);
           log.error(`${file.name}: Missing <body> tag`);
         }
         
         // SEO validation
         if (!content.includes('<title>')) {
-          config.warnings.push(`${file.name}: Missing <title> tag`);
-          log.warn(`${file.name}: Missing <title> tag`);
+          state.errors.push(`${file.name}: Missing <title> tag`);
+          log.error(`${file.name}: Missing <title> tag`);
         }
         
         if (!content.includes('name="description"')) {
-          config.warnings.push(`${file.name}: Missing meta description`);
-          log.warn(`${file.name}: Missing meta description`);
+          state.errors.push(`${file.name}: Missing meta description`);
+          log.error(`${file.name}: Missing meta description`);
         }
         
         if (!content.includes('og:')) {
-          config.warnings.push(`${file.name}: Missing Open Graph tags`);
-          log.warn(`${file.name}: Missing Open Graph tags`);
+          state.errors.push(`${file.name}: Missing Open Graph tags`);
+          log.error(`${file.name}: Missing Open Graph tags`);
         }
         
         if (content.includes('<html') && !content.includes('lang=')) {
-          config.warnings.push(`${file.name}: Missing lang attribute on <html>`);
-          log.warn(`${file.name}: Missing lang attribute`);
+          state.errors.push(`${file.name}: Missing lang attribute on <html>`);
+          log.error(`${file.name}: Missing lang attribute`);
         }
         
         log.success(`Validated ${file.name}`);
         
       } catch {
-        config.errors.push(`${file.name}: Failed to read file`);
+        state.errors.push(`${file.name}: Failed to read file`);
         log.error(`Failed to read ${file.name}`);
       }
     }
   }
+
+  return state;
 }
 
 /**
  * Validate robots.txt
  */
-async function validateRobotsTxt() {
+async function validateRobotsTxt(state = createValidationState()) {
   log.info('Validating robots.txt...');
   
-  const robotsPath = path.join(config.distDir, 'robots.txt');
+  const robotsPath = path.join(state.distDir, 'robots.txt');
   
   if (await fileExists(robotsPath)) {
     try {
       const content = await fs.readFile(robotsPath, 'utf8');
       
       if (!content.includes('User-agent:')) {
-        config.errors.push('robots.txt: Missing User-agent directive');
+        state.errors.push('robots.txt: Missing User-agent directive');
         log.error('robots.txt: Missing User-agent directive');
       } else {
         log.success('robots.txt: Has User-agent directive');
       }
       
       if (!content.includes('Sitemap:')) {
-        config.warnings.push('robots.txt: Missing Sitemap reference');
+        state.warnings.push('robots.txt: Missing Sitemap reference');
         log.warn('robots.txt: Missing Sitemap reference');
       } else {
         log.success('robots.txt: Has Sitemap reference');
@@ -215,79 +231,85 @@ async function validateRobotsTxt() {
       
       // Check for correct sitemap URL
       if (content.includes('Sitemap:') && !content.includes('https://')) {
-        config.warnings.push('robots.txt: Sitemap URL should use HTTPS');
+        state.warnings.push('robots.txt: Sitemap URL should use HTTPS');
         log.warn('robots.txt: Sitemap URL should use HTTPS');
       }
       
     } catch {
-      config.errors.push('robots.txt: Failed to read file');
+      state.errors.push('robots.txt: Failed to read file');
       log.error('Failed to read robots.txt');
     }
   }
+
+  return state;
 }
 
 /**
  * Validate sitemap.xml
  */
-async function validateSitemap() {
+async function validateSitemap(state = createValidationState()) {
   log.info('Validating sitemap.xml...');
   
-  const sitemapPath = path.join(config.distDir, 'sitemap.xml');
+  const sitemapPath = path.join(state.distDir, 'sitemap.xml');
   
   if (await fileExists(sitemapPath)) {
     try {
       const content = await fs.readFile(sitemapPath, 'utf8');
       
       if (!content.includes('<?xml')) {
-        config.errors.push('sitemap.xml: Missing XML declaration');
+        state.errors.push('sitemap.xml: Missing XML declaration');
         log.error('sitemap.xml: Missing XML declaration');
       }
       
       if (!content.includes('<urlset')) {
-        config.errors.push('sitemap.xml: Missing <urlset> tag');
+        state.errors.push('sitemap.xml: Missing <urlset> tag');
         log.error('sitemap.xml: Missing <urlset> tag');
       } else {
         log.success('sitemap.xml: Has <urlset> tag');
       }
       
       if (!content.includes('<url>')) {
-        config.warnings.push('sitemap.xml: No URLs found');
+        state.warnings.push('sitemap.xml: No URLs found');
         log.warn('sitemap.xml: No URLs found');
       } else {
         log.success('sitemap.xml: Has URLs');
       }
       
       if (!content.includes('<loc>')) {
-        config.warnings.push('sitemap.xml: No <loc> tags found');
+        state.warnings.push('sitemap.xml: No <loc> tags found');
         log.warn('sitemap.xml: No <loc> tags found');
       }
       
     } catch {
-      config.errors.push('sitemap.xml: Failed to read file');
+      state.errors.push('sitemap.xml: Failed to read file');
       log.error('Failed to read sitemap.xml');
     }
   }
+
+  return state;
 }
 
 /**
  * Validate assets structure
  */
-async function validateAssets() {
+async function validateAssets(state = createValidationState()) {
   log.info('Validating assets structure...');
   
   const requiredDirs = ['css', 'js', 'assets'];
   
   for (const dir of requiredDirs) {
-    const dirPath = path.join(config.distDir, dir);
+    const dirPath = path.join(state.distDir, dir);
     const exists = await fileExists(dirPath);
     
     if (exists) {
       log.success(`Found ${dir}/ directory`);
     } else {
-      config.warnings.push(`Missing ${dir}/ directory`);
+      state.warnings.push(`Missing ${dir}/ directory`);
       log.warn(`Missing ${dir}/ directory`);
     }
   }
+
+  return state;
 }
 
 /**
@@ -297,23 +319,23 @@ async function validateAssets() {
  * - Markdown companions exist for every negotiable page
  * - robots.txt explicitly allows known AI crawlers
  */
-async function validateAgentReadiness() {
+async function validateAgentReadiness(state = createValidationState()) {
   log.info('Validating agent-readiness artifacts...');
 
   // llms.txt
-  const llmsPath = path.join(config.distDir, 'llms.txt');
+  const llmsPath = path.join(state.distDir, 'llms.txt');
   if (await fileExists(llmsPath)) {
     const content = await fs.readFile(llmsPath, 'utf8');
 
     if (!content.startsWith('# ')) {
-      config.errors.push('llms.txt: must start with an H1 site name');
+      state.errors.push('llms.txt: must start with an H1 site name');
       log.error('llms.txt: missing H1 site name');
     } else {
       log.success('llms.txt: has H1 site name');
     }
 
     if (!content.split('\n').some(line => line.startsWith('> '))) {
-      config.warnings.push('llms.txt: missing blockquote summary');
+      state.warnings.push('llms.txt: missing blockquote summary');
       log.warn('llms.txt: missing blockquote summary');
     } else {
       log.success('llms.txt: has blockquote summary');
@@ -321,43 +343,43 @@ async function validateAgentReadiness() {
 
     const linkCount = (content.match(/\]\((https?:\/\/|\/)[^)]+\)/g) || []).length;
     if (linkCount < 3) {
-      config.warnings.push('llms.txt: very few links — add sections pointing at real resources');
+      state.warnings.push('llms.txt: very few links — add sections pointing at real resources');
       log.warn(`llms.txt: only ${linkCount} links found`);
     } else {
       log.success(`llms.txt: ${linkCount} resource links`);
     }
 
     if (!content.includes('openapi.json')) {
-      config.warnings.push('llms.txt: does not reference the OpenAPI spec');
+      state.warnings.push('llms.txt: does not reference the OpenAPI spec');
       log.warn('llms.txt: missing OpenAPI spec link');
     }
   }
 
   // llms-full.txt
-  if (!(await fileExists(path.join(config.distDir, 'llms-full.txt')))) {
-    config.warnings.push('llms-full.txt not found in dist');
+  if (!(await fileExists(path.join(state.distDir, 'llms-full.txt')))) {
+    state.warnings.push('llms-full.txt not found in dist');
     log.warn('llms-full.txt not found');
   } else {
     log.success('Found llms-full.txt');
   }
 
   // openapi.json
-  const openapiPath = path.join(config.distDir, 'openapi.json');
+  const openapiPath = path.join(state.distDir, 'openapi.json');
   if (await fileExists(openapiPath)) {
     try {
       const spec = JSON.parse(await fs.readFile(openapiPath, 'utf8'));
       if (!spec.openapi || !spec.info || !spec.info.title || !spec.paths) {
-        config.errors.push('openapi.json: missing openapi/info/paths fields');
+        state.errors.push('openapi.json: missing openapi/info/paths fields');
         log.error('openapi.json: invalid OpenAPI structure');
       } else {
         const pathCount = Object.keys(spec.paths).length;
         log.success(`openapi.json: valid OpenAPI ${spec.openapi} document (${pathCount} paths)`);
         if (!spec.paths['/api/health']) {
-          config.warnings.push('openapi.json: /api/health not documented');
+          state.warnings.push('openapi.json: /api/health not documented');
         }
       }
     } catch (error) {
-      config.errors.push(`openapi.json: does not parse as JSON (${error.message})`);
+      state.errors.push(`openapi.json: does not parse as JSON (${error.message})`);
       log.error('openapi.json: does not parse as JSON');
     }
   }
@@ -378,25 +400,26 @@ async function validateAgentReadiness() {
     'pages/uses.md',
     'pages/colophon.md',
     'pages/changelog.md',
-    'pages/ai.md'
+    'pages/ai.md',
+    'pages/resume.md'
   ];
   for (const md of mdCompanions) {
-    if (await fileExists(path.join(config.distDir, md))) {
+    if (await fileExists(path.join(state.distDir, md))) {
       log.success(`markdown companion: ${md}`);
     } else {
-      config.errors.push(`Missing markdown companion: ${md} (Accept: text/markdown negotiation needs it)`);
+      state.errors.push(`Missing markdown companion: ${md} (Accept: text/markdown negotiation needs it)`);
       log.error(`Missing markdown companion: ${md}`);
     }
   }
 
   // robots.txt explicitly allows AI crawlers
-  const robotsPath = path.join(config.distDir, 'robots.txt');
+  const robotsPath = path.join(state.distDir, 'robots.txt');
   if (await fileExists(robotsPath)) {
     const robots = await fs.readFile(robotsPath, 'utf8');
     const aiAgents = ['GPTBot', 'ClaudeBot', 'ChatGPT-User', 'PerplexityBot', 'Google-Extended', 'Applebot-Extended', 'DeepSeekBot'];
     for (const agent of aiAgents) {
       if (!robots.includes(`User-agent: ${agent}`)) {
-        config.warnings.push(`robots.txt: AI crawler ${agent} not explicitly allowed`);
+        state.warnings.push(`robots.txt: AI crawler ${agent} not explicitly allowed`);
         log.warn(`robots.txt: ${agent} not explicitly allowed`);
       }
     }
@@ -404,43 +427,45 @@ async function validateAgentReadiness() {
   }
 
   // JSON-LD and og:type present, complete, and aligned across every route in sitemap.xml
-  const structured = checkStructuredData(config.distDir);
+  const structured = checkStructuredData(state.distDir);
   if (structured.errors.length > 0) {
     for (const err of structured.errors) {
-      config.errors.push(err);
+      state.errors.push(err);
       log.error(err);
     }
   } else {
     log.success(`structured data & og:type: all ${structured.count} sitemap routes valid`);
   }
+
+  return state;
 }
 
 /**
  * Print validation summary
  */
-function printSummary() {
+function printSummary(state = createValidationState()) {
   console.log(`\n${colors.bright}Validation Summary${colors.reset}\n`);
   
-  if (config.errors.length === 0 && config.warnings.length === 0) {
+  if (state.errors.length === 0 && state.warnings.length === 0) {
     log.success('All validation checks passed!');
   } else {
-    if (config.errors.length > 0) {
-      console.log(`${colors.red}${colors.bright}Errors (${config.errors.length}):${colors.reset}`);
-      config.errors.forEach(error => console.log(`  ${colors.red}[ERROR]${colors.reset} ${error}`));
+    if (state.errors.length > 0) {
+      console.log(`${colors.red}${colors.bright}Errors (${state.errors.length}):${colors.reset}`);
+      state.errors.forEach(error => console.log(`  ${colors.red}[ERROR]${colors.reset} ${error}`));
       console.log('');
     }
     
-    if (config.warnings.length > 0) {
-      console.log(`${colors.yellow}${colors.bright}Warnings (${config.warnings.length}):${colors.reset}`);
-      config.warnings.forEach(warning => console.log(`  ${colors.yellow}[WARN]${colors.reset} ${warning}`));
+    if (state.warnings.length > 0) {
+      console.log(`${colors.yellow}${colors.bright}Warnings (${state.warnings.length}):${colors.reset}`);
+      state.warnings.forEach(warning => console.log(`  ${colors.yellow}[WARN]${colors.reset} ${warning}`));
       console.log('');
     }
   }
   
-  if (config.errors.length > 0) {
+  if (state.errors.length > 0) {
     console.log(`${colors.red}${colors.bright}Validation failed - please fix errors before deploying${colors.reset}\n`);
     return false;
-  } else if (config.warnings.length > 0) {
+  } else if (state.warnings.length > 0) {
     console.log(`${colors.yellow}${colors.bright}Validation passed with warnings - review before deploying${colors.reset}\n`);
     return true;
   } else {
@@ -454,27 +479,27 @@ function printSummary() {
  * Fails when any source file is newer than the last clean build,
  * so a stale dist/ can never pass validation and reach deploy.
  */
-async function validateFreshness() {
+async function validateFreshness(state = createValidationState()) {
   log.info('Validating dist freshness (no stale build)...');
 
   let buildDate = null;
   try {
-    const raw = await fs.readFile(path.join(config.distDir, 'build-info.json'), 'utf8');
+    const raw = await fs.readFile(path.join(state.distDir, 'build-info.json'), 'utf8');
     buildDate = new Date(JSON.parse(raw).buildDate).getTime();
   } catch {
-    config.errors.push('dist/build-info.json missing or unreadable — run a clean build first.');
-    return;
+    state.errors.push('dist/build-info.json missing or unreadable — run a clean build first.');
+    return state;
   }
   if (!Number.isFinite(buildDate)) {
-    config.errors.push('dist/build-info.json has no valid buildDate — run a clean build first.');
-    return;
+    state.errors.push('dist/build-info.json has no valid buildDate — run a clean build first.');
+    return state;
   }
 
   const sources = ['index.html', 'pages', 'css', 'js', 'markdown'];
   let newest = 0;
   let newestFile = '';
   async function scan(entry) {
-    const full = path.join(process.cwd(), entry);
+    const full = path.join(state.rootDir, entry);
     let stat = null;
     try {
       stat = await fs.stat(full);
@@ -495,20 +520,22 @@ async function validateFreshness() {
   for (const src of sources) await scan(src);
 
   if (newest > buildDate) {
-    config.errors.push(
+    state.errors.push(
       `dist/ is stale: ${newestFile} changed after the last build. ` +
       `Rebuild from scratch (rm -rf dist && node scripts/build.js) before deploying.`
     );
   } else {
     log.success('dist/ is freshly built from current sources');
   }
+
+  return state;
 }
 
 /**
  * Validate that source comments do not contain prohibited third-party vendor names
  * in violation of AGENTS.md rules.
  */
-async function validateSourceComments() {
+async function validateSourceComments(state = createValidationState()) {
   log.info('Validating clean source comments (no third-party vendor branding)...');
 
   const filesToCheck = [
@@ -531,7 +558,7 @@ async function validateSourceComments() {
   ];
 
   for (const relPath of filesToCheck) {
-    const fullPath = path.join(process.cwd(), relPath);
+    const fullPath = path.join(state.rootDir, relPath);
     try {
       const content = await fs.readFile(fullPath, 'utf8');
       const lines = content.split('\n');
@@ -542,7 +569,7 @@ async function validateSourceComments() {
           const commentText = commentMatch[1];
           for (const pattern of forbiddenPatterns) {
             if (pattern.test(commentText)) {
-              config.errors.push(
+              state.errors.push(
                 `Forbidden vendor name in comment: ${relPath}:${i + 1} matches ${pattern}`
               );
               log.error(`Forbidden vendor name in ${relPath}:${i + 1}`);
@@ -555,9 +582,11 @@ async function validateSourceComments() {
     }
   }
 
-  if (!config.errors.some((e) => e.includes('Forbidden vendor name'))) {
+  if (!state.errors.some((e) => e.includes('Forbidden vendor name'))) {
     log.success('Source comments are clean and vendor-neutral');
   }
+
+  return state;
 }
 
 /**
@@ -585,70 +614,82 @@ function checkInlineScriptHashes(distDir) {
   return problems;
 }
 
-async function validateInlineScriptHashes() {
+async function validateInlineScriptHashes(state = createValidationState()) {
   log.info('Re-hashing inline scripts in the minified dist...');
-  const problems = checkInlineScriptHashes(config.distDir);
-  config.errors.push(...problems);
+  const problems = checkInlineScriptHashes(state.distDir);
+  state.errors.push(...problems);
   if (!problems.length) log.success('Every inline script that ships is allowed by its CSP hash');
+  return state;
 }
 
 /**
  * Main validation function
  */
-async function validate() {
+async function validate({
+  distDir = path.join(process.cwd(), 'dist'),
+  rootDir = process.cwd(),
+  exitOnFail = require.main === module
+} = {}) {
   const startTime = Date.now();
+  const state = createValidationState({ distDir, rootDir });
   
   console.log(`\n${colors.bright}Starting Pre-deployment Validation${colors.reset}\n`);
   
   try {
     // Check if dist directory exists
     try {
-      await fs.access(config.distDir);
+      await fs.access(state.distDir);
     } catch {
-      log.error('dist directory not found. Run "bun run build" first.');
-      process.exit(1);
+      const msg = 'dist directory not found. Run "bun run build" first.';
+      state.errors.push(msg);
+      log.error(msg);
+      if (exitOnFail) process.exit(1);
+      return { passed: false, errors: state.errors, warnings: state.warnings };
     }
     
     // Run validations
-    await validateFreshness();
+    await validateFreshness(state);
     console.log('');
 
-    await validateSourceComments();
+    await validateSourceComments(state);
     console.log('');
 
-    await validateRequiredFiles();
+    await validateRequiredFiles(state);
     console.log('');
     
-    await validateHTML();
+    await validateHTML(state);
     console.log('');
     
-    await validateRobotsTxt();
+    await validateRobotsTxt(state);
     console.log('');
     
-    await validateSitemap();
+    await validateSitemap(state);
     console.log('');
 
-    await validateAssets();
+    await validateAssets(state);
 
-    await validateAgentReadiness();
+    await validateAgentReadiness(state);
 
-    await validateInlineScriptHashes();
+    await validateInlineScriptHashes(state);
 
     // Print summary
-    const passed = printSummary();
+    const passed = printSummary(state);
     
     const duration = ((Date.now() - startTime) / 1000).toFixed(2);
     console.log(`Validation completed in ${duration}s\n`);
     
     // Exit with appropriate code
-    if (!passed && config.errors.length > 0) {
+    if (!passed && state.errors.length > 0 && exitOnFail) {
       process.exit(1);
     }
+
+    return { passed, errors: state.errors, warnings: state.warnings };
     
   } catch (error) {
     log.error(`Validation failed: ${error.message}`);
     console.error(error);
-    process.exit(1);
+    if (exitOnFail) process.exit(1);
+    throw error;
   }
 }
 
@@ -851,6 +892,17 @@ if (require.main === module) {
 
 module.exports = {
   validate,
+  createValidationState,
+  validateFreshness,
+  validateSourceComments,
+  validateRequiredFiles,
+  validateHTML,
+  validateRobotsTxt,
+  validateSitemap,
+  validateAssets,
+  validateAgentReadiness,
+  validateInlineScriptHashes,
+  printSummary,
   checkInlineScriptHashes,
   parseSitemapEntries,
   validateHtmlStructuredData,

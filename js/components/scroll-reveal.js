@@ -60,10 +60,16 @@ class ScrollRevealComponent {
         this.releaseArmed = false; // require one more scroll on last item to release
         this._releasing = false; // release transition in flight, blocks re-entry until it settles
         this._releaseDisarmTimer = null; // timer to auto-disarm the armed state
+        this._initialLoadTimer = null; // initial 500ms load animation timer
+        this._releaseTimer = null; // fade release timer for stepDown / releaseToTarget
+        this._releaseScrollTimer = null; // deferred scrollIntoView / intro scroll timer
+        this._stepCooldownTimer = null; // step cooldown lock timer
         this.hasReleased = false; // avoid re-engaging overlay after release
         this.hasScrolledAway = false; // only re-engage when user has scrolled away and returned
         this.isTransitioning = false; // prevent multiple transitions
         this._scrollTriggerHandler = null; // reference for cleanup
+        this._scrollTriggerResizeHandler = null; // reference for cleanup
+        this._hashHandler = null; // reference for cleanup
 
         this.init();
     }
@@ -113,7 +119,10 @@ class ScrollRevealComponent {
 
             if (index === 0) {
                 // Animate the "WHO AM I?" text on initial load with a slight delay for better UX
-                setTimeout(() => {
+                if (this._initialLoadTimer) clearTimeout(this._initialLoadTimer);
+                this._initialLoadTimer = setTimeout(() => {
+                    this._initialLoadTimer = null;
+                    if (!this.container) return;
                     this.animateInitialLoad(item);
                 }, 500); // Delay to allow page to settle
             }
@@ -210,9 +219,10 @@ class ScrollRevealComponent {
 
         // Cache viewport height to avoid layout thrashing
         let viewportHeight = window.innerHeight;
-        window.addEventListener('resize', () => {
+        this._scrollTriggerResizeHandler = () => {
             viewportHeight = window.innerHeight;
-        }, { passive: true });
+        };
+        window.addEventListener('resize', this._scrollTriggerResizeHandler, { passive: true });
 
         const onScroll = () => {
             const currentScrollY = window.scrollY;
@@ -333,6 +343,7 @@ class ScrollRevealComponent {
                 duration: 850,
                 pixelDuration: 550,
                 onComplete: () => {
+                    if (!this.container) return;
                     this.isTransitioning = false;
                 }
             });
@@ -566,11 +577,12 @@ class ScrollRevealComponent {
 
                         if (this._releaseDisarmTimer) clearTimeout(this._releaseDisarmTimer);
                         this._releaseDisarmTimer = setTimeout(() => {
+                            this._releaseDisarmTimer = null;
+                            if (!this.container) return;
                             this.releaseArmed = false;
                             this.container.classList.remove('release-armed');
                             if (this.bottomHint) this.bottomHint.classList.remove('armed');
                             this.updateStepper();
-                            this._releaseDisarmTimer = null;
                         }, 900);
                     } else {
                         // Already armed -> perform final release
@@ -674,7 +686,9 @@ class ScrollRevealComponent {
         const extendedCooldown = this.cooldownDuration * 1.2;
 
         // Reset all locks after extended cooldown
-        setTimeout(() => {
+        if (this._stepCooldownTimer) clearTimeout(this._stepCooldownTimer);
+        this._stepCooldownTimer = setTimeout(() => {
+            this._stepCooldownTimer = null;
             this.isProcessingScroll = false;
             this.scrollEventLocked = false;
             this.scrollCooldown = false;
@@ -710,11 +724,12 @@ class ScrollRevealComponent {
     startWheelDisarmTimer() {
         if (this._releaseDisarmTimer) clearTimeout(this._releaseDisarmTimer);
         this._releaseDisarmTimer = setTimeout(() => {
+            this._releaseDisarmTimer = null;
+            if (!this.container) return;
             this.releaseArmed = false;
             this.container.classList.remove('release-armed');
             if (this.bottomHint) this.bottomHint.classList.remove('armed');
             this.updateStepper();
-            this._releaseDisarmTimer = null;
         }, 900);
     }
 
@@ -821,6 +836,25 @@ class ScrollRevealComponent {
     handleKeyboard(e) {
         // The preloader holds the page (D-81): the stepper must not move under it.
         if (document.documentElement.classList.contains('pl-on')) return;
+        if (!this.container) return;
+
+        // Do not hijack keys while typing in form controls or interacting with open dialogs
+        const target = e.target;
+        const el = target && target.nodeType === 1 ? target : target?.parentElement;
+        if (el && el.nodeType === 1) {
+            const tag = (el.tagName || '').toUpperCase();
+            if (
+                tag === 'INPUT' ||
+                tag === 'TEXTAREA' ||
+                tag === 'SELECT' ||
+                el.isContentEditable ||
+                (typeof el.closest === 'function' &&
+                    el.closest('[contenteditable=""], [contenteditable="true"], [role="dialog"], [aria-modal="true"], dialog[open]'))
+            ) {
+                return;
+            }
+        }
+
         if (this._releasing) {
             e.preventDefault();
             return;
@@ -857,11 +891,12 @@ class ScrollRevealComponent {
 
                         if (this._releaseDisarmTimer) clearTimeout(this._releaseDisarmTimer);
                         this._releaseDisarmTimer = setTimeout(() => {
+                            this._releaseDisarmTimer = null;
+                            if (!this.container) return;
                             this.releaseArmed = false;
                             this.container.classList.remove('release-armed');
                             if (this.bottomHint) this.bottomHint.classList.remove('armed');
                             this.updateStepper();
-                            this._releaseDisarmTimer = null;
                         }, 900);
                     } else {
                         if (this._releaseDisarmTimer) { clearTimeout(this._releaseDisarmTimer); this._releaseDisarmTimer = null; }
@@ -882,11 +917,12 @@ class ScrollRevealComponent {
 
                         if (this._releaseDisarmTimer) clearTimeout(this._releaseDisarmTimer);
                         this._releaseDisarmTimer = setTimeout(() => {
+                            this._releaseDisarmTimer = null;
+                            if (!this.container) return;
                             this.releaseArmed = false;
                             this.container.classList.remove('release-armed');
                             if (this.bottomHint) this.bottomHint.classList.remove('armed');
                             this.updateStepper();
-                            this._releaseDisarmTimer = null;
                         }, 900);
                     } else {
                         if (this._releaseDisarmTimer) { clearTimeout(this._releaseDisarmTimer); this._releaseDisarmTimer = null; }
@@ -980,7 +1016,10 @@ class ScrollRevealComponent {
                     // Keep scroll locked while container fades out!
                     this.container.classList.add('releasing');
                     if (window.SoundManager) window.SoundManager.playStepperExit();
-                    setTimeout(() => {
+                    if (this._releaseTimer) clearTimeout(this._releaseTimer);
+                    this._releaseTimer = setTimeout(() => {
+                        this._releaseTimer = null;
+                        if (!this.container) return;
                         this.container.classList.remove('releasing');
                         this.container.classList.add('released');
                         this.container.style.display = 'none';
@@ -995,14 +1034,21 @@ class ScrollRevealComponent {
                 }
             } catch {
                 this._releasing = false;
-                this.container.classList.add('released');
-                this.container.style.display = 'none';
+                if (this.container) {
+                    this.container.classList.add('released');
+                    this.container.style.display = 'none';
+                }
                 this.hasReleased = true;
                 if (this.bottomHint) this.bottomHint.classList.add('hidden');
                 this.hideStepper();
                 this.unlockBodyScroll();
                 this.enableNaturalScrolling();
-                setTimeout(() => this.scrollToIntroSection(), 100);
+                if (this._releaseScrollTimer) clearTimeout(this._releaseScrollTimer);
+                this._releaseScrollTimer = setTimeout(() => {
+                    this._releaseScrollTimer = null;
+                    if (!this.container) return;
+                    this.scrollToIntroSection();
+                }, 100);
             }
         }
     }
@@ -1022,6 +1068,7 @@ class ScrollRevealComponent {
             pixelDuration: 500,
             easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
             onComplete: () => {
+                if (!this.container) return;
                 if (currentItem) this.pauseItemText(currentItem);
                 this.container.classList.add('released');
                 this.container.style.display = 'none';
@@ -1064,8 +1111,12 @@ class ScrollRevealComponent {
         this.hideStepper();
 
         const onFinish = () => {
+            if (!this.container) return;
             if (targetElement) {
-                setTimeout(() => {
+                if (this._releaseScrollTimer) clearTimeout(this._releaseScrollTimer);
+                this._releaseScrollTimer = setTimeout(() => {
+                    this._releaseScrollTimer = null;
+                    if (!this.container) return;
                     targetElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }, 50);
             }
@@ -1081,7 +1132,10 @@ class ScrollRevealComponent {
             if (currentItem) this.hideItem(currentItem);
             this.container.classList.add('releasing');
             if (window.SoundManager) window.SoundManager.playStepperExit();
-            setTimeout(() => {
+            if (this._releaseTimer) clearTimeout(this._releaseTimer);
+            this._releaseTimer = setTimeout(() => {
+                this._releaseTimer = null;
+                if (!this.container) return;
                 this.container.classList.remove('releasing');
                 this.container.classList.add('released');
                 this.container.style.display = 'none';
@@ -1299,6 +1353,7 @@ class ScrollRevealComponent {
         if (this._scrollLocked) {
             this.unlockBodyScroll();
         }
+        this._releasing = false;
 
         // Clear timers
         if (this.debounceTimer) {
@@ -1313,12 +1368,36 @@ class ScrollRevealComponent {
             clearTimeout(this._releaseDisarmTimer);
             this._releaseDisarmTimer = null;
         }
+        if (this._initialLoadTimer) {
+            clearTimeout(this._initialLoadTimer);
+            this._initialLoadTimer = null;
+        }
+        if (this._releaseTimer) {
+            clearTimeout(this._releaseTimer);
+            this._releaseTimer = null;
+        }
+        if (this._releaseScrollTimer) {
+            clearTimeout(this._releaseScrollTimer);
+            this._releaseScrollTimer = null;
+        }
+        if (this._stepCooldownTimer) {
+            clearTimeout(this._stepCooldownTimer);
+            this._stepCooldownTimer = null;
+        }
 
         // Remove event listeners
         try {
             if (this._scrollTriggerHandler) {
                 window.removeEventListener('scroll', this._scrollTriggerHandler);
                 this._scrollTriggerHandler = null;
+            }
+            if (this._scrollTriggerResizeHandler) {
+                window.removeEventListener('resize', this._scrollTriggerResizeHandler);
+                this._scrollTriggerResizeHandler = null;
+            }
+            if (this._hashHandler) {
+                window.removeEventListener('hashchange', this._hashHandler);
+                this._hashHandler = null;
             }
             if (this._keyboardHandler) {
                 document.removeEventListener('keydown', this._keyboardHandler);
@@ -1389,6 +1468,8 @@ class ScrollRevealComponent {
         this._wheelHandler = null;
         this._resizeHandler = null;
         this._scrollTriggerHandler = null;
+        this._scrollTriggerResizeHandler = null;
+        this._hashHandler = null;
 
         // Null DOM references (do not modify the DOM structure here)
         this.container = null;

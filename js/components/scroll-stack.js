@@ -67,6 +67,8 @@
             this._onResize = null;
             this._onMotionChange = null;
             this._rafId = 0;
+            this._mobileRafId = 0;
+            this._resizeTimer = 0;
             this._destroyed = false;
 
             if (this.container && this.cards.length > 0) {
@@ -111,10 +113,11 @@
             window.addEventListener('scroll', this._onScroll, { passive: true });
 
             // Debounced resize listener
-            let resizeTimer;
             this._onResize = () => {
-                clearTimeout(resizeTimer);
-                resizeTimer = setTimeout(() => {
+                clearTimeout(this._resizeTimer);
+                this._resizeTimer = setTimeout(() => {
+                    this._resizeTimer = 0;
+                    if (this._destroyed) return;
                     this.checkMode();
                     this.updateGeometry();
                     this.onScroll();
@@ -180,6 +183,7 @@
         }
 
         checkMode() {
+            if (this._destroyed || !this.container) return;
             const isDesktop = window.innerWidth > this.breakpoint && !this.reducedMotion;
 
             if (isDesktop) {
@@ -191,6 +195,7 @@
         }
 
         onScroll() {
+            if (this._destroyed) return;
             const isDesktop = window.innerWidth > this.breakpoint && !this.reducedMotion;
 
             if (isDesktop) {
@@ -301,10 +306,12 @@
         }
 
         queueMobileStack() {
-            if (this.mobileTickQueued) return;
+            if (this._destroyed || this.mobileTickQueued) return;
             this.mobileTickQueued = true;
-            window.requestAnimationFrame(() => {
+            this._mobileRafId = window.requestAnimationFrame(() => {
+                this._mobileRafId = 0;
                 this.mobileTickQueued = false;
+                if (this._destroyed) return;
                 this.renderMobileStack();
             });
         }
@@ -423,7 +430,13 @@
         destroy() {
             this._destroyed = true;
             this.isAnimating = false;
+            this.mobileTickQueued = false;
+            clearTimeout(this._resizeTimer);
+            this._resizeTimer = 0;
             try { cancelAnimationFrame(this._rafId); } catch { /* noop */ }
+            this._rafId = 0;
+            try { cancelAnimationFrame(this._mobileRafId); } catch { /* noop */ }
+            this._mobileRafId = 0;
             try {
                 if (this.observer && typeof this.observer.disconnect === 'function') this.observer.disconnect();
             } catch { /* noop */ }

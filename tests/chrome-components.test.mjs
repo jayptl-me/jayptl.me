@@ -292,6 +292,151 @@ test('command deck: Cmd K does nothing while the preloader holds the page', () =
   assert.ok(document.documentElement.classList.contains('deck-open'), 'after the lift it works');
 });
 
+const SAMPLE_PROJECTS_HTML = [
+  '<!doctype html><html><body><main>',
+  '<article class="case-card" id="sickcv">',
+  '  <h3 class="case-card-title">SickCv<span class="sr-only">, read the case study</span></h3>',
+  '  <div class="case-card-tags"><span class="tag">TypeScript</span><span class="tag">Next.js</span></div>',
+  '</article>',
+  '<details class="arch-row" id="homelab"><summary><span class="arch-title">Homelab Aquarium</span></summary></details>',
+  '</main></body></html>'
+].join('');
+
+test('command deck: pending /projects fetch shows placeholder rows without .deck-empty and resolves cleanly', async () => {
+  const env = makeWindow({ reduced: true, url: 'https://jayptl.me/about' });
+  const { window, document } = env;
+  let resolveFetch;
+  window.fetch = () => new Promise((resolve) => { resolveFetch = resolve; });
+  document.body.innerHTML = '<button id="opener" data-deck-open>deck</button><main></main>';
+  run(window, 'js/components/dialog-focus.js');
+  run(window, 'js/components/command-deck.js');
+
+  window.CommandDeck.open('sickcv');
+  const skeletons = document.querySelectorAll('.deck-skeleton');
+  assert.equal(skeletons.length, 3, 'renders 3 placeholder rows while /projects is pending');
+  skeletons.forEach((el) => assert.equal(el.getAttribute('aria-hidden'), 'true'));
+  assert.equal(document.querySelector('.deck-empty'), null, 'suppresses .deck-empty while loading');
+  assert.equal(document.querySelector('.deck-status').textContent, 'Loading projects');
+  assert.equal(document.getElementById('deckLive').textContent, 'Loading projects');
+
+  // ArrowDown and Enter must not throw while only placeholder rows are shown
+  const input = document.getElementById('deckInput');
+  assert.doesNotThrow(() => {
+    input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
+
+  resolveFetch({ ok: true, status: 200, text: async () => SAMPLE_PROJECTS_HTML });
+  await new Promise((r) => setTimeout(r, 10));
+
+  assert.equal(document.querySelectorAll('.deck-skeleton').length, 0);
+  const labels = Array.from(document.querySelectorAll('.deck-row-label')).map((n) => n.textContent);
+  assert.ok(labels.includes('SickCv'), 'loaded project appears after fetch resolves');
+  window.CommandDeck.close(false);
+});
+
+test('command deck: HTTP 500 and network errors show .deck-error without caching [] and Retry recovers', async () => {
+  const env = makeWindow({ reduced: true, url: 'https://jayptl.me/about' });
+  const { window, document } = env;
+  let calls = 0;
+  let resolveRetry;
+  window.fetch = () => {
+    calls++;
+    if (calls === 1) return Promise.resolve({ ok: false, status: 500, text: async () => 'Server Error' });
+    if (calls === 2) return Promise.reject(new Error('Network down'));
+    return new Promise((resolve) => { resolveRetry = resolve; });
+  };
+  let navigatedTo = null;
+  window.PageRouter = { handles: () => true, navigate: (href) => { navigatedTo = href; } };
+  document.body.innerHTML = '<button id="opener" data-deck-open>deck</button><main></main>';
+  run(window, 'js/components/dialog-focus.js');
+  run(window, 'js/components/command-deck.js');
+
+  // First open: HTTP 500 -> error state even with empty query
+  window.CommandDeck.open();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(calls, 1);
+  assert.ok(document.querySelector('.deck-error'), 'renders .deck-error on HTTP 500 even with empty query');
+
+  // Typing a project query while in error suppresses .deck-empty and announces unavailable
+  const input = document.getElementById('deckInput');
+  input.value = 'sickcv';
+  input.dispatchEvent(new window.Event('input'));
+  assert.equal(document.querySelector('.deck-empty'), null, 'suppresses .deck-empty in error state');
+  assert.equal(document.getElementById('deckLive').textContent, 'Project index unavailable');
+  assert.doesNotThrow(() => {
+    input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
+
+  // First Retry: network error -> stays in error state without caching []
+  document.querySelector('.deck-error-btn').click();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(calls, 2);
+  assert.ok(document.querySelector('.deck-error'), 'renders .deck-error on network rejection');
+
+  // Second Retry: pending -> rapid click on same button reuses in-flight promise
+  const retryBtn = document.querySelector('.deck-error-btn');
+  retryBtn.click();
+  retryBtn.click();
+  assert.equal(calls, 3, 'rapid Retry clicks reuse the in-flight promise');
+  assert.equal(document.querySelectorAll('.deck-skeleton').length, 3, 'Retry transitions back to loading skeletons');
+
+  resolveRetry({ ok: true, status: 200, text: async () => SAMPLE_PROJECTS_HTML });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(document.querySelector('.deck-error'), null);
+  const labels = Array.from(document.querySelectorAll('.deck-row-label')).map((n) => n.textContent);
+  assert.ok(labels.includes('SickCv'), 'Retry loads projects cleanly');
+  assert.equal(navigatedTo, null);
+  window.CommandDeck.close(false);
+});
+
+test('command deck: /projects link inside .deck-error navigates via go("/projects")', async () => {
+  const env = makeWindow({ reduced: true, url: 'https://jayptl.me/about' });
+  const { window, document } = env;
+  window.fetch = () => Promise.reject(new Error('offline'));
+  let navigatedTo = null;
+  window.PageRouter = { handles: () => true, navigate: (href) => { navigatedTo = href; } };
+  document.body.innerHTML = '<button id="opener" data-deck-open>deck</button><main></main>';
+  run(window, 'js/components/dialog-focus.js');
+  run(window, 'js/components/command-deck.js');
+
+  window.CommandDeck.open('sickcv');
+  await new Promise((r) => setTimeout(r, 10));
+  const link = document.querySelector('.deck-error-link');
+  assert.ok(link);
+  assert.equal(link.getAttribute('href'), '/projects');
+  link.click();
+  await new Promise((r) => setTimeout(r, 10));
+  assert.match(String(navigatedTo), /\/projects$/);
+});
+
+test('command deck: opening on /projects reads DOM cards synchronously with zero fetch calls', () => {
+  const env = makeWindow({ reduced: true, url: 'https://jayptl.me/projects' });
+  const { window, document } = env;
+  let fetchCalls = 0;
+  window.fetch = () => { fetchCalls++; return Promise.reject(new Error('should not fetch')); };
+  document.body.innerHTML = [
+    '<button id="opener" data-deck-open>deck</button>',
+    '<main>',
+    '  <article class="case-card" id="sickcv">',
+    '    <h3 class="case-card-title">SickCv</h3>',
+    '    <div class="case-card-tags"><span class="tag">TypeScript</span></div>',
+    '  </article>',
+    '</main>'
+  ].join('');
+  run(window, 'js/components/dialog-focus.js');
+  run(window, 'js/components/command-deck.js');
+
+  window.CommandDeck.open('sickcv');
+  assert.equal(fetchCalls, 0, 'zero network fetches on /projects');
+  assert.equal(document.querySelectorAll('.deck-skeleton').length, 0);
+  assert.equal(document.querySelector('.deck-error'), null);
+  const labels = Array.from(document.querySelectorAll('.deck-row-label')).map((n) => n.textContent);
+  assert.ok(labels.includes('SickCv'));
+  window.CommandDeck.close(false);
+});
+
 /* ---- Talk Chip -------------------------------------------------------- */
 
 test('talk chip: copy button writes the address and shows the hand note', async () => {

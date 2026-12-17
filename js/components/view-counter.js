@@ -19,7 +19,11 @@
     var pending = null;
 
     function path() {
-        return (window.location.pathname.replace(/\/+$/, '') || '/').replace(/\.html$/, '');
+        return window.location.pathname
+            .replace(/\/+$/, '')
+            .replace(/\/index\.html$/, '')
+            .replace(/\.html$/, '')
+            .replace(/\/+$/, '') || '/';
     }
 
     function hit() {
@@ -27,7 +31,14 @@
         var p = path();
         if (p === lastPath && pending) return pending;
         lastPath = p;
-        pending = window.SiteApi.post('/v1/hit', { path: p }).catch(function () { return null; });
+        var req = window.SiteApi.post('/v1/hit', { path: p }).catch(function () { return null; }).then(function (data) {
+            if (!data && pending === req) {
+                pending = null;
+                lastPath = null;
+            }
+            return data;
+        });
+        pending = req;
         return pending;
     }
 

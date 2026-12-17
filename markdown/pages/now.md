@@ -14,8 +14,8 @@ Updated Nov 19, 2026 · from Anand, India
 
 ## Training
 
-- **Vini**, a ~50M BitNet b1.58 edge assistant: pretrained on ~1.05B tokens, instruction tuning in progress.
-- **Tini**, an ~85M dense TypeScript model, trained and evaluated; weights not public yet. Vini's model card is on [Hugging Face](https://huggingface.co/jayptl-rq). [Case study](https://jayptl.me/projects/vini-tini)
+- **Vini**, a ~50M BitNet b1.58 edge assistant: pretrained on ~1.05B tokens, retired v1.
+- **Tini**, an ~85M dense TypeScript model, trained and evaluated; weights not public. Vini's model card is on [Hugging Face](https://huggingface.co/jayptl-rq). [Case study](https://jayptl.me/projects/vini-tini)
 
 ## Open to
 

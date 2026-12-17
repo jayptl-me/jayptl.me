@@ -85,3 +85,170 @@ test('with TICK_FILL_MINUTES, minutes since the last beat are not counted down b
   assert.ok(late.body.uptime24h < 1);
   await t.close();
 });
+
+test('concurrent status misses coalesce within 2 Redis round trips', async () => {
+  const t = await boot();
+  t.redis.kv.set('up:since', new Date(Date.parse('2026-08-19T00:00:00Z')).toISOString());
+  await t.call('POST', '/v1/tick', { token: 'tick-secret' });
+
+  let refreshStarted;
+  const started = new Promise((r) => { refreshStarted = r; });
+  let releaseRefresh;
+  const refreshGate = new Promise((r) => { releaseRefresh = r; });
+  const origPipeline = t.redis.pipeline;
+  let paused = false;
+  t.redis.pipeline = async (list) => {
+    if (!paused) {
+      paused = true;
+      refreshStarted();
+      await refreshGate;
+    }
+    return origPipeline(list);
+  };
+
+  const before = t.redis.calls;
+  const pending = Promise.all(Array.from({ length: 5 }, () => t.call('GET', '/v1/status')));
+  await started;
+  await new Promise((r) => setTimeout(r, 20));
+  releaseRefresh();
+  const results = await pending;
+
+  for (const s of results) {
+    assert.equal(s.status, 200);
+    assert.equal(s.body.ok, true);
+    assert.equal(s.body.days.length, 30);
+  }
+  assert.ok(t.redis.calls - before <= 2, `round trips: ${t.redis.calls - before}`);
+  await t.close();
+});
+
+test('status deduplicates BITCOUNT ranges to at most 32 commands with no standalone PING at midday and UTC midnight', async () => {
+  for (const iso of ['2026-09-28T12:30:00Z', '2026-09-29T00:00:00Z']) {
+    const nowMs = Date.parse(iso);
+    const t = await boot({ now: nowMs });
+    t.redis.kv.set('up:since', new Date(Date.parse('2026-08-19T00:00:00Z')).toISOString());
+    // Mark a few beats across today and yesterday so ratios are non-trivial and verified.
+    t.setNow(nowMs - 60000);
+    await t.call('POST', '/v1/tick', { token: 'tick-secret' });
+    t.setNow(nowMs);
+    await t.call('POST', '/v1/tick', { token: 'tick-secret' });
+
+    const pingCalls = [];
+    const bitcounts = [];
+    const origCommand = t.redis.command;
+    const origPipeline = t.redis.pipeline;
+    t.redis.command = async (args) => {
+      if (String(args[0]).toUpperCase() === 'PING') pingCalls.push(args);
+      return origCommand(args);
+    };
+    t.redis.pipeline = async (list) => {
+      for (const cmd of list) {
+        if (String(cmd[0]).toUpperCase() === 'PING') pingCalls.push(cmd);
+        if (String(cmd[0]).toUpperCase() === 'BITCOUNT') bitcounts.push(cmd.join(':'));
+      }
+      return origPipeline(list);
+    };
+
+    const before = t.redis.calls;
+    const s = await t.call('GET', '/v1/status');
+    const roundTrips = t.redis.calls - before;
+
+    assert.equal(s.status, 200);
+    assert.equal(s.body.ok, true);
+    assert.equal(s.body.redis, true);
+    assert.equal(s.body.days.length, 30);
+    assert.equal(pingCalls.length, 0, `unexpected PING at ${iso}`);
+    assert.equal(roundTrips, 2, `round trips at ${iso}: ${roundTrips}`);
+    assert.ok(bitcounts.length <= 32, `BITCOUNT commands at ${iso}: ${bitcounts.length}`);
+    assert.equal(new Set(bitcounts).size, bitcounts.length, `duplicate BITCOUNT ranges at ${iso}`);
+    assert.ok(s.body.uptime24h > 0 && s.body.uptime30d > 0);
+    await t.close();
+  }
+});
+
+test('status with empty up:since completes in 1 Redis round trip without PING', async () => {
+  const t = await boot();
+  const pingCalls = [];
+  const origCommand = t.redis.command;
+  t.redis.command = async (args) => {
+    if (String(args[0]).toUpperCase() === 'PING') pingCalls.push(args);
+    return origCommand(args);
+  };
+
+  const before = t.redis.calls;
+  const s = await t.call('GET', '/v1/status');
+  assert.equal(s.status, 200);
+  assert.deepEqual(s.body, {
+    ok: true,
+    redis: true,
+    lastTick: null,
+    uptime24h: 0,
+    uptime30d: 0,
+    days: []
+  });
+  assert.equal(pingCalls.length, 0);
+  assert.equal(t.redis.calls - before, 1);
+  await t.close();
+});
+
+test('status returns degraded HTTP 200 payload when Redis pipeline rejects', async () => {
+  const t = await boot();
+  t.redis.pipeline = async () => {
+    throw new Error('redis unreachable');
+  };
+
+  const s = await t.call('GET', '/v1/status');
+  assert.equal(s.status, 200);
+  assert.deepEqual(s.body, {
+    ok: false,
+    redis: false,
+    lastTick: null,
+    uptime24h: 0,
+    uptime30d: 0,
+    days: []
+  });
+  await t.close();
+});
+
+test('a tick during an in-flight status refresh prevents stale data from populating statusCache', async () => {
+  const t = await boot();
+  const t0 = MON_0830_IST;
+  const t1 = MON_0830_IST + 60000;
+  t.setNow(t0);
+  await t.call('POST', '/v1/tick', { token: 'tick-secret' });
+
+  let midRefresh;
+  const entered = new Promise((r) => { midRefresh = r; });
+  let releaseRefresh;
+  const gate = new Promise((r) => { releaseRefresh = r; });
+  const origPipeline = t.redis.pipeline;
+  let paused = false;
+  t.redis.pipeline = async (list) => {
+    // Pause after GET up:since / up:last has already captured t0, right before BITCOUNT.
+    if (!paused && list[0] && list[0][0] === 'BITCOUNT') {
+      paused = true;
+      midRefresh();
+      await gate;
+    }
+    return origPipeline(list);
+  };
+
+  const staleReq = t.call('GET', '/v1/status');
+  await entered;
+
+  // Tick arrives mid-refresh and invalidates the status cache.
+  t.setNow(t1);
+  assert.equal((await t.call('POST', '/v1/tick', { token: 'tick-secret' })).status, 200);
+
+  // Release the pre-tick refresh; it resolves for its caller without writing stale data to statusCache.
+  releaseRefresh();
+  const stale = await staleReq;
+  assert.equal(stale.status, 200);
+  assert.equal(stale.body.lastTick, new Date(t0).toISOString());
+
+  // Immediately requesting status again (still within the 30s TTL) returns the post-tick data.
+  const fresh = await t.call('GET', '/v1/status');
+  assert.equal(fresh.status, 200);
+  assert.equal(fresh.body.lastTick, new Date(t1).toISOString());
+  await t.close();
+});

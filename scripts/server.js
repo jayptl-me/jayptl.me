@@ -796,4 +796,14 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createApp, parseAccept, negotiate, prefersJson, buildRedirectLocation, ROUTES, MD_ROUTES };
+module.exports = {
+  createApp,
+  parseAccept,
+  negotiate,
+  prefersJson,
+  buildRedirectLocation,
+  ROUTES,
+  MD_ROUTES,
+  PERMANENT_REDIRECTS,
+  getCanonicalRedirect
+};

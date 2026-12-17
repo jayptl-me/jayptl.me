@@ -51,10 +51,11 @@ function createGoogle(config, { fetch = globalThis.fetch, now = () => Date.now()
   }
 
   async function call(method, path, body) {
+    const usedToken = await accessToken();
     const res = await fetchWithTimeout(fetch, API + path, {
       method,
       headers: {
-        Authorization: `Bearer ${await accessToken()}`,
+        Authorization: `Bearer ${usedToken}`,
         ...(body ? { 'Content-Type': 'application/json' } : {})
       },
       body: body ? JSON.stringify(body) : undefined
@@ -62,6 +63,10 @@ function createGoogle(config, { fetch = globalThis.fetch, now = () => Date.now()
     if (res.status === 204) return null;
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
+      if (res.status === 401 && token === usedToken) {
+        token = null;
+        tokenExpiry = 0;
+      }
       // upstreamStatus, not status: the API answers its own visitors with
       // a plain 500, never Google's code or path.
       const err = new Error(`Google ${method} ${path.split('?')[0]} failed: ${res.status}`);
@@ -141,7 +146,8 @@ function createGoogle(config, { fetch = globalThis.fetch, now = () => Date.now()
         throw e;
       }
       if (!data || data.status === 'cancelled') return 'gone';
-      const guest = (data.attendees || []).find((a) => String(a.email || '').toLowerCase() === email);
+      const target = String(email || '').toLowerCase();
+      const guest = (data.attendees || []).find((a) => String(a.email || '').toLowerCase() === target);
       return guest && guest.responseStatus === 'declined' ? 'declined' : 'ok';
     },
 

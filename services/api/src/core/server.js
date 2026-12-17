@@ -19,55 +19,108 @@ function log(...args) {
   console.log(new Date().toISOString(), ...args);
 }
 
-const config = loadConfig();
-const on = features(config);
-const redis = on.redis ? createRedis(config.redisUrl, { log }) : null;
-
 const unavailable = new Proxy({}, {
-  get() {
+  get(_, prop) {
+    if (prop === 'then') return undefined;
     return () => Promise.reject(Object.assign(new Error('not configured'), { status: 503, code: 'not_configured' }));
   }
 });
 
-const app = createApp({
-  config,
-  store: redis ? createStore(redis, { keepDays: config.booking.keepDays }) : unavailable,
-  google: on.booking ? createGoogle(config.google) : unavailable,
-  steam: on.steam ? createSteam(config.steam) : unavailable,
-  log
-});
+function createServer({
+  env = process.env,
+  log: logFn = log,
+  createRedis: createRedisImpl = createRedis,
+  createGoogle: createGoogleImpl = createGoogle,
+  createSteam: createSteamImpl = createSteam,
+  createStore: createStoreImpl = createStore,
+  createApp: createAppImpl = createApp,
+  exit = (code) => process.exit(code),
+  shutdownTimeoutMs = 5000
+} = {}) {
+  const config = loadConfig(env);
+  const on = features(config);
+  const redis = on.redis ? createRedisImpl(config.redisUrl, { log: logFn }) : null;
 
-const server = http.createServer(app);
-server.keepAliveTimeout = 65000;
-server.headersTimeout = 66000;
-server.requestTimeout = 15000;
-// Bound header size and per-socket request count against slow or abusive
-// clients; bodies are capped at 8 KB in readJson.
-server.maxHeadersCount = 100;
-server.maxRequestsPerSocket = 1000;
-
-server.listen(config.port, () => {
-  log(`jayptl-api listening on :${config.port}`, JSON.stringify(on));
-});
-
-function shutdown() {
-  server.close(() => {
-    if (redis) redis.quit();
-    process.exit(0);
+  const app = createAppImpl({
+    config,
+    store: redis ? createStoreImpl(redis, { keepDays: config.booking.keepDays }) : unavailable,
+    google: on.booking ? createGoogleImpl(config.google) : unavailable,
+    steam: on.steam ? createSteamImpl(config.steam) : unavailable,
+    log: logFn
   });
-  setTimeout(() => process.exit(0), 5000).unref();
+
+  const server = http.createServer(app);
+  server.keepAliveTimeout = 65000;
+  server.headersTimeout = 66000;
+  server.requestTimeout = 15000;
+  // Bound header size and per-socket request count against slow or abusive
+  // clients; bodies are capped at 8 KB in readJson.
+  server.maxHeadersCount = 100;
+  server.maxRequestsPerSocket = 1000;
+
+  let closing = null;
+  function shutdown() {
+    if (closing) return closing;
+    closing = new Promise((resolve) => {
+      let done = false;
+      const finish = (code = 0) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        exit(code);
+        resolve(code);
+      };
+      const timer = setTimeout(() => finish(0), shutdownTimeoutMs);
+      timer.unref();
+
+      server.close(async () => {
+        try {
+          if (redis) await redis.quit();
+        } catch (err) {
+          logFn('redis quit failed', err && err.message ? err.message : String(err));
+        } finally {
+          finish(0);
+        }
+      });
+      if (typeof server.closeIdleConnections === 'function') server.closeIdleConnections();
+    });
+    return closing;
+  }
+
+  return { config, on, redis, app, server, shutdown };
 }
-process.on('SIGTERM', shutdown);
-process.on('SIGINT', shutdown);
 
-// A promise nobody awaited should be seen, not crash a healthy server.
-process.on('unhandledRejection', (reason) => {
-  log('unhandled rejection', reason && reason.message ? reason.message : String(reason));
-});
+function startServer(options = {}) {
+  const proc = options.proc || process;
+  const logFn = options.log || log;
+  const exit = options.exit || ((code) => proc.exit(code));
+  const instance = createServer({ ...options, log: logFn, exit });
+  const { config, on, server, shutdown } = instance;
 
-// After an uncaught throw the process state is unknown: log it, exit,
-// and let the host restart a clean process.
-process.on('uncaughtException', (err) => {
-  log('uncaught exception', err && err.stack ? err.stack : String(err));
-  process.exit(1);
-});
+  server.listen(config.port, () => {
+    logFn(`jayptl-api listening on :${config.port}`, JSON.stringify(on));
+  });
+
+  proc.on('SIGTERM', () => shutdown());
+  proc.on('SIGINT', () => shutdown());
+
+  // A promise nobody awaited should be seen, not crash a healthy server.
+  proc.on('unhandledRejection', (reason) => {
+    logFn('unhandled rejection', reason && reason.message ? reason.message : String(reason));
+  });
+
+  // After an uncaught throw the process state is unknown: log it, exit,
+  // and let the host restart a clean process.
+  proc.on('uncaughtException', (err) => {
+    logFn('uncaught exception', err && err.stack ? err.stack : String(err));
+    exit(1);
+  });
+
+  return instance;
+}
+
+if (require.main === module) {
+  startServer();
+}
+
+module.exports = { createServer, startServer, unavailable, log };

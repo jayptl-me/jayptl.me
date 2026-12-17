@@ -30,6 +30,7 @@ function createSteam(config, { fetch = globalThis.fetch, now = () => Date.now() 
           steamid: config.steamId, include_appinfo: 'true', include_played_free_games: 'true'
         }),
         get('/IPlayerService/GetRecentlyPlayedGames/v1/', { steamid: config.steamId, count: '10' })
+          .catch(() => null)
       ]);
       const player = ((summary && summary.response && summary.response.players) || [])[0] || {};
       const recentGames = (recent && recent.response && recent.response.games) || [];

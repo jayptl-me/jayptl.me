@@ -4,6 +4,7 @@
  * Kept external so the Content-Security-Policy can drop 'unsafe-inline'.
  *
  * - [data-action="print"]: opens the print dialog (resume page).
+ * - [data-action="reload"]: reloads the current page (500 error page).
  * - <body data-nav-visible>: shows the injected navbar right away
  *   (design-system page).
  * - a.resume-track[download]: the tile shows the Ink Status check for
@@ -20,10 +21,14 @@
 
     // Delegated, so it also works after in-place page swaps.
     document.addEventListener('click', function (event) {
-        var trigger = event.target.closest && event.target.closest('[data-action="print"]');
+        var trigger = event.target.closest && event.target.closest('[data-action="print"], [data-action="reload"]');
         if (!trigger) return;
         event.preventDefault();
-        window.print();
+        if (trigger.getAttribute('data-action') === 'reload') {
+            window.location.reload();
+        } else {
+            window.print();
+        }
     });
 
     var SETTLE_MS = 1600;

@@ -43,8 +43,11 @@
         <p class="error-code hud-readout">500</p>
         <h1 id="srvTitle">Server Error</h1>
         <p>The server could not complete this request. Try again in a moment.</p>
-        <a href="/" class="pill-btn pill-btn--filled" data-spark>Back to Home</a>
-        <button class="pill-btn pill-btn--outline error-deck" type="button" data-deck-open>Jump somewhere else <span class="kbd" data-deck-keys>Ctrl K</span></button>
+        <div class="error-actions">
+            <a href="/" class="pill-btn pill-btn--filled" data-spark>Back to Home</a>
+            <button class="pill-btn pill-btn--outline" type="button" data-action="reload">Try again</button>
+            <button class="pill-btn pill-btn--outline error-deck" type="button" data-deck-open>Jump somewhere else <span class="kbd" data-deck-keys>Ctrl K</span></button>
+        </div>
         <p class="error-footnote hud-readout">If it keeps happening, <a href="mailto:hello@jayptl.me">tell me</a>.</p>
     </main>
 
@@ -166,6 +169,7 @@
     <script defer src="/js/components/digit-odometer.js"></script>
     <script defer src="/js/components/view-counter.js"></script>
     <script defer src="/js/components/ink-spark.js"></script>
+    <script defer src="/js/components/page-actions.js"></script>
 </body>
 
 </html>

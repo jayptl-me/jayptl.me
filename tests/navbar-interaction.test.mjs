@@ -15,11 +15,11 @@ import { Window } from 'happy-dom';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const navbarSrc = fs.readFileSync(path.join(root, 'js/components/navbar.js'), 'utf8');
 
-function setupTestEnvironment() {
+function setupTestEnvironment({ innerWidth = 1200, innerHeight = 800, platform = 'Linux x86_64' } = {}) {
   const window = new Window({
     url: 'https://jayptl.me/',
-    innerWidth: 1200,
-    innerHeight: 800
+    innerWidth,
+    innerHeight
   });
   const document = window.document;
 
@@ -44,9 +44,14 @@ function setupTestEnvironment() {
   window.scrollTo = () => {};
   window.requestAnimationFrame = (cb) => setTimeout(cb, 0);
 
+  const navShim = {
+    platform,
+    userAgentData: { platform }
+  };
+
   // Execute navbar.js inside the window context
-  const runNavbar = new Function('window', 'document', navbarSrc);
-  runNavbar(window, document);
+  const runNavbar = new Function('window', 'document', 'navigator', navbarSrc);
+  runNavbar(window, document, navShim);
 
   const nav = document.getElementById('glassNav');
   const dropdowns = Array.from(nav.querySelectorAll('.nav-dropdown'));
@@ -54,6 +59,38 @@ function setupTestEnvironment() {
   const moreDd = dropdowns.find((d) => d.id === 'navMoreDropdown') || dropdowns[1];
 
   return { window, document, nav, dropdowns, projectsDd, moreDd };
+}
+
+function computeAccessibleName(el, { hiddenSelectors = [] } = {}) {
+  if (!el) return '';
+  const ariaLabel = el.getAttribute('aria-label');
+  if (ariaLabel && ariaLabel.trim()) return ariaLabel.trim();
+
+  function walk(node) {
+    if (node.nodeType === 3) {
+      return node.nodeValue || '';
+    }
+    if (node.nodeType !== 1) return '';
+    if (node.getAttribute('aria-hidden') === 'true' || node.hidden) return '';
+    if (node.style && node.style.display === 'none') return '';
+    if (hiddenSelectors.some((sel) => node.matches && node.matches(sel))) return '';
+    if (node.tagName === 'IMG') {
+      return node.getAttribute('alt') || '';
+    }
+    let out = '';
+    for (const child of node.childNodes) {
+      out += walk(child);
+    }
+    return out;
+  }
+
+  return walk(el).replace(/\s+/g, ' ').replace(/\s+([,.;:!?])/g, '$1').trim();
+}
+
+function computeVisibleText(el, { hiddenSelectors = [] } = {}) {
+  return computeAccessibleName(el, {
+    hiddenSelectors: ['.sr-only', ...hiddenSelectors]
+  });
 }
 
 test('navbar: hover open delay respects 150ms intent timer', () => {
@@ -238,4 +275,77 @@ test('navbar: router page swap closes dropdowns and updates aria-current', () =>
   const projectsLink = nav.querySelector('a[href="/projects"], a[href="/projects/"]');
   assert.ok(projectsLink, 'projects link must exist in navbar');
   assert.equal(projectsLink.getAttribute('aria-current'), 'page');
+});
+
+test('navbar: #glassNavBrand accessible name composes from visible text and sr-only context (WCAG 2.5.3)', () => {
+  const { nav } = setupTestEnvironment({ innerWidth: 1280 });
+  const brand = nav.querySelector('#glassNavBrand');
+  const avatar = brand.querySelector('.nav-avatar');
+  const statusDot = brand.querySelector('.nav-status-dot');
+
+  assert.ok(brand, '#glassNavBrand must exist');
+  assert.equal(brand.hasAttribute('aria-label'), false, '#glassNavBrand must not override visible text with aria-label');
+  assert.equal(avatar.getAttribute('alt'), '', '.nav-avatar must use empty alt to avoid duplicate name announcements');
+  assert.equal(statusDot.getAttribute('aria-hidden'), 'true', '.nav-status-dot must be aria-hidden');
+  assert.equal(statusDot.hasAttribute('aria-label'), false, '.nav-status-dot must not carry aria-label on a generic span');
+
+  // Desktop viewport (> 480px): .nav-brand-role is visible
+  const desktopVisible = computeVisibleText(brand);
+  const desktopName = computeAccessibleName(brand);
+  assert.equal(desktopVisible, 'Jay Patel Software Engineer');
+  assert.equal(desktopName, 'Jay Patel Software Engineer, Home');
+  assert.ok(desktopName.startsWith(desktopVisible), 'desktop accessible name must start with visible text');
+
+  // Mobile viewport (<= 480px): .nav-brand-role is hidden by CSS
+  const mobileVisible = computeVisibleText(brand, { hiddenSelectors: ['.nav-brand-role'] });
+  const mobileName = computeAccessibleName(brand, { hiddenSelectors: ['.nav-brand-role'] });
+  assert.equal(mobileVisible, 'Jay Patel');
+  assert.equal(mobileName, 'Jay Patel, Home');
+  assert.ok(mobileName.startsWith(mobileVisible), 'mobile accessible name must start with visible text');
+});
+
+test('navbar: .nav-cta-btn accessible name starts with visible text (WCAG 2.5.3)', () => {
+  const { nav } = setupTestEnvironment({ innerWidth: 1280 });
+  const cta = nav.querySelector('.nav-cta-btn');
+
+  assert.ok(cta, '.nav-cta-btn must exist');
+  assert.equal(cta.hasAttribute('aria-label'), false, '.nav-cta-btn must not override visible text with aria-label');
+
+  const visible = computeVisibleText(cta);
+  const name = computeAccessibleName(cta);
+  assert.equal(visible, 'Book 15 min');
+  assert.equal(name, 'Book 15 min call with Jay');
+  assert.ok(name.startsWith(visible), '.nav-cta-btn accessible name must start with visible label');
+});
+
+test('navbar: .nav-deck-chip uses sr-only label, aria-hidden shortcut hint, and platform aria-keyshortcuts', () => {
+  // Non-macOS platform
+  {
+    const { nav } = setupTestEnvironment({ innerWidth: 1280, platform: 'Linux x86_64' });
+    const chip = nav.querySelector('.nav-deck-chip');
+    const keys = chip.querySelector('.nav-deck-keys');
+
+    assert.ok(chip, '.nav-deck-chip must exist');
+    assert.equal(chip.hasAttribute('aria-label'), false, '.nav-deck-chip must not define conflicting aria-label');
+    assert.equal(chip.hasAttribute('data-deck-open'), true);
+    assert.equal(chip.getAttribute('aria-haspopup'), 'dialog');
+    assert.equal(chip.getAttribute('aria-expanded'), 'false');
+    assert.equal(chip.getAttribute('aria-controls'), 'commandDeck');
+    assert.equal(keys.getAttribute('aria-hidden'), 'true');
+    assert.equal(keys.textContent, 'Ctrl K');
+    assert.equal(chip.getAttribute('aria-keyshortcuts'), 'Control+K');
+    assert.equal(computeAccessibleName(chip), 'Open command deck');
+    assert.equal(computeAccessibleName(chip, { hiddenSelectors: ['.kbd'] }), 'Open command deck');
+  }
+
+  // macOS platform
+  {
+    const { nav } = setupTestEnvironment({ innerWidth: 1280, platform: 'MacIntel' });
+    const chip = nav.querySelector('.nav-deck-chip');
+    const keys = chip.querySelector('.nav-deck-keys');
+
+    assert.equal(keys.textContent, '\u2318K');
+    assert.equal(chip.getAttribute('aria-keyshortcuts'), 'Meta+K');
+    assert.equal(computeAccessibleName(chip), 'Open command deck');
+  }
 });

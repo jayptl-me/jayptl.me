@@ -241,6 +241,112 @@ test('every content page advertises its markdown alternate and parses its JSON-L
   }
 });
 
+/* ----------------------- entity graph (Wave 1 pin) ----------------------- */
+
+// The 11 confirmed external profiles, as declared in <link rel="me"> on the
+// three entity pages and listed in llms.txt's Optional section. Pinned as a
+// set: order is presentation, membership is identity.
+const ENTITY_PAGES = ['index.html', 'pages/about.html', 'pages/resume.html'];
+const ENTITY_PROFILES = [
+  'https://github.com/jayptl-me',
+  'https://www.linkedin.com/in/jayptl-rq',
+  'https://huggingface.co/jayptl-rq',
+  'https://instagram.com/jayptl.me',
+  'https://dev.to/jayptl_rq',
+  'https://hashnode.com/@jayptl-rq',
+  'https://app.daily.dev/jayptl_rq',
+  'https://x.com/jayptl_rq',
+  'https://www.reddit.com/user/jayptl-rq/',
+  'https://medium.com/@jayptl-rq',
+  'https://devfolio.co/@jayptl_rq'
+];
+
+function personNode(page) {
+  const html = read(page);
+  const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+  assert.ok(blocks.length >= 1, `${page} has JSON-LD`);
+  const nodes = blocks.map(b => JSON.parse(b[1])).flatMap(g => (g['@graph'] ? g['@graph'] : [g]));
+  // About/resume nest Person under ProfilePage.mainEntity; homepage uses @graph.
+  const person = nodes.find(n => n['@type'] === 'Person') || nodes.find(n => n.mainEntity)?.mainEntity;
+  assert.ok(person, `${page} carries a Person node`);
+  return person;
+}
+
+test('entity pages declare the 11 confirmed rel=me profiles in the head', () => {
+  for (const page of ENTITY_PAGES) {
+    const html = read(page);
+    const head = html.split('</head>')[0];
+    const hrefs = [...head.matchAll(/<link rel="me" href="([^"]+)"/g)].map(m => m[1]);
+    assert.deepEqual([...hrefs].sort(), [...ENTITY_PROFILES].sort(), `${page} rel=me set`);
+  }
+});
+
+test('Person alternateName tail carries the pinned aliases', () => {
+  for (const page of ENTITY_PAGES) {
+    const person = personNode(page);
+    assert.ok(Array.isArray(person.alternateName), `${page} Person.alternateName is an array`);
+    assert.deepEqual(
+      person.alternateName.slice(-3),
+      ['jayptl-rq', 'Jay PTL RQ', 'jayptl.me'],
+      `${page} Person.alternateName tail`
+    );
+  }
+});
+
+test('Person jobTitle is the pinned six, without AI Developer', () => {
+  for (const page of ENTITY_PAGES) {
+    const person = personNode(page);
+    assert.deepEqual(
+      [...person.jobTitle].sort(),
+      ['Applied AI Engineer', 'Forward Deployed Engineer', 'Full Stack Engineer', 'Mobile Developer', 'Software Developer', 'Software Engineer'],
+      `${page} Person.jobTitle set`
+    );
+    assert.ok(!person.jobTitle.includes('AI Developer'), `${page} Person.jobTitle must not carry AI Developer`);
+  }
+});
+
+test('llms.txt external profiles match the rel=me set', () => {
+  const content = read('llms.txt');
+  const external = [...content.matchAll(/\]\((https?:\/\/[^)#\s]+)\)/g)]
+    .map(m => m[1])
+    .filter(u => !/^https:\/\/(api\.)?jayptl\.me(\/|$)/.test(u));
+  assert.deepEqual([...new Set(external)].sort(), [...ENTITY_PROFILES].sort(), 'llms.txt external profile set');
+});
+
+/* --------------- SEO wave 2 remainder pin (15 Dec 2026) --------------- */
+
+test('wave 2 remainder: twitter creator tags reuse the og image alt on the entity pages', () => {
+  const metaOf = (html, attr, name) => {
+    const re = new RegExp(`<meta\\s+${attr}="${name}"\\s+content="([^"]*)"`, 'g');
+    return [...html.matchAll(re)].map((m) => m[1]);
+  };
+  for (const page of ENTITY_PAGES) {
+    const html = read(page);
+    assert.deepEqual(metaOf(html, 'name', 'twitter:site'), ['@jayptl_rq'], `${page} twitter:site`);
+    assert.deepEqual(metaOf(html, 'name', 'twitter:creator'), ['@jayptl_rq'], `${page} twitter:creator`);
+    const ogAlt = metaOf(html, 'property', 'og:image:alt')[0];
+    assert.deepEqual(metaOf(html, 'name', 'twitter:image:alt'), [ogAlt], `${page} twitter:image:alt reuses og:image:alt`);
+    assert.ok(/Jay Patel/.test(ogAlt), `${page} og alt names Jay Patel`);
+  }
+});
+
+test('wave 2 remainder: contact Elsewhere carries the visible X link beside its neighbours', () => {
+  const contact = read('pages/contact.html');
+  const elsewhere = contact.match(/<ul class="links-row">([\s\S]*?)<\/ul>/);
+  assert.ok(elsewhere, 'contact Elsewhere list present');
+  assert.match(elsewhere[1], /<li><a href="https:\/\/x\.com\/jayptl_rq" target="_blank" rel="noopener noreferrer">X<\/a><\/li>/, 'contact Elsewhere carries X in the neighbour pattern');
+});
+
+test('wave 2 remainder: manifest description is the pinned line, name and short_name kept', () => {
+  const manifest = JSON.parse(read('site.webmanifest'));
+  assert.equal(manifest.name, 'Jay Patel Portfolio');
+  assert.equal(manifest.short_name, 'Jay Patel');
+  assert.equal(
+    manifest.description,
+    'Jay Patel, Software Engineer: Full-Stack, Mobile & Applied AI from Anand, Gujarat, India. 31 shipped projects. jayptl.me'
+  );
+});
+
 test('page titles carry the brand token for name-based search', () => {
   for (const page of ['index.html', 'pages/about.html', 'pages/resume.html', 'pages/projects/index.html',
     'pages/privacy.html', 'pages/projects/aviz-health.html', 'pages/projects/swalook.html',
@@ -335,6 +441,9 @@ test('resume.json carries dated work history and the canonical headline', () => 
   for (const w of r.work) assert.match(w.startDate || '', /^\d{4}(-\d{2})?$/, `${w.name} has a start date`);
   assert.equal(r.basics.email, 'hello@jayptl.me');
   assert.match(r.basics.label, /Software Engineer/);
+  const award = (r.awards || []).find((a) => /CHARUSAT-Odoo/.test(a.title || ''));
+  assert.ok(award, 'CHARUSAT-Odoo award is present');
+  assert.equal(award.date, '2025-03', 'Ai-Vestor award date is 2025-03');
 });
 
 /* ------------------------ asset publish policy -------------------------- */

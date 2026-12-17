@@ -9,7 +9,7 @@ const crypto = require('node:crypto');
 const { HttpError } = require('../../core/errors');
 const { readJson } = require('../../core/http');
 const { sign, verify, keyedHash } = require('../../core/auth');
-const { openSlots } = require('./slots');
+const { openSlots, candidates } = require('./slots');
 
 const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]{2,}$/;
 const MIN_FILL_MS = 3000;
@@ -43,11 +43,59 @@ function parseDay(text, suffix) {
 // How often the tick asks the calendar about upcoming calls (declines,
 // events deleted by hand). Cheap: one read per upcoming call.
 const SYNC_EVERY_MS = 10 * 60000;
+const BUSY_TTL_MS = 60 * 1000;
+const JOB_CONCURRENCY = 5;
+
+async function runConcurrent(items, limit, fn) {
+  if (!items.length) return;
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const item = items[next++];
+      await fn(item);
+    }
+  });
+  await Promise.all(workers);
+}
 
 function createBooking(ctx) {
   const { config, store, google, now, log, need, limit, allow, ipOf } = ctx;
   let lastSync = 0;
+  let busyCache = { at: 0, value: null };
+  let busyInflight = null;
+  let busyGeneration = 0;
   const emailKey = (email) => keyedHash(email, config.tokenSecret);
+
+  function invalidateBusyCache() {
+    busyCache = { at: 0, value: null };
+    busyGeneration++;
+    busyInflight = null;
+  }
+
+  async function refreshBusy(gen) {
+    const t = now();
+    const value = await google.busy(
+      t - DAY_MS,
+      t + (config.booking.horizonDays + 1) * DAY_MS,
+      config.booking.timeZone
+    );
+    if (gen === busyGeneration) busyCache = { at: now(), value };
+    return value;
+  }
+
+  function cachedBusy() {
+    if (busyCache.value !== null && now() - busyCache.at < BUSY_TTL_MS) {
+      return Promise.resolve(busyCache.value);
+    }
+    if (!busyInflight) {
+      const gen = busyGeneration;
+      const p = refreshBusy(gen).finally(() => {
+        if (busyInflight === p) busyInflight = null;
+      });
+      busyInflight = p;
+    }
+    return busyInflight;
+  }
 
   /**
    * The visitor's from and to days, widened a day each way for zones
@@ -69,13 +117,18 @@ function createBooking(ctx) {
   /** A slot start that the rules could ever offer right now. */
   function bookable(slotMs) {
     const t = now();
-    return slotMs >= t + config.booking.minNoticeMinutes * 60000 && slotMs <= t + config.booking.horizonDays * DAY_MS;
+    const earliest = t + config.booking.minNoticeMinutes * 60000;
+    const latest = t + config.booking.horizonDays * DAY_MS;
+    if (slotMs < earliest || slotMs >= latest) return false;
+    return candidates(config.booking, slotMs, slotMs + 1).includes(slotMs);
   }
 
-  async function computeSlots(fromMs, toMs) {
+  async function computeSlots(fromMs, toMs, { live = false } = {}) {
     const rules = config.booking;
-    const busy = await google.busy(fromMs, toMs, rules.timeZone);
-    const ours = await store.bookingsBetween(fromMs - 86400000, toMs + 86400000);
+    const [busy, ours] = await Promise.all([
+      live ? google.busy(fromMs, toMs, rules.timeZone) : cachedBusy(),
+      store.bookingsBetween(fromMs - DAY_MS, toMs + DAY_MS)
+    ]);
     // Our own bookings block their slots at once, even before the
     // calendar's free/busy reflects the new event.
     return openSlots(rules, {
@@ -89,11 +142,12 @@ function createBooking(ctx) {
   async function sync(t, result) {
     if (t - lastSync < SYNC_EVERY_MS) return;
     lastSync = t;
+    const releasedBefore = result.released;
     const upcoming = await store.bookingsBetween(t, t + config.booking.horizonDays * 86400000);
-    for (const b of upcoming) {
+    await runConcurrent(upcoming, JOB_CONCURRENCY, async (b) => {
       try {
         const state = await google.attendance(b.eventId, b.email);
-        if (state === 'ok') continue;
+        if (state === 'ok') return;
         if (state === 'declined') await google.deleteEvent(b.eventId, { notify: false });
         await store.deleteBooking(b, emailKey(b.email));
         result.released++;
@@ -101,7 +155,8 @@ function createBooking(ctx) {
         log('calendar sync failed', b.id, e.message);
         result.errors++;
       }
-    }
+    });
+    if (result.released > releasedBefore) invalidateBusyCache();
   }
 
   /**
@@ -113,8 +168,8 @@ function createBooking(ctx) {
     const lead = config.booking.meetLeadMinutes * 60000;
     const len = config.booking.slotMinutes * 60000;
     const soon = await store.bookingsBetween(t - len + 1, t + lead);
-    for (const b of soon) {
-      if (b.meet) continue;
+    const pending = soon.filter((b) => !b.meet);
+    await runConcurrent(pending, JOB_CONCURRENCY, async (b) => {
       try {
         const link = await google.addMeet(b.eventId, 'jayptl-' + b.id);
         await store.setMeet(b, link);
@@ -123,16 +178,16 @@ function createBooking(ctx) {
         log('meet link failed', b.id, e.message);
         result.errors++;
       }
-    }
+    });
   }
 
   /** Guest data is deleted keepDays after the call. */
   async function cleanup(t, result) {
     const cutoff = t - config.booking.keepDays * DAY_MS;
     const old = await store.bookingsBetween(0, cutoff);
-    for (const b of old) {
-      await store.deleteBooking(b, emailKey(b.email));
-      result.cleaned++;
+    if (old.length) {
+      await store.deleteBookings(old.map((b) => ({ booking: b, emailHash: emailKey(b.email) })));
+      result.cleaned += old.length;
     }
     // Bookings the store already expired on its own leave only their id
     // in the start index; drop those too.
@@ -170,17 +225,17 @@ function createBooking(ctx) {
         if (!name) throw new HttpError(400, 'name_required', 'Name is required');
         if (email.length > MAX_EMAIL || !EMAIL_RE.test(email)) throw new HttpError(400, 'email_invalid', 'That email does not look right');
         if (!Number.isFinite(slotMs)) throw new HttpError(400, 'slot_invalid', 'Pick a time first');
-        // Outside the window nothing could be free: answer before any lock
-        // or calendar call.
+        // Outside the window or not a working-hours slot: answer before any
+        // rate limit, lock, or calendar call.
         if (!bookable(slotMs)) throw new HttpError(409, 'slot_taken', 'That time is no longer free');
         if (!allow('book-day', ipOf(req), 5, 86400000)) throw new HttpError(429, 'rate_limited', 'Too many bookings from here today');
         const emailHash = emailKey(email);
         if ((await store.upcomingForEmail(emailHash, now())) >= 2) {
           throw new HttpError(429, 'too_many_upcoming', 'You already have two upcoming calls');
         }
-        // Everyone together: each booking makes the calendar email someone.
-        // Cancelling does not give the allowance back.
-        if (!allow('book-global', 'all', config.booking.maxNewPerDay, DAY_MS)) {
+        // Fail fast when the daily global cap is already full, without
+        // taking a lock or querying the calendar.
+        if (allow.blocked('book-global', 'all', config.booking.maxNewPerDay)) {
           throw new HttpError(429, 'busy_today', 'Booking is paused for today, please email instead');
         }
         const len = config.booking.slotMinutes * 60000;
@@ -188,8 +243,14 @@ function createBooking(ctx) {
         if (!(await store.claimSlot(slotMs, id))) throw new HttpError(409, 'slot_taken', 'That time is no longer free');
         try {
           // Re-check the calendar right now; the slot may have gone.
-          const open = await computeSlots(slotMs - 3600000, slotMs + 3600000);
+          const open = await computeSlots(slotMs - 3600000, slotMs + 3600000, { live: true });
           if (!open.includes(slotMs)) throw new HttpError(409, 'slot_taken', 'That time is no longer free');
+          // Everyone together: each booking makes the calendar email someone.
+          // Cancelling does not give the allowance back. Count only once the
+          // slot is claimed and confirmed open.
+          if (!allow('book-global', 'all', config.booking.maxNewPerDay, DAY_MS)) {
+            throw new HttpError(429, 'busy_today', 'Booking is paused for today, please email instead');
+          }
           const cancelToken = sign(id, config.tokenSecret);
           const event = await google.createEvent({
             start: slotMs, end: slotMs + len, name, email, note, timeZone: config.booking.timeZone,
@@ -223,10 +284,11 @@ function createBooking(ctx) {
         if (!b) throw new HttpError(404, 'not_found', 'Already cancelled, or already past');
         await google.deleteEvent(b.eventId);
         await store.deleteBooking(b, emailKey(b.email));
+        invalidateBusyCache();
         return { ok: true };
       }
     }
   };
 }
 
-module.exports = { createBooking, cleanLine, cleanNote, EMAIL_RE, MIN_FILL_MS, SYNC_EVERY_MS };
+module.exports = { createBooking, cleanLine, cleanNote, EMAIL_RE, MIN_FILL_MS, SYNC_EVERY_MS, BUSY_TTL_MS };

@@ -13,12 +13,12 @@
 :root {
     /* Scrollbar colors */
     /* Light mode: brand blue primary */
-    --scrollbar-track: rgba(33, 150, 243, 0.1);
-    --scrollbar-thumb: rgba(33, 150, 243, 0.6);
-    --scrollbar-thumb-hover: rgba(33, 150, 243, 0.8);
-    --scrollbar-thumb-active: rgba(33, 150, 243, 1);
+    --scrollbar-track: rgba(var(--primary-500-rgb), 0.1);
+    --scrollbar-thumb: rgba(var(--primary-500-rgb), 0.6);
+    --scrollbar-thumb-hover: rgba(var(--primary-500-rgb), 0.8);
+    --scrollbar-thumb-active: rgba(var(--primary-500-rgb), 1);
     /* Glow color follows the theme: blue in light, turquoise in dark */
-    --scrollbar-glow-rgb: 33, 150, 243;
+    --scrollbar-glow-rgb: var(--primary-500-rgb);
 
     /* Scrollbar sizes */
     --scrollbar-width: 8px;
@@ -32,30 +32,30 @@
 /* Dark theme adjustments */
 @media (prefers-color-scheme: dark) {
     html:not([data-theme="light"]) {
-        --scrollbar-track: rgba(77, 214, 226, 0.15);
-        --scrollbar-thumb: rgba(77, 214, 226, 0.7);
-        --scrollbar-thumb-hover: rgba(77, 214, 226, 0.9);
-        --scrollbar-thumb-active: rgba(77, 214, 226, 1);
-        --scrollbar-glow-rgb: 38, 201, 216;
+        --scrollbar-track: rgba(var(--accent-300-rgb), 0.15);
+        --scrollbar-thumb: rgba(var(--accent-300-rgb), 0.7);
+        --scrollbar-thumb-hover: rgba(var(--accent-300-rgb), 0.9);
+        --scrollbar-thumb-active: rgba(var(--accent-300-rgb), 1);
+        --scrollbar-glow-rgb: var(--accent-400-rgb);
         --scrollbar-border: rgba(255, 255, 255, 0.3);
     }
 }
 
 html[data-theme="dark"] {
-    --scrollbar-track: rgba(77, 214, 226, 0.15);
-    --scrollbar-thumb: rgba(77, 214, 226, 0.7);
-    --scrollbar-thumb-hover: rgba(77, 214, 226, 0.9);
-    --scrollbar-thumb-active: rgba(77, 214, 226, 1);
-    --scrollbar-glow-rgb: 38, 201, 216;
+    --scrollbar-track: rgba(var(--accent-300-rgb), 0.15);
+    --scrollbar-thumb: rgba(var(--accent-300-rgb), 0.7);
+    --scrollbar-thumb-hover: rgba(var(--accent-300-rgb), 0.9);
+    --scrollbar-thumb-active: rgba(var(--accent-300-rgb), 1);
+    --scrollbar-glow-rgb: var(--accent-400-rgb);
     --scrollbar-border: rgba(255, 255, 255, 0.3);
 }
 
 html[data-theme="light"] {
-    --scrollbar-track: rgba(33, 150, 243, 0.1);
-    --scrollbar-thumb: rgba(33, 150, 243, 0.6);
-    --scrollbar-thumb-hover: rgba(33, 150, 243, 0.8);
-    --scrollbar-thumb-active: rgba(33, 150, 243, 1);
-    --scrollbar-glow-rgb: 33, 150, 243;
+    --scrollbar-track: rgba(var(--primary-500-rgb), 0.1);
+    --scrollbar-thumb: rgba(var(--primary-500-rgb), 0.6);
+    --scrollbar-thumb-hover: rgba(var(--primary-500-rgb), 0.8);
+    --scrollbar-thumb-active: rgba(var(--primary-500-rgb), 1);
+    --scrollbar-glow-rgb: var(--primary-500-rgb);
     --scrollbar-border: rgba(255, 255, 255, 0.2);
 }
 
@@ -96,7 +96,7 @@ html {
     backdrop-filter: blur(var(--scrollbar-backdrop-blur));
     -webkit-backdrop-filter: blur(var(--scrollbar-backdrop-blur));
     border: 1px solid var(--scrollbar-border);
-    margin: 2px;
+    margin: var(--space-1);
 }
 
 /* Scrollbar thumb */
@@ -108,7 +108,7 @@ html {
     border: 1px solid var(--scrollbar-border);
     transition: background-color 0.2s ease, box-shadow 0.2s ease;
     box-shadow:
-        0 0 10px rgba(var(--scrollbar-glow-rgb, 33, 150, 243), 0.3),
+        0 0 10px rgba(var(--scrollbar-glow-rgb), 0.3),
         inset 0 0 10px rgba(255, 255, 255, 0.1);
 }
 
@@ -116,7 +116,7 @@ html {
 ::-webkit-scrollbar-thumb:hover {
     background: var(--scrollbar-thumb-hover);
     box-shadow:
-        0 0 15px rgba(var(--scrollbar-glow-rgb, 33, 150, 243), 0.5),
+        0 0 15px rgba(var(--scrollbar-glow-rgb), 0.5),
         inset 0 0 15px rgba(255, 255, 255, 0.15);
 }
 
@@ -124,7 +124,7 @@ html {
 ::-webkit-scrollbar-thumb:active {
     background: var(--scrollbar-thumb-active);
     box-shadow:
-        0 0 20px rgba(var(--scrollbar-glow-rgb, 33, 150, 243), 0.7),
+        0 0 20px rgba(var(--scrollbar-glow-rgb), 0.7),
         inset 0 0 20px rgba(255, 255, 255, 0.2);
 }
 
@@ -173,13 +173,13 @@ html.hide-scrollbars-global::-webkit-scrollbar {
     0%,
     100% {
         box-shadow:
-            0 0 10px rgba(var(--scrollbar-glow-rgb, 33, 150, 243), 0.3),
+            0 0 10px rgba(var(--scrollbar-glow-rgb), 0.3),
             inset 0 0 10px rgba(255, 255, 255, 0.1);
     }
 
     50% {
         box-shadow:
-            0 0 20px rgba(var(--scrollbar-glow-rgb, 33, 150, 243), 0.6),
+            0 0 20px rgba(var(--scrollbar-glow-rgb), 0.6),
             inset 0 0 20px rgba(255, 255, 255, 0.2);
     }
 }

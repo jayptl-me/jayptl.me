@@ -29,6 +29,9 @@
 
     var cache = new Map(); // url -> { text, at }
     var navigating = false;
+    var navGen = 0;
+    var activeController = null;
+    var currentKey = normalize(window.location.href);
 
     try {
         if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
@@ -108,7 +111,7 @@
         return true;
     }
 
-    function fetchDocument(url) {
+    function fetchDocument(url, externalSignal) {
         var cached = cache.get(url);
         if (cached && (Date.now() - cached.at) < CACHE_TTL) return Promise.resolve(cached.text);
         var controller = null;
@@ -116,15 +119,32 @@
             controller = new AbortController();
         } catch { controller = null; }
         var timer = null;
+        var onExternalAbort = null;
         if (controller) {
             timer = setTimeout(function () {
                 try { controller.abort(); } catch { /* noop */ }
             }, FETCH_TIMEOUT);
+            if (externalSignal) {
+                onExternalAbort = function () {
+                    try { controller.abort(); } catch { /* noop */ }
+                };
+                if (externalSignal.aborted) {
+                    onExternalAbort();
+                } else {
+                    try { externalSignal.addEventListener('abort', onExternalAbort, { once: true }); } catch { /* noop */ }
+                }
+            }
+        }
+        function cleanup() {
+            if (timer) clearTimeout(timer);
+            if (externalSignal && onExternalAbort) {
+                try { externalSignal.removeEventListener('abort', onExternalAbort); } catch { /* noop */ }
+            }
         }
         var options = { credentials: 'same-origin', headers: { Accept: 'text/html' } };
         if (controller) options.signal = controller.signal;
         return fetch(url, options).then(function (res) {
-            if (timer) clearTimeout(timer);
+            cleanup();
             if (!res.ok) throw new Error('HTTP ' + res.status);
             var type = res.headers ? (res.headers.get('content-type') || '') : '';
             if (type && type.indexOf('text/html') === -1) throw new Error('non-html');
@@ -137,7 +157,7 @@
             cache.set(url, { text: text, at: Date.now() });
             return text;
         }).catch(function (err) {
-            if (timer) clearTimeout(timer);
+            cleanup();
             cache.delete(url);
             throw err;
         });
@@ -440,10 +460,15 @@
             var freshBody = doc.body;
             if (freshBody) {
                 var cls = freshBody.getAttribute('class');
-                if (cls != null) document.body.setAttribute('class', cls);
+                if (cls != null) {
+                    document.body.setAttribute('class', cls);
+                    document.body.classList.remove('preloading', 'no-scroll', 'nav-open');
+                } else {
+                    document.body.removeAttribute('class');
+                }
                 var dt = freshBody.getAttribute('data-transition');
                 if (dt != null) document.body.setAttribute('data-transition', dt);
-                document.body.classList.remove('preloading', 'no-scroll', 'nav-open');
+                else document.body.removeAttribute('data-transition');
             }
         } catch { /* noop */ }
         return true;
@@ -684,15 +709,26 @@
         }
         var hash = '';
         try { hash = new URL(url, window.location.href).hash || ''; } catch { hash = ''; }
-        if (navigating) return Promise.resolve(false);
+        if (navigating && push) return Promise.resolve(false);
+        if (activeController) {
+            try { activeController.abort(); } catch { /* noop */ }
+        }
+        navGen += 1;
+        var gen = navGen;
         navigating = true;
+        var navController = null;
+        try {
+            navController = new AbortController();
+        } catch { navController = null; }
+        activeController = navController;
 
         var morph = push && opts.morph && canMorph() ? opts.morph : null;
         var coverPromise = push && !morph ? cover() : Promise.resolve();
         // Fetch starts immediately, in parallel with the cover, so hover-
         // prefetched (cached) destinations swap the moment the veil lands.
-        var fetchPromise = fetchDocument(key);
+        var fetchPromise = fetchDocument(key, navController ? navController.signal : null);
         return Promise.all([coverPromise, fetchPromise]).then(function (results) {
+            if (gen !== navGen) return null;
             var text = results[1];
             var doc = parseDocument(text);
             if (!doc) throw new Error('unparseable');
@@ -705,11 +741,14 @@
             if (!swapBody(doc)) throw new Error('no-main');
             syncHead(doc);
             return syncPageStyles(doc).then(function () {
+                if (gen !== navGen) return null;
                 return loadMissingScripts(doc);
             }).then(function () {
-                return doc;
+                return gen === navGen ? doc : null;
             });
-        }).then(function () {
+        }).then(function (doc) {
+            if (gen !== navGen || !doc) return false;
+            currentKey = key;
             if (push) {
                 try {
                     history.pushState({ router: true, y: 0 }, '', key + hash);
@@ -738,16 +777,19 @@
             try {
                 window.dispatchEvent(new CustomEvent('page:ready', { detail: { url: key } }));
             } catch { /* noop */ }
+            if (activeController === navController) activeController = null;
             navigating = false;
             return true;
         }).catch(function () {
+            if (gen !== navGen) return false;
+            if (activeController === navController) activeController = null;
             navigating = false;
             try {
                 var v = document.getElementById('ptVeil');
                 if (v && v.parentNode && push) v.parentNode.removeChild(v);
                 document.documentElement.classList.remove('pt-exiting', 'pt-covering');
             } catch { /* noop */ }
-            window.location.assign(key);
+            window.location.assign(key + hash);
             return false;
         });
     }
@@ -781,6 +823,7 @@
                 window.location.reload();
                 return;
             }
+            if (key === currentKey && !navigating) return;
             var y = e.state && typeof e.state.y === 'number' ? e.state.y : 0;
             navigate(url, { push: false, y: y });
         });

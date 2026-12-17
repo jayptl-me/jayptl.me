@@ -46,8 +46,11 @@ const BROWSER_CANDIDATES = [
   '/usr/bin/chromium',
 ].filter(Boolean);
 
-function findBrowser() {
-  const hit = BROWSER_CANDIDATES.find((p) => fs.existsSync(p));
+function findBrowser({
+  candidates = BROWSER_CANDIDATES,
+  existsSync = fs.existsSync
+} = {}) {
+  const hit = candidates.find((p) => existsSync(p));
   if (!hit) {
     throw new Error('No headless browser found. Set CHROME_PATH to a Chromium-based browser binary.');
   }
@@ -65,10 +68,14 @@ function pageCount(file) {
  * Print one page to PDF. Some headless builds finish writing the PDF but never
  * exit, so wait for the file to exist and stop growing, then end the process.
  */
-function render(browser, srcFile, outFile) {
+function render(browser, srcFile, outFile, {
+  spawn: spawnFn = spawn,
+  pollIntervalMs = 500,
+  timeoutMs = 90000
+} = {}) {
   const userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'resume-render-'));
   fs.rmSync(outFile, { force: true });
-  const child = spawn(browser, [
+  const child = spawnFn(browser, [
     '--headless=new',
     '--disable-gpu',
     '--no-first-run',
@@ -92,7 +99,7 @@ function render(browser, srcFile, outFile) {
       stableTicks = size > 0 && size === lastSize ? stableTicks + 1 : 0;
       lastSize = size;
       const done = stableTicks >= 3 || (exited && size > 0);
-      const timedOut = Date.now() - started > 90000;
+      const timedOut = Date.now() - started > timeoutMs;
       if (done || timedOut || (exited && size === 0)) {
         clearInterval(timer);
         const finish = () => {
@@ -110,41 +117,65 @@ function render(browser, srcFile, outFile) {
           child.kill('SIGKILL');
         }
       }
-    }, 500);
+    }, pollIntervalMs);
   });
 }
 
-async function main() {
-  const browser = findBrowser();
-  fs.mkdirSync(OUT_DIR, { recursive: true });
-  fs.mkdirSync(COPY_DIR, { recursive: true });
+async function main({
+  argv = process.argv.slice(2),
+  srcDir = SRC_DIR,
+  outDir = OUT_DIR,
+  copyDir = COPY_DIR,
+  candidates = BROWSER_CANDIDATES,
+  existsSync = fs.existsSync,
+  spawn: spawnFn = spawn,
+  pollIntervalMs = 500,
+  timeoutMs = 90000,
+  exit = (code) => process.exit(code)
+} = {}) {
+  const browser = findBrowser({ candidates, existsSync });
+  fs.mkdirSync(outDir, { recursive: true });
+  fs.mkdirSync(copyDir, { recursive: true });
 
-  const only = process.argv.slice(2);
+  const only = argv;
   const failures = [];
 
   for (const [track, file] of Object.entries(TRACKS)) {
     if (only.length && !only.includes(track)) continue;
-    const src = path.join(SRC_DIR, file);
+    const src = path.join(srcDir, file);
     if (!fs.existsSync(src)) {
       failures.push(`${track}: missing source ${src}`);
       continue;
     }
-    const out = path.join(OUT_DIR, `${track}.pdf`);
-    await render(browser, src, out);
+    const out = path.join(outDir, `${track}.pdf`);
+    await render(browser, src, out, { spawn: spawnFn, pollIntervalMs, timeoutMs });
     const pages = pageCount(out);
     const kb = Math.round(fs.statSync(out).size / 1024);
-    fs.copyFileSync(out, path.join(COPY_DIR, file.replace(/\.html$/, '.pdf')));
+    fs.copyFileSync(out, path.join(copyDir, file.replace(/\.html$/, '.pdf')));
     console.log(`${track.padEnd(10)} ${pages} page(s)  ${kb} KB  -> assets/resumes/${track}.pdf`);
     if (pages !== 1) failures.push(`${track}: ${pages} pages, expected 1`);
   }
 
   if (failures.length) {
     console.error(`\nFailed:\n  ${failures.join('\n  ')}`);
-    process.exit(1);
+    exit(1);
+    return { failures };
   }
+  return { failures };
 }
 
-main().catch((err) => {
-  console.error(err.message);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((err) => {
+    console.error(err.message);
+    process.exit(1);
+  });
+}
+
+module.exports = {
+  TRACKS,
+  BROWSER_CANDIDATES,
+  findBrowser,
+  pageCount,
+  render,
+  main
+};

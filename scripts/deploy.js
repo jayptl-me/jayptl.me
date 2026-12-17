@@ -43,9 +43,9 @@ const config = {
 /**
  * Check if dist directory exists
  */
-async function checkDistDirectory() {
+async function checkDistDirectory({ distDir = config.distDir, fsPromises = fs } = {}) {
   try {
-    await fs.access(config.distDir);
+    await fsPromises.access(distDir);
     log.success('Found dist directory');
     return true;
   } catch {
@@ -57,24 +57,28 @@ async function checkDistDirectory() {
 /**
  * Deploy to GitHub Pages
  */
-function deployToGitHubPages() {
+function deployToGitHubPages({ execSync: exec = execSync } = {}) {
   log.info('Deploying to GitHub Pages...');
   
   try {
+    const startingBranch = String(
+      exec('git rev-parse --abbrev-ref HEAD', { stdio: 'pipe' }) || ''
+    ).trim();
+
     // Check if gh-pages branch exists
     try {
-      execSync('git rev-parse --verify gh-pages', { stdio: 'ignore' });
+      exec('git rev-parse --verify gh-pages', { stdio: 'ignore' });
     } catch {
       log.info('Creating gh-pages branch...');
-      execSync('git checkout --orphan gh-pages', { stdio: 'inherit' });
-      execSync('git rm -rf .', { stdio: 'ignore' });
-      execSync('git commit --allow-empty -m "Initial gh-pages commit"', { stdio: 'ignore' });
-      execSync('git checkout main', { stdio: 'ignore' });
+      exec('git checkout --orphan gh-pages', { stdio: 'inherit' });
+      exec('git rm -rf .', { stdio: 'ignore' });
+      exec('git commit --allow-empty -m "Initial gh-pages commit"', { stdio: 'ignore' });
+      exec(`git checkout ${startingBranch || 'dj/features'}`, { stdio: 'ignore' });
     }
     
     // Deploy using subtree
     log.info('Pushing to gh-pages branch...');
-    execSync('git subtree push --prefix dist origin gh-pages', { stdio: 'inherit' });
+    exec('git subtree push --prefix dist origin gh-pages', { stdio: 'inherit' });
     
     log.success('Successfully deployed to GitHub Pages!');
     console.log(`\n${colors.cyan}Your site will be available at:${colors.reset}`);
@@ -89,13 +93,13 @@ function deployToGitHubPages() {
 /**
  * Deploy to Netlify
  */
-function deployToNetlify() {
+function deployToNetlify({ execSync: exec = execSync } = {}) {
   log.info('Deploying to Netlify...');
   
   try {
     // Check if Netlify CLI is installed
     try {
-      execSync('netlify --version', { stdio: 'ignore' });
+      exec('netlify --version', { stdio: 'ignore' });
     } catch {
       log.error('Netlify CLI not installed. Run: bun add -g netlify-cli');
       throw new Error('Netlify CLI not found');
@@ -103,7 +107,7 @@ function deployToNetlify() {
     
     // Deploy
     log.info('Running Netlify deploy...');
-    execSync('netlify deploy --prod --dir=dist', { stdio: 'inherit' });
+    exec('netlify deploy --prod --dir=dist', { stdio: 'inherit' });
     
     log.success('Successfully deployed to Netlify!');
     
@@ -116,13 +120,13 @@ function deployToNetlify() {
 /**
  * Deploy to Vercel
  */
-function deployToVercel() {
+function deployToVercel({ execSync: exec = execSync } = {}) {
   log.info('Deploying to Vercel...');
   
   try {
     // Check if Vercel CLI is installed
     try {
-      execSync('vercel --version', { stdio: 'ignore' });
+      exec('vercel --version', { stdio: 'ignore' });
     } catch {
       log.error('Vercel CLI not installed. Run: bun add -g vercel');
       throw new Error('Vercel CLI not found');
@@ -130,7 +134,7 @@ function deployToVercel() {
     
     // Deploy
     log.info('Running Vercel deploy...');
-    execSync('vercel --prod dist', { stdio: 'inherit' });
+    exec('vercel --prod dist', { stdio: 'inherit' });
     
     log.success('Successfully deployed to Vercel!');
     
@@ -143,12 +147,12 @@ function deployToVercel() {
 /**
  * Deploy via rsync (custom server)
  */
-function deployViaRsync() {
+function deployViaRsync({ execSync: exec = execSync, env = process.env } = {}) {
   log.info('Deploying via rsync...');
   
-  const SERVER = process.env.DEPLOY_SERVER;
-  const USER = process.env.DEPLOY_USER;
-  const PATH = process.env.DEPLOY_PATH;
+  const SERVER = env.DEPLOY_SERVER;
+  const USER = env.DEPLOY_USER;
+  const PATH = env.DEPLOY_PATH;
   
   if (!SERVER || !USER || !PATH) {
     log.error('Missing rsync configuration. Set DEPLOY_SERVER, DEPLOY_USER, and DEPLOY_PATH environment variables.');
@@ -158,7 +162,7 @@ function deployViaRsync() {
   try {
     const command = `rsync -avz --delete dist/ ${USER}@${SERVER}:${PATH}`;
     log.info(`Running: ${command}`);
-    execSync(command, { stdio: 'inherit' });
+    exec(command, { stdio: 'inherit' });
     
     log.success('Successfully deployed via rsync!');
     
@@ -203,35 +207,43 @@ function showManualInstructions() {
 /**
  * Main deployment function
  */
-async function deploy() {
+async function deploy({
+  distDir = config.distDir,
+  deploymentType = process.env.DEPLOY_TYPE || config.deploymentType,
+  execSync: exec = execSync,
+  env = process.env,
+  fsPromises = fs,
+  exit = (code) => process.exit(code)
+} = {}) {
   const startTime = Date.now();
   
   console.log(`\n${colors.bright}Starting Deployment${colors.reset}\n`);
   
   try {
     // Check dist directory
-    const distExists = await checkDistDirectory();
+    const distExists = await checkDistDirectory({ distDir, fsPromises });
     if (!distExists) {
-      process.exit(1);
+      exit(1);
+      return false;
     }
     
     // Deploy based on type
-    switch (config.deploymentType.toLowerCase()) {
+    switch (deploymentType.toLowerCase()) {
       case 'github':
       case 'gh-pages':
-        deployToGitHubPages();
+        deployToGitHubPages({ execSync: exec });
         break;
         
       case 'netlify':
-        deployToNetlify();
+        deployToNetlify({ execSync: exec });
         break;
         
       case 'vercel':
-        deployToVercel();
+        deployToVercel({ execSync: exec });
         break;
         
       case 'rsync':
-        deployViaRsync();
+        deployViaRsync({ execSync: exec, env });
         break;
         
       case 'manual':
@@ -242,10 +254,12 @@ async function deploy() {
     
     const duration = ((Date.now() - startTime) / 1000).toFixed(2);
     console.log(`\n${colors.green}${colors.bright}Deployment process completed in ${duration}s${colors.reset}\n`);
+    return true;
     
   } catch (error) {
     log.error(`Deployment failed: ${error.message}`);
-    process.exit(1);
+    exit(1);
+    return false;
   }
 }
 
@@ -254,4 +268,12 @@ if (require.main === module) {
   deploy();
 }
 
-module.exports = { deploy };
+module.exports = {
+  deploy,
+  checkDistDirectory,
+  deployToGitHubPages,
+  deployToNetlify,
+  deployToVercel,
+  deployViaRsync,
+  showManualInstructions
+};

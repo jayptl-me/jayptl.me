@@ -4,15 +4,18 @@
  * bottom, while the page behind sinks. Reading happens in the sheet; the
  * PDF stays the download, from the sheet's head.
  *
- * - The one-pager body is fetched from /assets/resumes/html/<track>.html
- *   and shown in a shadow root, so its styles never touch the site's. Its
- *   stylesheet is loaded before the sheet opens, so it never shows unstyled.
+ * - The sheet opens immediately with a document-shaped loading skeleton
+ *   while /assets/resumes/html/<track>.html and its stylesheet load.
+ * - The one-pager body lives in a shadow root on .rsheet-stage inside
+ *   .rsheet-body, so its styles never touch the site's while light-DOM
+ *   loading and error panels share site tokens and .pill-btn styles.
+ * - On fetch failure or timeout, an inline error panel offers Retry and
+ *   Download PDF actions inside the open sheet.
  * - Close: drag the head down past a quarter of the sheet's height or
  *   flick it (24px or more, fast over the last 100ms), Escape, the close
  *   button, or a tap outside.
- * - Falls back to the plain download for a modified click, no showModal or
- *   shadow roots, or a failed fetch. The fallback is the tile's own click,
- *   so page-actions.js still shows the Ink Status check and says it.
+ * - Falls back to the plain download for a modified click or browsers
+ *   without showModal or shadow roots.
  * - Keyboard: the resume body takes focus on open, so arrows and Page Down
  *   scroll it. Focus returns to the tile on close.
  * - Reduced motion: no slide and no sink, it appears and disappears at once.
@@ -31,19 +34,27 @@
     var FLICK_PX = 24;  // a flick travels at least this far
     var FLICK_SPEED = 0.5; // px per ms, over the last 100ms
     var CSS_URL = '/assets/resumes/html/one-pager.css';
-    var LOAD_MS = 4000; // a page that has not arrived by then falls back to the PDF
+    var LOAD_MS = 4000; // timeout before rendering the timeout error panel
 
     var root = document.documentElement;
     var dialog = null;
     var body = null;
+    var statusEl = null;
+    var panel = null;
+    var stage = null;
     var shadow = null;
     var closing = false;
     var loading = false;
     var lastTile = null;
+    var activeTile = null;
+    var activeTrack = null;
+    var activeController = null;
     var origins = [];   // [{ el, y }] measured once per open, before any sink
     var cache = {};
     var cssReady = null;
-    var generation = 0; // bumped by every router swap, so a late load never opens on another page
+    var cssLoaded = false;
+    var generation = 0; // bumped by every router swap, so a late load never renders on another page
+    var requestId = 0;  // bumped on every new load, close, or swap to cancel stale renders
 
     function reduced() {
         try {
@@ -67,6 +78,22 @@
     function trackOf(tile) {
         var m = /\/assets\/resumes\/([a-z0-9-]+)\.pdf$/.exec(tile.getAttribute('href') || '');
         return m ? m[1] : null;
+    }
+
+    function timeoutError() {
+        var err = new Error('resume timeout');
+        err.code = 'timeout';
+        return err;
+    }
+
+    function cancelActive() {
+        requestId++;
+        loading = false;
+        if (activeController) {
+            var ctrl = activeController;
+            activeController = null;
+            try { ctrl.abort(); } catch { /* ignore */ }
+        }
     }
 
     // The page behind: main, the site footer and the navbar sink together,
@@ -111,6 +138,13 @@
         dialog.classList.remove('is-up', 'is-dragging');
         dialog.style.removeProperty('--rsheet-drag');
         root.classList.remove('rsheet-open', 'rsheet-dragging');
+        if (body) body.removeAttribute('aria-busy');
+        if (statusEl) statusEl.textContent = '';
+        if (panel) {
+            panel.hidden = true;
+            panel.innerHTML = '';
+        }
+        if (stage) stage.hidden = false;
         clearBehind();
         closing = false;
     }
@@ -126,42 +160,171 @@
                 '<a class="pill-btn pill-btn--outline rsheet-download" download>Download PDF <span class="arrow arrow--down" aria-hidden="true"></span></a>' +
                 '<button type="button" class="pill-btn pill-btn--quiet rsheet-close" data-rsheet-close>Close</button>' +
             '</div>' +
-            '<div class="rsheet-body" tabindex="0" role="document" aria-labelledby="rsheetTitle"></div>';
+            '<div class="rsheet-body" tabindex="0" role="document" aria-labelledby="rsheetTitle">' +
+                '<div class="rsheet-status" role="status" aria-live="polite"></div>' +
+                '<div class="rsheet-panel" hidden></div>' +
+                '<div class="rsheet-stage"></div>' +
+            '</div>';
         document.body.appendChild(dialog);
         if (window.Gel) window.Gel.scan(dialog);
         body = dialog.querySelector('.rsheet-body');
-        shadow = body.attachShadow({ mode: 'open' });
+        statusEl = dialog.querySelector('.rsheet-status');
+        panel = dialog.querySelector('.rsheet-panel');
+        stage = dialog.querySelector('.rsheet-stage');
+        shadow = stage.attachShadow({ mode: 'open' });
 
         dialog.querySelector('[data-rsheet-close]').addEventListener('click', close);
         dialog.addEventListener('cancel', function (e) { e.preventDefault(); close(); });
         dialog.addEventListener('click', function (e) { if (e.target === dialog) close(); });
         // A close the browser forces (a repeated Escape) still cleans up.
         dialog.addEventListener('close', function () {
+            cancelActive();
             if (root.classList.contains('rsheet-open')) reset();
         });
         bindDrag(dialog.querySelector('[data-rsheet-drag]'));
     }
 
-    // The stylesheet, loaded once and ready before the first open.
+    function skeletonMarkup() {
+        return (
+            '<div class="rsheet-skeleton" aria-hidden="true">' +
+                '<div class="rsheet-skeleton-head">' +
+                    '<span class="rsheet-skeleton-bar rsheet-skeleton-bar--title"></span>' +
+                    '<span class="rsheet-skeleton-bar rsheet-skeleton-bar--subtitle"></span>' +
+                    '<span class="rsheet-skeleton-bar rsheet-skeleton-bar--meta"></span>' +
+                '</div>' +
+                '<div class="rsheet-skeleton-section">' +
+                    '<span class="rsheet-skeleton-bar rsheet-skeleton-bar--heading"></span>' +
+                    '<span class="rsheet-skeleton-bar rsheet-skeleton-bar--full"></span>' +
+                    '<span class="rsheet-skeleton-bar rsheet-skeleton-bar--wide"></span>' +
+                    '<span class="rsheet-skeleton-bar rsheet-skeleton-bar--mid"></span>' +
+                '</div>' +
+                '<div class="rsheet-skeleton-section">' +
+                    '<span class="rsheet-skeleton-bar rsheet-skeleton-bar--heading"></span>' +
+                    '<span class="rsheet-skeleton-bar rsheet-skeleton-bar--full"></span>' +
+                    '<span class="rsheet-skeleton-bar rsheet-skeleton-bar--wide"></span>' +
+                    '<span class="rsheet-skeleton-bar rsheet-skeleton-bar--full"></span>' +
+                    '<span class="rsheet-skeleton-bar rsheet-skeleton-bar--mid"></span>' +
+                '</div>' +
+                '<div class="rsheet-skeleton-section">' +
+                    '<span class="rsheet-skeleton-bar rsheet-skeleton-bar--heading"></span>' +
+                    '<span class="rsheet-skeleton-bar rsheet-skeleton-bar--wide"></span>' +
+                    '<span class="rsheet-skeleton-bar rsheet-skeleton-bar--full"></span>' +
+                    '<span class="rsheet-skeleton-bar rsheet-skeleton-bar--mid"></span>' +
+                '</div>' +
+            '</div>'
+        );
+    }
+
+    function showLoading(label) {
+        stage.hidden = true;
+        panel.innerHTML = skeletonMarkup();
+        panel.hidden = false;
+        body.setAttribute('aria-busy', 'true');
+        statusEl.textContent = 'Loading ' + label + '.';
+        body.scrollTop = 0;
+    }
+
+    function showSheet(sheet) {
+        panel.hidden = true;
+        panel.innerHTML = '';
+        stage.hidden = false;
+        body.removeAttribute('aria-busy');
+        statusEl.textContent = '';
+        var old = shadow.querySelector('.sheet');
+        if (old) old.remove();
+        shadow.appendChild(document.importNode(sheet, true));
+        body.scrollTop = 0;
+    }
+
+    function showError(tile, isTimeout) {
+        stage.hidden = true;
+        body.removeAttribute('aria-busy');
+
+        var kickerText = isTimeout ? 'Timed out' : 'Load failed';
+        var titleText = isTimeout ? 'Preview timed out' : 'Preview unavailable';
+        var copyText = isTimeout
+            ? 'The resume preview took too long to load. Try again or download the PDF directly.'
+            : 'The resume preview could not be loaded. Try again or download the PDF directly.';
+
+        var wrap = document.createElement('div');
+        wrap.className = 'rsheet-error';
+
+        var kicker = document.createElement('p');
+        kicker.className = 'rsheet-error-kicker';
+        kicker.textContent = kickerText;
+
+        var title = document.createElement('h3');
+        title.className = 'rsheet-error-title';
+        title.textContent = titleText;
+
+        var copy = document.createElement('p');
+        copy.className = 'rsheet-error-copy';
+        copy.textContent = copyText;
+
+        var actions = document.createElement('div');
+        actions.className = 'rsheet-error-actions';
+
+        var retryBtn = document.createElement('button');
+        retryBtn.type = 'button';
+        retryBtn.className = 'pill-btn pill-btn--filled rsheet-retry';
+        retryBtn.textContent = 'Retry';
+        retryBtn.addEventListener('click', function () {
+            if (loading || !activeTile || !activeTrack) return;
+            loadIntoSheet(activeTile, activeTrack);
+        });
+
+        var dlLink = document.createElement('a');
+        dlLink.className = 'pill-btn pill-btn--outline rsheet-error-download';
+        dlLink.href = tile.getAttribute('href') || '';
+        dlLink.setAttribute('download', tile.getAttribute('download') || '');
+        dlLink.innerHTML = 'Download PDF <span class="arrow arrow--down" aria-hidden="true"></span>';
+
+        actions.appendChild(retryBtn);
+        actions.appendChild(dlLink);
+        wrap.appendChild(kicker);
+        wrap.appendChild(title);
+        wrap.appendChild(copy);
+        wrap.appendChild(actions);
+
+        panel.innerHTML = '';
+        panel.appendChild(wrap);
+        panel.hidden = false;
+        if (window.Gel) window.Gel.scan(panel);
+        statusEl.textContent = titleText + '. ' + copyText;
+        body.scrollTop = 0;
+    }
+
+    // The stylesheet, loaded once and ready before the first render.
     function styles() {
         if (cssReady) return cssReady;
         cssReady = new Promise(function (resolve) {
             var link = document.createElement('link');
             link.rel = 'stylesheet';
             link.href = CSS_URL;
-            var done = function () { resolve(); };
+            var settled = false;
+            var timer = null;
+            var done = function () {
+                if (settled) return;
+                settled = true;
+                if (timer) clearTimeout(timer);
+                cssLoaded = true;
+                resolve();
+            };
             link.addEventListener('load', done);
             link.addEventListener('error', done);
-            setTimeout(done, 1500);
+            timer = setTimeout(done, 1500);
             shadow.appendChild(link);
         });
         return cssReady;
     }
 
-    function load(track) {
+    function load(track, ctrl) {
         if (cache[track]) return Promise.resolve(cache[track]);
-        var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-        var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, LOAD_MS);
+        var timedOut = false;
+        var timer = setTimeout(function () {
+            timedOut = true;
+            if (ctrl) ctrl.abort();
+        }, LOAD_MS);
         return fetch('/assets/resumes/html/' + track + '.html', { credentials: 'same-origin', signal: ctrl ? ctrl.signal : undefined })
             .then(function (res) {
                 clearTimeout(timer);
@@ -178,20 +341,40 @@
                 while (src.firstChild) sheet.appendChild(src.firstChild);
                 cache[track] = sheet;
                 return sheet;
+            })
+            .catch(function (err) {
+                clearTimeout(timer);
+                if (timedOut) throw timeoutError();
+                throw err;
             });
     }
 
     // The page load, raced against the same limit, for a fetch that ignores
     // its abort signal.
     function withLimit(p) {
-        return Promise.race([p, new Promise(function (resolve, reject) {
-            setTimeout(function () { reject(new Error('resume timeout')); }, LOAD_MS + 100);
-        })]);
+        var timer = null;
+        return Promise.race([
+            p.then(function (val) {
+                clearTimeout(timer);
+                return val;
+            }, function (err) {
+                clearTimeout(timer);
+                throw err;
+            }),
+            new Promise(function (resolve, reject) {
+                timer = setTimeout(function () { reject(timeoutError()); }, LOAD_MS + 100);
+            })
+        ]);
     }
 
-    function open(tile, sheet) {
-        reset();
+    function open(tile) {
+        if (!dialog) build();
+        if (closing && dialog.open) dialog.close();
+        var wasOpen = dialog.open;
+        if (!wasOpen) reset();
         lastTile = tile;
+        activeTile = tile;
+
         var name = tile.querySelector('.resume-track-name');
         dialog.querySelector('.rsheet-title').textContent = (name ? name.textContent.trim() : 'Resume') + ' one-pager';
         var dl = dialog.querySelector('.rsheet-download');
@@ -199,24 +382,56 @@
         dl.setAttribute('download', tile.getAttribute('download') || '');
         if (window.Gel) window.Gel.scan(dl);
 
-        body.setAttribute('data-theme', darkTheme() ? 'dark' : 'light');
-        var old = shadow.querySelector('.sheet');
-        if (old) old.remove();
-        shadow.appendChild(document.importNode(sheet, true));
-        body.scrollTop = 0;
+        var theme = darkTheme() ? 'dark' : 'light';
+        body.setAttribute('data-theme', theme);
+        stage.setAttribute('data-theme', theme);
 
-        measure();
-        dialog.showModal();
-        root.classList.add('rsheet-open');
-        setBehind(1);
-        try { body.focus({ preventScroll: true }); } catch { body.focus(); }
-        // Two frames, so the rise starts from below the screen.
-        requestAnimationFrame(function () {
-            requestAnimationFrame(function () { if (dialog.open && !closing) dialog.classList.add('is-up'); });
+        if (!wasOpen) {
+            measure();
+            dialog.showModal();
+            root.classList.add('rsheet-open');
+            setBehind(1);
+            try { body.focus({ preventScroll: true }); } catch { body.focus(); }
+            // Two frames, so the rise starts from below the screen.
+            requestAnimationFrame(function () {
+                requestAnimationFrame(function () { if (dialog.open && !closing) dialog.classList.add('is-up'); });
+            });
+        }
+    }
+
+    function loadIntoSheet(tile, track) {
+        cancelActive();
+        activeTile = tile;
+        activeTrack = track;
+
+        if (cache[track] && cssLoaded) {
+            showSheet(cache[track]);
+            return;
+        }
+
+        loading = true;
+        var reqId = requestId;
+        var gen = generation;
+        var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+        activeController = ctrl;
+        var titleText = dialog.querySelector('.rsheet-title').textContent || 'resume preview';
+        showLoading(titleText);
+
+        withLimit(Promise.all([load(track, ctrl), styles()])).then(function (res) {
+            if (reqId !== requestId || gen !== generation || !dialog || !dialog.open || closing) return;
+            loading = false;
+            activeController = null;
+            showSheet(res[0]);
+        }, function (err) {
+            if (reqId !== requestId || gen !== generation || !dialog || !dialog.open || closing) return;
+            loading = false;
+            activeController = null;
+            showError(tile, Boolean(err && err.code === 'timeout'));
         });
     }
 
     function close() {
+        cancelActive();
         if (!dialog || closing || !dialog.open) return;
         closing = true;
         dialog.classList.remove('is-up', 'is-dragging');
@@ -274,45 +489,26 @@
         });
     }
 
-    // The tile's own download: page-actions.js shows the Ink Status check
-    // and says "Download started".
-    function download(tile) {
-        tile._rsheetPass = true;
-        try { tile.click(); } finally { tile._rsheetPass = false; }
-    }
-
     // Capture phase, so the download (and its Ink Status check in
     // page-actions.js) only runs when the sheet is not taking the tap.
     document.addEventListener('click', function (e) {
         var tile = e.target.closest && e.target.closest('a.resume-track[download]');
-        if (!tile || tile._rsheetPass || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button > 0) return;
+        if (!tile || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button > 0) return;
         if (typeof window.HTMLDialogElement !== 'function' || !('attachShadow' in window.Element.prototype)) return;
         var track = trackOf(tile);
         if (!track) return;
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (loading) return;
-        loading = true;
-        tile.setAttribute('aria-busy', 'true');
-        if (!dialog) build();
-        var gen = generation;
-        withLimit(Promise.all([load(track), styles()])).then(function (res) {
-            loading = false;
-            tile.removeAttribute('aria-busy');
-            // The visitor may have left /resume while it loaded.
-            if (gen === generation && tile.isConnected) open(tile, res[0]);
-        }, function () {
-            // The page could not be loaded: download the PDF as before.
-            loading = false;
-            tile.removeAttribute('aria-busy');
-            if (gen === generation && tile.isConnected) download(tile);
-        });
+        open(tile);
+        loadIntoSheet(tile, track);
     }, true);
 
     // A router swap away from /resume closes the sheet and clears its state.
     window.addEventListener('page:ready', function () {
         generation++;
-        loading = false;
+        cancelActive();
+        activeTile = null;
+        activeTrack = null;
         if (dialog && dialog.open) {
             closing = true;
             dialog.close();

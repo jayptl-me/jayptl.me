@@ -20,16 +20,164 @@
     'use strict';
 
     var SRC = '/assets/data/commits.json';
+    var GITHUB_URL = 'https://github.com/jayptl-me';
     var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     var cache = null;
 
     function load() {
         if (!cache) {
             cache = fetch(SRC, { credentials: 'same-origin' })
-                .then(function (r) { return r.ok ? r.json() : null; })
-                .catch(function () { return null; });
+                .then(function (r) {
+                    if (!r.ok) return null;
+                    return r.json();
+                })
+                .then(function (data) {
+                    if (!data || !Array.isArray(data.days)) {
+                        cache = null;
+                        return null;
+                    }
+                    return data;
+                })
+                .catch(function () {
+                    cache = null;
+                    return null;
+                });
         }
         return cache;
+    }
+
+    function clearNodes(state) {
+        if (!state || !state.nodes) return;
+        state.nodes.forEach(function (n) {
+            if (n.parentNode) n.parentNode.removeChild(n);
+        });
+        state.nodes = [];
+    }
+
+    function insertNodes(host, nodes) {
+        var anchor = host.firstChild;
+        for (var i = 0; i < nodes.length; i++) {
+            host.insertBefore(nodes[i], anchor);
+        }
+        return nodes;
+    }
+
+    function buildGithubLink() {
+        var link = document.createElement('a');
+        link.className = 'cf-github-link';
+        link.href = GITHUB_URL;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'View github.com/jayptl-me';
+        return link;
+    }
+
+    function renderSkeleton(host) {
+        var stats = document.createElement('div');
+        stats.className = 'cf-stats cf-skeleton-stats';
+        stats.setAttribute('aria-hidden', 'true');
+        for (var i = 0; i < 3; i++) {
+            var item = document.createElement('div');
+            var dt = document.createElement('span');
+            dt.className = 'cf-skel-bar cf-skel-dt';
+            var dd = document.createElement('span');
+            dd.className = 'cf-skel-bar cf-skel-dd';
+            item.appendChild(dt);
+            item.appendChild(dd);
+            stats.appendChild(item);
+        }
+
+        var wrap = document.createElement('div');
+        wrap.className = 'cf-wrap cf-skeleton-wrap';
+        wrap.setAttribute('aria-hidden', 'true');
+
+        var months = document.createElement('div');
+        months.className = 'cf-months cf-skeleton-months';
+        var monthsBar = document.createElement('span');
+        monthsBar.className = 'cf-skel-bar cf-skel-months-bar';
+        months.appendChild(monthsBar);
+
+        var grid = document.createElement('div');
+        grid.className = 'cf-skeleton-grid cf-skel-bar';
+
+        wrap.appendChild(months);
+        wrap.appendChild(grid);
+
+        var readout = document.createElement('p');
+        readout.className = 'cf-readout cf-skeleton-readout';
+        readout.setAttribute('aria-hidden', 'true');
+        var readoutBar = document.createElement('span');
+        readoutBar.className = 'cf-skel-bar cf-skel-readout-bar';
+        readout.appendChild(readoutBar);
+
+        var legend = document.createElement('p');
+        legend.className = 'cf-legend cf-skeleton-legend';
+        legend.setAttribute('aria-hidden', 'true');
+        var legendBar = document.createElement('span');
+        legendBar.className = 'cf-skel-bar cf-skel-legend-bar';
+        legend.appendChild(legendBar);
+
+        return insertNodes(host, [stats, wrap, readout, legend]);
+    }
+
+    function renderError(host, onRetry) {
+        var panel = document.createElement('div');
+        panel.className = 'cf-state cf-state--error';
+        panel.setAttribute('role', 'status');
+        panel.setAttribute('aria-live', 'polite');
+
+        var labelEl = document.createElement('p');
+        labelEl.className = 'cf-state-label';
+        labelEl.textContent = 'Contribution snapshot unavailable';
+
+        var copy = document.createElement('p');
+        copy.className = 'cf-state-copy';
+        copy.textContent = 'The contribution grid could not be loaded right now. Try again or inspect activity directly on GitHub.';
+
+        var actions = document.createElement('div');
+        actions.className = 'cf-state-actions';
+
+        var retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'cf-retry pill-btn pill-btn--outline';
+        retry.textContent = 'Retry';
+        retry.addEventListener('click', onRetry);
+
+        actions.appendChild(retry);
+        actions.appendChild(buildGithubLink());
+
+        panel.appendChild(labelEl);
+        panel.appendChild(copy);
+        panel.appendChild(actions);
+
+        host.classList.add('is-error');
+        return insertNodes(host, [panel]);
+    }
+
+    function renderEmpty(host) {
+        var panel = document.createElement('div');
+        panel.className = 'cf-state cf-state--empty';
+        panel.setAttribute('role', 'status');
+        panel.setAttribute('aria-live', 'polite');
+
+        var labelEl = document.createElement('p');
+        labelEl.className = 'cf-state-label';
+        labelEl.textContent = 'No public contributions';
+
+        var copy = document.createElement('p');
+        copy.className = 'cf-state-copy';
+        copy.textContent = 'No public contributions appear in the current 12-month snapshot.';
+
+        var actions = document.createElement('div');
+        actions.className = 'cf-state-actions';
+        actions.appendChild(buildGithubLink());
+
+        panel.appendChild(labelEl);
+        panel.appendChild(copy);
+        panel.appendChild(actions);
+
+        host.classList.add('is-empty');
+        return insertNodes(host, [panel]);
     }
 
     function dayDate(from, i) {
@@ -45,6 +193,10 @@
     }
 
     function render(host, data) {
+        if (!data || !Array.isArray(data.days) || data.days.length === 0) {
+            return renderEmpty(host);
+        }
+
         var first = dayDate(data.from, 0);
         var offset = first.getUTCDay();
         var weeks = Math.ceil((offset + data.days.length) / 7);
@@ -95,6 +247,7 @@
 
         var active = cells.length - 1;
         function show(i) {
+            if (!cells.length) return;
             active = Math.max(0, Math.min(cells.length - 1, i));
             cells.forEach(function (c, j) { c.classList.toggle('is-active', j === active); });
             readout.textContent = cells[active]._label;
@@ -136,29 +289,53 @@
 
         wrap.appendChild(months);
         wrap.appendChild(grid);
-        host.insertBefore(stats, host.firstChild);
-        host.insertBefore(wrap, stats.nextSibling);
-        host.insertBefore(readout, wrap.nextSibling);
-        host.insertBefore(legend, readout.nextSibling);
+        insertNodes(host, [stats, wrap, readout, legend]);
         host.classList.add('is-ready');
         rest();
         if (window.Mount) window.Mount.scan(host);
         return [stats, wrap, readout, legend];
     }
 
-    function mount(host) {
-        var state = { nodes: [] };
+    function start(host, state) {
+        if (state.unmounted || !host.isConnected) return;
+        clearNodes(state);
+        host.classList.remove('is-ready', 'is-error', 'is-empty');
+        host.classList.add('is-loading');
+        host.setAttribute('aria-busy', 'true');
+        state.nodes = renderSkeleton(host);
+
+        var reqId = ++state.reqId;
         load().then(function (data) {
-            if (!data || !host.isConnected || !Array.isArray(data.days)) return;
+            if (state.unmounted || !host.isConnected || reqId !== state.reqId) return;
+            clearNodes(state);
+            host.classList.remove('is-loading');
+            host.removeAttribute('aria-busy');
+            if (!data) {
+                state.nodes = renderError(host, function () {
+                    start(host, state);
+                });
+                return;
+            }
             state.nodes = render(host, data);
         });
+    }
+
+    function mount(host) {
+        var state = { nodes: [], unmounted: false, reqId: 0 };
+        start(host, state);
         return state;
     }
 
     function unmount(host, state) {
-        (state && state.nodes || []).forEach(function (n) {
-            if (n.parentNode) n.parentNode.removeChild(n);
-        });
+        if (state) {
+            state.unmounted = true;
+            state.reqId += 1;
+            clearNodes(state);
+        }
+        if (host) {
+            host.removeAttribute('aria-busy');
+            host.classList.remove('is-loading', 'is-ready', 'is-error', 'is-empty');
+        }
     }
 
     if (window.Mount) {

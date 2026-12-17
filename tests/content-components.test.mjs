@@ -204,6 +204,138 @@ test('commit field: renders stats, one cell per day and a readable readout', asy
   assert.match(document.querySelector('.cf-readout').textContent, /5 contributions on Jan 5, 2026/);
 });
 
+test('commit field: inserts layout-preserving loading skeleton with aria-busy and removes it on load', async () => {
+  const { window, document } = makeWindow();
+  let resolveFetch;
+  window.fetch = () => new Promise((resolve) => { resolveFetch = resolve; });
+  run(window, 'js/components/mount.js');
+  document.body.innerHTML = '<figure class="commit-field" data-component="commit-field"><figcaption>Fallback caption</figcaption></figure>';
+  run(window, 'js/components/commit-field.js');
+
+  const host = document.querySelector('.commit-field');
+  assert.equal(host.getAttribute('aria-busy'), 'true');
+  assert.equal(host.classList.contains('is-loading'), true);
+  assert.equal(host.querySelectorAll('.cf-skeleton-stats > div').length, 3);
+  assert.ok(host.querySelector('.cf-skeleton-grid'));
+  assert.ok(host.querySelector('.cf-skeleton-readout'));
+  assert.ok(host.querySelector('.cf-skeleton-legend'));
+
+  const data = { from: '2026-01-04', total: 4, longestStreak: 1, currentStreak: 1, days: [[4, 2]] };
+  resolveFetch({ ok: true, json: async () => data });
+  await tick(10);
+
+  assert.equal(host.hasAttribute('aria-busy'), false);
+  assert.equal(host.classList.contains('is-loading'), false);
+  assert.equal(host.classList.contains('is-ready'), true);
+  assert.equal(host.querySelector('.cf-skeleton-grid'), null);
+  assert.equal(host.querySelectorAll('.cf-grid .cf-cell').length, 1);
+});
+
+test('commit field: resets cache on fetch failure, renders error panel, and recovers on retry', async () => {
+  const { window, document } = makeWindow();
+  let calls = 0;
+  const data = { from: '2026-01-04', total: 9, longestStreak: 2, currentStreak: 1, days: [[3, 1], [6, 3]] };
+  window.fetch = async () => {
+    calls += 1;
+    if (calls === 1) throw new Error('network down');
+    if (calls === 2) return { ok: false, status: 503, json: async () => ({}) };
+    if (calls === 3) return { ok: true, json: async () => { throw new SyntaxError('bad json'); } };
+    return { ok: true, json: async () => data };
+  };
+  run(window, 'js/components/mount.js');
+  document.body.innerHTML = '<figure class="commit-field" data-component="commit-field"><figcaption>Fallback</figcaption></figure>';
+  run(window, 'js/components/commit-field.js');
+
+  const host = document.querySelector('.commit-field');
+  await tick(10);
+  assert.equal(calls, 1);
+  assert.equal(host.hasAttribute('aria-busy'), false);
+  assert.equal(host.classList.contains('is-error'), true);
+  let panel = host.querySelector('.cf-state--error');
+  assert.ok(panel);
+  assert.equal(panel.getAttribute('role'), 'status');
+  assert.equal(panel.getAttribute('aria-live'), 'polite');
+  assert.equal(panel.querySelector('a[href="https://github.com/jayptl-me"]') !== null, true);
+
+  // Retry 1 -> non-OK HTTP status still resets cache and stays in error state
+  panel.querySelector('.cf-retry').click();
+  assert.equal(host.getAttribute('aria-busy'), 'true');
+  assert.ok(host.querySelector('.cf-skeleton-grid'));
+  await tick(10);
+  assert.equal(calls, 2);
+  assert.ok(host.querySelector('.cf-state--error'));
+
+  // Retry 2 -> malformed JSON resets cache and stays in error state
+  host.querySelector('.cf-retry').click();
+  await tick(10);
+  assert.equal(calls, 3);
+  assert.ok(host.querySelector('.cf-state--error'));
+
+  // Retry 3 -> succeeds and renders grid
+  host.querySelector('.cf-retry').click();
+  await tick(10);
+  assert.equal(calls, 4);
+  assert.equal(host.classList.contains('is-ready'), true);
+  assert.equal(host.classList.contains('is-error'), false);
+  assert.equal(host.querySelector('.cf-state--error'), null);
+  assert.equal(host.querySelectorAll('.cf-grid .cf-cell').length, 2);
+});
+
+test('commit field: renders bespoke empty state for empty data.days without throwing on focus or hover', async () => {
+  const { window, document } = makeWindow();
+  window.fetch = async () => ({
+    ok: true,
+    json: async () => ({ from: '2026-01-04', total: 0, longestStreak: 0, currentStreak: 0, days: [] })
+  });
+  run(window, 'js/components/mount.js');
+  document.body.innerHTML = '<figure class="commit-field" data-component="commit-field"><figcaption>Fallback</figcaption></figure>';
+  run(window, 'js/components/commit-field.js');
+  await tick(10);
+
+  const host = document.querySelector('.commit-field');
+  assert.equal(host.classList.contains('is-empty'), true);
+  assert.equal(host.classList.contains('is-ready'), false);
+  assert.equal(host.querySelector('.cf-grid'), null);
+  const panel = host.querySelector('.cf-state--empty');
+  assert.ok(panel);
+  assert.equal(panel.getAttribute('role'), 'status');
+  assert.match(panel.textContent, /No public contributions/);
+  assert.ok(panel.querySelector('a[href="https://github.com/jayptl-me"]'));
+
+  assert.doesNotThrow(() => {
+    host.dispatchEvent(new window.Event('focus'));
+    host.dispatchEvent(new window.Event('pointerover', { bubbles: true }));
+    host.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    panel.dispatchEvent(new window.Event('focus'));
+    panel.dispatchEvent(new window.Event('pointerover', { bubbles: true }));
+  });
+});
+
+test('commit field: ignores in-flight load and retry clicks after host is disconnected', async () => {
+  const { window, document } = makeWindow();
+  let resolveFetch;
+  window.fetch = () => new Promise((resolve) => { resolveFetch = resolve; });
+  run(window, 'js/components/mount.js');
+  document.body.innerHTML = '<figure class="commit-field" data-component="commit-field"><figcaption>Fallback</figcaption></figure>';
+  run(window, 'js/components/commit-field.js');
+
+  const host = document.querySelector('.commit-field');
+  host.remove();
+  window.Mount.scan(document);
+
+  assert.equal(host.hasAttribute('aria-busy'), false);
+  assert.equal(host.querySelector('.cf-skeleton-grid'), null);
+
+  resolveFetch({
+    ok: true,
+    json: async () => ({ from: '2026-01-04', total: 3, longestStreak: 1, currentStreak: 1, days: [[3, 1]] })
+  });
+  await tick(10);
+
+  assert.equal(host.querySelector('.cf-grid'), null);
+  assert.equal(host.classList.contains('is-ready'), false);
+});
+
 /* ---- Lab Folder, Change Feed ------------------------------------------ */
 
 test('lab folder: starts closed with JS, opens and closes with Escape', async () => {

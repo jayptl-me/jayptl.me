@@ -39,12 +39,10 @@
 @import 'layout/containers.css';
 
 /* ==========================================================================
-   COMPONENTS - UI Components (Only Used Ones)
+   COMPONENTS - UI Components (Shared Across Pages)
    ========================================================================== */
 @import 'components/custom-cursor.css';
 @import 'components/custom-scrollbar.css';
-@import 'components/hero.css';
-@import 'components/scroll-reveal.css';
 @import 'components/navbar.css';
 @import 'components/theme-toggle.css';
 @import 'components/audio-toggle.css';
@@ -52,9 +50,7 @@
 @import 'components/buttons.css';
 @import 'components/line-icons.css';
 @import 'components/ink-status.css';
-@import 'components/stretch-rail.css';
 @import 'components/cards.css';
-@import 'components/forms.css';
 @import 'components/grid.css';
 
 /* ==========================================================================
@@ -62,16 +58,11 @@
    ========================================================================== */
 @import 'components/surface.css';
 @import 'components/doodle.css';
-@import 'components/particle-text.css';
-@import 'components/split-text.css';
 @import 'components/pixel-swap.css';
 @import 'components/page-transition.css';
 @import 'components/site-grid.css';
 @import 'components/hud.css';
-@import 'components/sticker.css';
 @import 'components/section-heading.css';
-@import 'components/scroll-stack.css';
-@import 'components/overlap-deck.css';
 @import 'components/ink-mark.css';
 @import 'components/talk-chip.css';
 @import 'components/command-deck.css';
@@ -80,24 +71,17 @@
 @import 'components/stack-chip.css';
 @import 'components/role-ledger.css';
 @import 'components/ship-status.css';
-@import 'components/commit-field.css';
 @import 'components/digit-odometer.css';
 @import 'components/pointer-play.css';
 @import 'components/playful.css';
-@import 'components/skill-lanes.css';
-@import 'components/api-status.css';
 @import 'components/arrive.css';
 @import 'components/way-back.css';
-@import 'components/resume-sheet.css';
 @import 'components/squish.css';
-@import 'components/time-rail.css';
 @import 'components/gel.css';
 
 /* ==========================================================================
-   PAGES - Page Specific Styles (Only Home)
+   SHARED FOOTER
    ========================================================================== */
-@import 'pages/home.css';
-@import 'pages/privacy.css';
 @import 'components/footer-landscape.css';
 
 /* ==========================================================================

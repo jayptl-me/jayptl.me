@@ -162,23 +162,26 @@ test('resume sheet: a tile opens the one-pager page in a sheet, the PDF stays th
   const click = new window.MouseEvent('click', { bubbles: true, cancelable: true });
   tile.dispatchEvent(click);
   assert.ok(click.defaultPrevented, 'the tap opens the sheet instead of downloading');
-  assert.equal(tile.getAttribute('aria-busy'), 'true', 'busy while the page loads');
-  assert.ok(await waitFor(() => document.querySelector('dialog.rsheet')?.open), 'the sheet opens once its styles are ready');
-  assert.deepEqual(asked, ['/assets/resumes/html/fde.html']);
   const dialog = document.querySelector('dialog.rsheet');
-  assert.equal(tile.getAttribute('aria-busy'), null);
+  assert.ok(dialog && dialog.open, 'the sheet opens immediately on tile click');
+  const body = dialog.querySelector('.rsheet-body');
+  assert.equal(body.getAttribute('aria-busy'), 'true', 'busy while the page loads');
+  const stage = dialog.querySelector('.rsheet-stage');
+  const shadow = stage.shadowRoot;
+  assert.ok(await waitFor(() => shadow.querySelector('article.sheet h1')), 'the one-pager renders once styles and HTML are ready');
+  assert.deepEqual(asked, ['/assets/resumes/html/fde.html']);
+  assert.equal(body.getAttribute('aria-busy'), null);
   assert.ok(document.documentElement.classList.contains('rsheet-open'));
   assert.equal(dialog.querySelector('.rsheet-title').textContent, 'Client-facing / FDE one-pager');
   const dl = dialog.querySelector('.rsheet-download');
   assert.equal(dl.getAttribute('href'), '/assets/resumes/fde.pdf');
   assert.equal(dl.getAttribute('download'), 'Jay-Patel-Resume-fde.pdf');
-  const shadow = dialog.querySelector('.rsheet-body').shadowRoot;
   assert.equal(shadow.querySelector('article.sheet h1').textContent, 'Jay Patel', 'an article, not a second main');
-  const body = dialog.querySelector('.rsheet-body');
   assert.equal(document.activeElement, body, 'keyboard focus lands on the resume, so it scrolls');
   assert.equal(body.getAttribute('tabindex'), '0');
   assert.ok(shadow.querySelector('link[href="/assets/resumes/html/one-pager.css"]'));
-  assert.equal(dialog.querySelector('.rsheet-body').getAttribute('data-theme'), 'light');
+  assert.equal(body.getAttribute('data-theme'), 'light');
+  assert.equal(stage.getAttribute('data-theme'), 'light');
   assert.match(src('assets/resumes/html/one-pager.css'), /:host\(\[data-theme="dark"\]\) \{\n\s+--accent: #26c9d8;/, 'never blue in dark');
   dialog.dispatchEvent(new window.Event('cancel', { cancelable: true }));
   assert.ok(!dialog.open, 'Escape closes it (reduced motion: at once)');
@@ -186,36 +189,43 @@ test('resume sheet: a tile opens the one-pager page in a sheet, the PDF stays th
   assert.equal(document.activeElement, tile, 'focus returns to the tile');
 });
 
-test('resume sheet: a failed page load falls back to the tile download, with its check and announcement', async () => {
-  const { window, document } = sheetPage(async () => ({ ok: false, text: async () => '' }));
+test('resume sheet: a failed page load renders an inline error panel instead of silently downloading', async () => {
+  const { window, document } = sheetPage(async () => ({ ok: false, status: 500, text: async () => '' }));
   const tile = document.querySelector('.resume-track');
   let passed = 0;
   document.addEventListener('click', (e) => { if (e.target.closest('.resume-track')) passed++; });
   tile.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
-  assert.equal(passed, 0, 'the first tap is held for the sheet');
-  assert.ok(await waitFor(() => passed === 1), 'the fallback is the tile own click, which page-actions.js answers');
-  assert.equal(tile.getAttribute('aria-busy'), null);
-  assert.ok(!document.querySelector('dialog.rsheet')?.open);
+  assert.equal(passed, 0, 'the tap opens the sheet instead of downloading');
+  const dialog = document.querySelector('dialog.rsheet');
+  assert.ok(dialog && dialog.open, 'the sheet opens immediately');
+  assert.ok(await waitFor(() => dialog.querySelector('.rsheet-error')), 'inline error panel renders on load failure');
+  assert.equal(passed, 0, 'does not silently trigger tile download');
+  assert.equal(dialog.querySelector('.rsheet-body').getAttribute('aria-busy'), null);
+  assert.ok(dialog.querySelector('.rsheet-retry'), 'retry pill button is present');
+  assert.equal(dialog.querySelector('.rsheet-error-download').getAttribute('href'), '/assets/resumes/fde.pdf');
 });
 
-test('resume sheet: leaving /resume while a page loads never opens it on the next page, and a stuck load falls back', async () => {
+test('resume sheet: leaving /resume while a page loads closes the sheet and cancels stale renders, and a stuck load shows timeout error', async () => {
   let release;
   const slow = sheetPage(() => new Promise((r) => { release = r; }));
   const tile = slow.document.querySelector('.resume-track');
   tile.dispatchEvent(new slow.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+  assert.ok(slow.document.querySelector('dialog.rsheet')?.open, 'opens immediately with skeleton');
   slow.window.dispatchEvent(new slow.window.CustomEvent('page:ready'));
+  assert.ok(!slow.document.querySelector('dialog.rsheet')?.open, 'router swap closes the sheet');
   release({ ok: true, text: async () => ONE_PAGER });
-  await new Promise((r) => setTimeout(r, 1700));
-  assert.ok(!slow.document.querySelector('dialog.rsheet')?.open, 'a late load after a swap does not open');
+  await new Promise((r) => setTimeout(r, 100));
+  assert.ok(!slow.document.querySelector('dialog.rsheet')?.open, 'a late load after a swap does not reopen');
   assert.ok(!slow.document.documentElement.classList.contains('rsheet-open'));
+  assert.equal(slow.document.querySelector('.rsheet-stage').shadowRoot.querySelector('article.sheet'), null, 'late HTML is not rendered');
 
   const stuck = sheetPage(() => new Promise(() => {}));
   const t2 = stuck.document.querySelector('.resume-track');
-  let passed = 0;
-  stuck.document.addEventListener('click', (e) => { if (e.target.closest('.resume-track')) passed++; });
   t2.dispatchEvent(new stuck.window.MouseEvent('click', { bubbles: true, cancelable: true }));
-  assert.ok(await waitFor(() => passed === 1, 6000), 'a page that never answers falls back to the PDF');
-  assert.equal(t2.getAttribute('aria-busy'), null, 'and the tile is not left busy');
+  const d2 = stuck.document.querySelector('dialog.rsheet');
+  assert.ok(await waitFor(() => d2.querySelector('.rsheet-error'), 6000), 'a page that never answers renders the timeout error panel');
+  assert.match(d2.querySelector('.rsheet-error-title').textContent, /timed out/i);
+  assert.equal(d2.querySelector('.rsheet-body').getAttribute('aria-busy'), null);
 });
 
 test('resume sheet: a router swap with the sheet open leaves nothing behind for the next open', async () => {

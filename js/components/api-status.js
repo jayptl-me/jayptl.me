@@ -18,12 +18,20 @@
 
     function status() {
         if (!window.SiteApi || !window.SiteApi.enabled()) return Promise.resolve(null);
-        if (!cache) cache = window.SiteApi.get('/v1/status');
+        if (!cache) {
+            var req = window.SiteApi.get('/v1/status').then(function (data) {
+                if (!data && cache === req) cache = null;
+                return data;
+            });
+            cache = req;
+        }
         return cache;
     }
 
     function pct(n) {
-        return (Math.floor(Number(n || 0) * 1000) / 10).toFixed(1) + '%';
+        var v = Number(n);
+        if (!Number.isFinite(v)) v = 0;
+        return (Math.floor(v * 1000) / 10).toFixed(1) + '%';
     }
 
     function mountDot(el) {
@@ -57,13 +65,15 @@
             bars.setAttribute('aria-label', 'Daily uptime, oldest first');
             s.days.slice(-30).forEach(function (d) {
                 var li = document.createElement('li');
-                var u = Number(d.uptime);
+                var raw = Number(d && d.uptime);
+                var u = Number.isFinite(raw) ? raw : 0;
                 li.className = 'uptime-bar' + (u >= 0.99 ? ' is-full' : u >= 0.9 ? ' is-dip' : ' is-down');
                 li.style.setProperty('--u', String(Math.max(0.08, Math.min(1, u))));
-                li.title = d.date + ': ' + pct(u);
+                var date = (d && d.date) || '';
+                li.title = date + ': ' + pct(u);
                 var sr = document.createElement('span');
                 sr.className = 'sr-only';
-                sr.textContent = d.date + ', ' + pct(u);
+                sr.textContent = date + ', ' + pct(u);
                 li.appendChild(sr);
                 bars.appendChild(li);
             });

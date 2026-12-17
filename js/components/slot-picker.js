@@ -56,6 +56,16 @@
         return n;
     }
 
+    function cancelTokenFromHash() {
+        var match = /(?:^|&)cancel=([^&]+)/.exec((window.location.hash || '').slice(1));
+        if (!match) return null;
+        try {
+            return decodeURIComponent(match[1]);
+        } catch {
+            return null;
+        }
+    }
+
     function mount(host) {
         if (!window.SiteApi || !window.SiteApi.enabled()) return null;
         var zone = localZone();
@@ -170,19 +180,20 @@
             }
         }
 
-        function load() {
+        function load(opts) {
+            var keepStatus = Boolean(opts && opts.preserveStatus);
             var from = new Date();
             var to = new Date(from.getTime() + DAYS * 86400000);
-            say('Loading open times', 'loading');
+            if (!keepStatus) say('Loading open times', 'loading');
             window.SiteApi.get('/v1/slots?from=' + isoDate(from) + '&to=' + isoDate(to)).then(function (data) {
                 if (!data || !Array.isArray(data.slots)) {
-                    say('');
+                    if (!keepStatus) say('');
                     return;
                 }
                 off.hidden = true;
                 on.hidden = false;
                 leads(true);
-                say('');
+                if (!keepStatus) say('');
                 showDays(data.slots);
             });
         }
@@ -254,28 +265,42 @@
                     : 'That did not go through. Try again, or email hello@jayptl.me.';
                 if (code === 'email_invalid') emailInput.setAttribute('aria-invalid', 'true');
                 say(msg);
-                if (err && err.status === 409) load();
+                if (err && err.status === 409) load({ preserveStatus: true });
+            });
+        }
+
+        var cancelToken = null;
+        var cancelling = false;
+        var cancelBtn = cancelView ? cancelView.querySelector('button') : null;
+        if (cancelBtn) {
+            // Destructive: the button is hold-to-confirm (press-state.js), so
+            // this click only arrives after a completed 600ms hold.
+            cancelBtn.addEventListener('click', function () {
+                if (!cancelToken || cancelling) return;
+                cancelling = true;
+                var request = window.SiteApi.post('/v1/cancel', { token: cancelToken });
+                if (window.PillPress) window.PillPress.busy(cancelBtn, request, { loading: 'Cancelling your call' }).catch(function () {});
+                request.then(function () {
+                    cancelling = false;
+                    cancelView.querySelector('.book-cancel-msg').textContent = 'Cancelled. The invite is gone from both calendars.';
+                    cancelBtn.hidden = true;
+                    try { history.replaceState(history.state, '', '/book'); } catch { /* noop */ }
+                }, function () {
+                    cancelling = false;
+                    cancelView.querySelector('.book-cancel-msg').textContent = 'That link did not work. It may already be cancelled, or email hello@jayptl.me.';
+                });
             });
         }
 
         function cancelFlow(token) {
+            cancelToken = token;
             off.hidden = true;
             on.hidden = true;
+            if (done) done.hidden = true;
+            leads(true);
+            say('');
             cancelView.hidden = false;
-            // Destructive: the button is hold-to-confirm (press-state.js), so
-            // this click only arrives after a completed 600ms hold.
-            var btn = cancelView.querySelector('button');
-            btn.addEventListener('click', function () {
-                var request = window.SiteApi.post('/v1/cancel', { token: token });
-                if (window.PillPress) window.PillPress.busy(btn, request, { loading: 'Cancelling your call' }).catch(function () {});
-                request.then(function () {
-                    cancelView.querySelector('.book-cancel-msg').textContent = 'Cancelled. The invite is gone from both calendars.';
-                    btn.hidden = true;
-                    try { history.replaceState(history.state, '', '/book'); } catch { /* noop */ }
-                }, function () {
-                    cancelView.querySelector('.book-cancel-msg').textContent = 'That link did not work. It may already be cancelled, or email hello@jayptl.me.';
-                });
-            });
+            if (cancelBtn) cancelBtn.hidden = false;
         }
 
         if (tzEl) {
@@ -287,13 +312,25 @@
             form.elements.email.removeAttribute('aria-invalid');
         });
 
-        var match = /(?:^|&)cancel=([^&]+)/.exec((window.location.hash || '').slice(1));
-        if (match) cancelFlow(decodeURIComponent(match[1]));
+        function onHashChange() {
+            var nextToken = cancelTokenFromHash();
+            if (nextToken) cancelFlow(nextToken);
+        }
+        window.addEventListener('hashchange', onHashChange);
+
+        var initialToken = cancelTokenFromHash();
+        if (initialToken) cancelFlow(initialToken);
         else load();
-        return null;
+        return { onHashChange: onHashChange };
+    }
+
+    function unmount(_host, state) {
+        if (state && state.onHashChange) {
+            window.removeEventListener('hashchange', state.onHashChange);
+        }
     }
 
     if (window.Mount) {
-        window.Mount.register('slot-picker', { mount: mount });
+        window.Mount.register('slot-picker', { mount: mount, unmount: unmount });
     }
 })();

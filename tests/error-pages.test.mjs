@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Window } from 'happy-dom';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -75,3 +76,50 @@ for (const { file, expectedTitle, expectedHeadingId } of ERROR_PAGES) {
     assert.doesNotMatch(mainText, /!/, `${file} main copy must not contain exclamation marks`);
   });
 }
+
+test('pages/500.html: renders CSP-safe Try again reload button and defers page-actions.js', () => {
+  const html = read('pages/500.html');
+  assert.match(
+    html,
+    /<button\b[^>]*class="pill-btn pill-btn--outline"[^>]*type="button"[^>]*data-action="reload"[^>]*>Try again<\/button>/,
+    'pages/500.html must include a Try again button with data-action="reload"'
+  );
+  assert.match(
+    html,
+    /<script defer src="\/js\/components\/page-actions\.js"><\/script>/,
+    'pages/500.html must load /js/components/page-actions.js with defer'
+  );
+  assert.doesNotMatch(html, /\son[a-z]+=/i, 'pages/500.html must not use inline event handlers');
+});
+
+test('page-actions.js: clicking [data-action="reload"] calls window.location.reload()', () => {
+  const html = read('pages/500.html');
+  const scriptSrc = read('js/components/page-actions.js');
+  const win = new Window({ url: 'https://jayptl.me/500.html' });
+  const mainMatch = html.match(/<main[^>]*>[\s\S]*?<\/main>/i);
+  win.document.body.innerHTML = mainMatch[0];
+
+  let reloadCount = 0;
+  const fakeWindow = Object.create(win, {
+    location: {
+      value: { reload() { reloadCount += 1; } },
+      configurable: true
+    }
+  });
+
+  const fn = new Function('window', 'document', 'requestAnimationFrame', 'setTimeout', 'clearTimeout', scriptSrc);
+  fn(
+    fakeWindow,
+    win.document,
+    win.requestAnimationFrame.bind(win),
+    win.setTimeout.bind(win),
+    win.clearTimeout.bind(win)
+  );
+
+  const btn = win.document.querySelector('[data-action="reload"]');
+  assert.ok(btn, 'reload button must exist in pages/500.html');
+  const evt = new win.MouseEvent('click', { bubbles: true, cancelable: true });
+  btn.dispatchEvent(evt);
+  assert.equal(reloadCount, 1, 'clicking Try again must call window.location.reload() once');
+  assert.equal(evt.defaultPrevented, true, 'reload click handler must prevent default');
+});

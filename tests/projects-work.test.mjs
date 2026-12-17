@@ -47,7 +47,7 @@ test('projects: every archive row opens to its drawing and full description', ()
   for (const row of rows) {
     assert.match(row, /<summary class="role-head arch-head">/);
     assert.match(row, /<span class="arch-year">(\d{4}|Now)<\/span>/, `${idOf(row)} has a year`);
-    assert.match(row, /<div class="arch-cover" aria-hidden="true">(<svg class="case-card-blueprint"|<img )/, `${idOf(row)} keeps its cover`);
+    assert.match(row, /<div class="arch-cover" aria-hidden="true">(<svg class="case-card-blueprint"|<picture>|<img )/, `${idOf(row)} keeps its cover`);
     const pitch = row.match(/<p class="arch-pitch">([\s\S]*?)<\/p>/);
     assert.ok(pitch && pitch[1].trim().length > 20, `${idOf(row)} has its full description`);
     assert.doesNotMatch(row.match(/<summary[\s\S]*?<\/summary>/)[0], /<a /, 'no links inside a summary');

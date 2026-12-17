@@ -139,7 +139,8 @@
     display: none;
 }
 
-.slot-days .day-pill {
+.slot-days .day-pill,
+.slot-days .book-skel-day {
     scroll-snap-align: start;
     flex: none;
 }
@@ -153,7 +154,8 @@
         padding: 0;
     }
 
-    .slot-days .day-pill {
+    .slot-days .day-pill,
+    .slot-days .book-skel-day {
         min-width: 0;
     }
 }
@@ -264,8 +266,82 @@ input:disabled + .day-pill {
 }
 
 .slot-empty {
+    grid-column: 1 / -1;
     margin: 0;
+    line-height: 1.6;
     color: var(--sf-text-dim);
+}
+
+.book-skeleton .hud-label {
+    margin: 0 0 var(--space-3);
+}
+
+.book-skel-day,
+.book-skel-time,
+.book-skel-tz {
+    display: block;
+    border: 1px solid var(--sf-border);
+    background: var(--sf-pill);
+    animation: book-skel-pulse 1.4s ease-in-out infinite;
+}
+
+.book-skel-day {
+    min-width: 64px;
+    min-height: 80px;
+    border-radius: 14px;
+}
+
+.book-skel-tz {
+    width: 224px;
+    max-width: 100%;
+    height: 16px;
+    margin: 0 0 var(--space-3);
+    border-radius: 6px;
+}
+
+.book-skel-time {
+    min-height: 48px;
+    border-radius: 14px;
+}
+
+@media (min-width: 600px) {
+    .book-skel-time {
+        min-height: 44px;
+    }
+}
+
+@keyframes book-skel-pulse {
+    0%,
+    100% {
+        opacity: 0.55;
+    }
+
+    50% {
+        opacity: 0.95;
+    }
+}
+
+.book-error {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0 0 var(--space-4);
+    padding: var(--space-6);
+    border: 1px solid var(--sf-bad);
+    border-radius: 18px;
+    background: var(--sf-pill);
+    box-shadow: var(--sf-pill-shadow);
+}
+
+.book-error-msg {
+    margin: 0;
+    line-height: 1.6;
+    color: var(--sf-text);
+}
+
+.book-error-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
 }
 
 .book-form {
@@ -388,6 +464,8 @@ html[data-theme="dark"] .book-label :is(input, textarea) {
 
 /* Every booking panel sets its own display, which beats the hidden
    attribute, so each one needs its hidden state spelled out. */
+.book-skeleton[hidden],
+.book-error[hidden],
 .book-off[hidden],
 .book-form[hidden],
 .book-done[hidden],
@@ -409,5 +487,12 @@ html[data-theme="dark"] .book-label :is(input, textarea) {
     .day-pill:active,
     .slot-pill:active {
         transform: none;
+    }
+
+    .book-skel-day,
+    .book-skel-time,
+    .book-skel-tz {
+        animation: none;
+        opacity: 0.7;
     }
 }

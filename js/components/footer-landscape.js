@@ -179,6 +179,8 @@
       inkRowH[row] = Math.floor((row + 1) * sy) - y0;
     }
     const inks = new Map();
+    const alphaLevels = 24;
+    const quantizeAlpha = value => Math.round(value * alphaLevels);
     const sceneFrames = new Map();
     const foliage = {};
     const coarseInk = ' .,:;+=x#';
@@ -278,6 +280,7 @@
           fullReady: false,
           grain,
           prevLuma: new Float32Array(cellCount),
+          stamps: new Int32Array(cellCount),
           currLuma: new Float32Array(cellCount),
         };
         inks.set(active, cached);
@@ -289,6 +292,7 @@
       const prevLuma = cached.prevLuma;
       const currLuma = cached.currLuma;
       const grainArr = cached.grain;
+      const stamps = cached.stamps;
       const fullUpdate = !cached.fullReady || step === -1;
       const scene = plate[active];
       const readTop = fullUpdate ? 0 : Math.max(0, Math.floor(scene.offset / sy) - 1);
@@ -297,6 +301,7 @@
       if (fullUpdate) {
         scan.drawImage(frame, 0, 0, sw, sh);
         mark.clearRect(0, 0, width, fullHeight);
+        stamps.fill(0);
       } else {
         scan.drawImage(frame, 0, readTop * sy, width, readH * sy, 0, readTop, sw, readH);
       }
@@ -329,24 +334,29 @@
             d === prevLuma[cell + sw]
           ) continue;
           const x0 = inkColX[col], w0 = inkColW[col];
-          if (!fullUpdate) mark.clearRect(x0, y0, w0, h0);
           const grain = grainArr[cell];
           const edge = Math.abs(l - r) + Math.abs(u - d);
           const coverage = 1 - smooth(clamp((grain - .64 - Math.min(.3, edge)) / .08));
-          if (!coverage) continue;
+
           const density = clamp(y * .83 + grain * .17) * maxChar;
           const low = Math.floor(density), mix = density - low;
           const tone = smooth(clamp((y - .55) / .28));
           const toneY = Math.round(tone * 15) * inkCellH;
-          const alpha = (.10 + .10 * grain + Math.min(.12, edge * .22)) * (1 - .31 * tone) * coverage;
+          const alpha = (.115 + .11 * grain + Math.min(.14, edge * .25)) * (1 - .31 * tone) * coverage;
+          const loAlpha = low > 0 ? quantizeAlpha(alpha * (1 - mix)) : 0;
+          const hiAlpha = mix > .10 ? quantizeAlpha(alpha * mix) : 0;
+          const stamp = loAlpha || hiAlpha ? (low | (toneY / inkCellH << 4) | (loAlpha << 8) | (hiAlpha << 13)) : 0;
+          if (stamps[cell] === stamp) continue;
+          stamps[cell] = stamp;
+          if (!fullUpdate) mark.clearRect(x0, y0, w0, h0);
           // Adjacent character weights trade gradually as clouds and highlighted edges pass.
-          if (low > 0) {
-            mark.globalAlpha = alpha * (1 - mix);
+          if (loAlpha) {
+            mark.globalAlpha = loAlpha / alphaLevels;
             mark.drawImage(atlas, (low - 1) * inkCellW, toneY, inkCellW, inkCellH, x0, y0, w0, h0);
           }
-          if (mix > .10) {
+          if (hiAlpha) {
             const hi = low + 1 < coarseInk.length ? low + 1 : maxChar;
-            mark.globalAlpha = alpha * mix;
+            mark.globalAlpha = hiAlpha / alphaLevels;
             mark.drawImage(atlas, (hi - 1) * inkCellW, toneY, inkCellW, inkCellH, x0, y0, w0, h0);
           }
         }

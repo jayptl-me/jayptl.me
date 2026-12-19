@@ -223,14 +223,19 @@
       active = theme;
       const phase = mod(time, loopSeconds);
       const scene = plate[theme];
+      const relief = reliefPlate(theme, scene);
       const frame = sceneFrames.get(theme) ?? makeCanvas(width, fullHeight);
       sceneFrames.set(theme, frame);
       const paint = frame.getContext('2d');
+      if (theme === 'dark') paint.filter='brightness(1.12) contrast(.96)';
       paint.drawImage(scene.full, 0, 0);
+      paint.filter='none';
 
       if (animate) {
         g.globalAlpha = 1;
+        g.filter = theme === 'dark' ? 'brightness(1.12) contrast(.96)' : 'none';
         g.drawImage(scene.art, 0, 0);
+        g.filter = 'none';
         if (theme === 'light') mountains(phase);
         else monsoon(phase);
 
@@ -245,6 +250,7 @@
       }
 
       paint.drawImage(makeResponsiveInk(frame, animate ? Math.floor(phase * 10) : -1), 0, 0);
+      paint.drawImage(relief, 0, 0);
       active = current;
       return frame;
     }
@@ -267,6 +273,28 @@
       return atlas;
     }
 
+    function reliefPlate(theme, scene) {
+      if (scene.relief) return scene.relief;
+      const contour = makeCanvas(width, fullHeight);
+      const pen = contour.getContext('2d');
+      scan.drawImage(scene.full,0,0,sw,sh);
+      pen.font = '8.5px monospace';
+      pen.textAlign='center'; pen.textBaseline='middle';
+      const data = scan.getImageData(0,0,sw,sh).data;
+      const L = (c,r) => {const i=(r*sw+c)*4; return (.21*data[i]+.72*data[i+1]+.07*data[i+2])/255;};
+      for (let r=2;r<sh-2;r++) for(let c=2;c<sw-2;c++) {
+        const y=L(c,r), X=L(c+1,r)-L(c-1,r), Y=L(c,r+1)-L(c,r-1);
+        const v=Math.hypot(X,Y), yy=r/sh;
+        if (v < .088 || yy<.15 || yy>.83) continue;
+        const along = Math.abs(X)<Math.abs(Y)*.44 ? '_' : Math.abs(Y)<Math.abs(X)*.38 ? '|' : X*Y>0 ? '/' : String.fromCharCode(92);
+        pen.fillStyle = theme==='dark' ? (y>.45?'#f9dfb4':'#d8f7eb') : (y<.48?'#d9f1f9':'#264b73');
+        pen.globalAlpha=Math.min(.64,(v-.074)*2.35);
+        pen.fillText(along,(c+.5)*sx,(r+.5)*sy);
+      }
+      pen.globalAlpha=1;
+      scene.relief=contour;
+      return contour;
+    }
     function makeResponsiveInk(frame, step) {
       let cached = inks.get(active);
       if (!cached) {
@@ -342,7 +370,7 @@
           const low = Math.floor(density), mix = density - low;
           const tone = smooth(clamp((y - .55) / .28));
           const toneY = Math.round(tone * 15) * inkCellH;
-          const alpha = (.115 + .11 * grain + Math.min(.14, edge * .25)) * (1 - .31 * tone) * coverage;
+          const alpha = (.115 + .11 * grain + Math.min(.14, edge * .25)) * (1 - .31 * tone) * coverage * (edge > .06 ? 1.30 : .72);
           const loAlpha = low > 0 ? quantizeAlpha(alpha * (1 - mix)) : 0;
           const hiAlpha = mix > .10 ? quantizeAlpha(alpha * mix) : 0;
           const stamp = loAlpha || hiAlpha ? (low | (toneY / inkCellH << 4) | (loAlpha << 8) | (hiAlpha << 13)) : 0;
@@ -710,12 +738,17 @@
       if (mist) {
         for (let i = 0; i < 4; i++) {
           const span = 276 + i * 31;
-          const x = 26 + i * 268 + (36 + i * 9) * wave(t + 6 + i*9, i%2 ? 30 : 60);
+          const x = 26 + i * 268 + (19 + i*38) * wave(t + 6 + i*9, i%2 ? 30 : 60);
           const y = 140 + i * 24 + wave(t + i * 3, 30) * 4;
           g.globalAlpha = .65 - i * .065;
           g.drawImage(mist[i % mist.length], x, y, span, 43 + i * 7);
         }
         g.globalAlpha = 1;
+      }
+      if (mist) {
+        g.globalAlpha=.34;
+        g.drawImage(mist[1],-130+77*wave(t+3,20),294,670,67);
+        g.globalAlpha=1;
       }
       const flight = (t + 1.3) % 30;
       if (flight < 16) {
@@ -748,37 +781,28 @@
       }
     }
 
+    const ringLifetime = 2.8;
+    const ringGlyphs=['.',':','-','=','_','~'];
     function ring(x, y, age, size, strength) {
-      if (age<.15) {
-        const flicker=Math.sin(Math.PI*age/.15);
-        g.globalAlpha=.48*flicker;
-        g.fillStyle='#cfdfd7';
-        g.fillRect(x-.65,y-1.4-flicker*2.1,1.3,1.2);
-      }
-      const p=age/1.64;
-      if (p<1) {
-        const reach = (2+size*(1-(1-p)**2));
-        const swell = smooth(clamp(p/.16))*(1-p)**1.32*strength;
-        g.globalAlpha=swell;
-        g.strokeStyle='#b2ccc0';
-        g.lineWidth=.88;
-        g.beginPath();
-        g.ellipse(x,y,reach,reach*.20,0,.06,3.06);
-        g.stroke();
-        g.globalAlpha=swell*.59;
-        g.strokeStyle='#567c75';
-        g.beginPath();
-        g.ellipse(x,y+.75,reach*.86,reach*.15,0,3.31,6.04);
-        g.stroke();
-        if(age>.28) {
-          g.globalAlpha=swell*.59;
-          g.strokeStyle='#b4cfc3';
-          g.beginPath();
-          g.ellipse(x,y,reach*.59,reach*.13,0,.78,2.88);
-          g.stroke();
+      const p=age/ringLifetime, base = 4+size*1.35*(1-(1-p)**2);
+      const energy = (1-p)**1.4;
+      g.save();
+      g.font='8px monospace'; g.textAlign='center'; g.textBaseline='middle';
+      for(let ring=0;ring<2;ring++){
+        if (ring && p<.18) continue;
+        const radius = base*(ring ? .62 : 1);
+        for(let j=0;j<15;j++){
+          const theta=(j/14)*Math.PI;
+          const gx=x+Math.cos(theta)*radius, gy=y+Math.sin(theta)*radius*.25;
+          const lit = .52+.48*Math.cos(theta-.75)**2;
+          g.globalAlpha=(ring ? .49 : .92)*energy*lit*strength;
+          g.fillStyle=(j>6&&j<11)?'#f3dcb2':'#d7f4e8';
+          g.fillText(ringGlyphs[Math.min(5,Math.floor(2+3*energy*lit))],gx,gy);
         }
       }
-      g.globalAlpha=1;
+      if(age<.22) {g.globalAlpha=.9*(1-age/.22);g.fillStyle='#effcee';g.fillText('*',x,y-2);}
+      g.restore();
+
     }
 
     function swimDuck(x, y, heading, breadth, opacity, time, foreshortened) {
@@ -818,7 +842,7 @@
     function rain(t, breeze) {
       g.strokeStyle = '#cfddd9';
       const slant = .20 + breeze * .10;
-      for (let i = 0; i < 68; i++) {
+      for (let i = 0; i < 49; i++) {
         const depth = unit(i * .513 + .27);
         const p = unit(i * .618 + t * ((23+i%25)/loopSeconds));
         const x = 13 + (unit(i * .719) * width + p * (41 + breeze * 33)) % width;
@@ -841,7 +865,7 @@
       let lakeClipped = false;
       for (const {x, y, period, offset} of pondDrops) {
         const age = (t + offset) % period;
-        if (age < 1.64) {
+        if (age < ringLifetime) {
           if (!lakeClipped) {
             g.save();
             g.beginPath();
@@ -858,7 +882,7 @@
       g.strokeStyle = '#dce8e0';
       for (const {x, y, period, offset} of pondDrops) {
         const age = (t + offset) % period;
-        if (age >= 1.64 && age > period - 1.05) {
+        if (age >= ringLifetime && age > period - 1.05) {
           const remaining = (period - age) / 1.05;
           const length = Math.min(22, Math.max(4, (y - 93) * (1 - remaining)));
           rainStroke(x - remaining * 47, y - remaining * (y - 93), length,
@@ -887,8 +911,8 @@
       drift(725, 64, 29, 16, 12 * wave(t + 7, 60), 1.7 * wave(t, 30), .79);
       bendFoliage(t);
       // The wind arrives at the water after it has traveled through the canopy.
-      drift(209, 349, 143, 70, wind(t-1.2,209) * 4.8, 0, .9, t);
-      drift(420, 363, 110, 51, wind(t-1.6,420) * 4.4, 0, .87, t + .6);
+      drift(209, 349, 143, 70, wind(t-1.2,209) * 11, 0, .9, t);
+      drift(420, 363, 110, 51, wind(t-1.6,420) * 9, 0, .87, t + .6);
       rain(t, wind(t,540));
       for (let i = 0; i < 2; i++) {
         const time = t + (i === 0 ? 35 : 31);

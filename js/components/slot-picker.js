@@ -57,7 +57,7 @@
     }
 
     function classifyError(err, action) {
-        var isTimeout = Boolean(err && err.name === 'AbortError');
+        var isTimeout = Boolean(err && (err.name === 'AbortError' || err.reason === 'timeout'));
         var httpStatus = err && typeof err.status === 'number' ? err.status : 0;
         var code = err && err.data && err.data.error;
         var serverMsg = err && err.data && typeof err.data.message === 'string' ? err.data.message.trim() : '';
@@ -71,6 +71,9 @@
             return action === 'cancel'
                 ? 'Could not reach the booking service to cancel. Check your connection and try again, or email hello@jayptl.me.'
                 : 'Could not reach the booking service. Check your connection and try again, or email hello@jayptl.me.';
+        }
+        if (code === 'not_configured') {
+            return 'Live booking is not configured yet. Email hello@jayptl.me to arrange a call.';
         }
         if (httpStatus >= 500) {
             return action === 'cancel'
@@ -251,7 +254,12 @@
             off.hidden = true;
             on.hidden = true;
             if (!keepStatus) say(isRetry ? 'Retrying open times' : 'Loading open times', 'loading');
-            window.SiteApi.get('/v1/slots?from=' + isoDate(from) + '&to=' + isoDate(to)).then(function (data) {
+            var path = '/v1/slots?from=' + isoDate(from) + '&to=' + isoDate(to);
+            var request = window.SiteApi.getResult ? window.SiteApi.getResult(path).then(function (result) {
+                if (!result.ok) return null;
+                return result.data;
+            }) : window.SiteApi.get(path);
+            request.then(function (data) {
                 if (!data || !Array.isArray(data.slots)) {
                     showLoadError();
                     return;

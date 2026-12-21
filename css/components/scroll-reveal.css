@@ -1319,11 +1319,6 @@ html[data-theme="dark"] .stepper-dot.active {
   color: var(--theme-accent);
 }
 
-.glass-nav .nav-link:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px rgba(var(--primary-500-rgb), 0.35);
-}
-
 /* NOTE: icon sizes come from the markup width/height attributes (plus
    theme-toggle.css for the lightsaber). No global override here so
    chevrons/labels keep their designed sizes and alignment. */
@@ -1347,14 +1342,6 @@ html[data-theme="dark"] .stepper-dot.active {
   background: rgba(var(--theme-bg-rgb, 18, 18, 18), 0.26);
   transform: translateY(-1px);
   box-shadow: 0 6px 14px rgba(0, 0, 0, 0.15), inset 0 1px rgba(255, 255, 255, 0.08);
-}
-
-/* Focus-visible for accessibility */
-.glass-nav .nav-link:focus-visible,
-.glass-nav .icon-btn:focus-visible,
-.glass-nav .nav-brand:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px rgba(var(--primary-500-rgb), 0.35);
 }
 
 /* Transition of final 'Jay' to navbar */

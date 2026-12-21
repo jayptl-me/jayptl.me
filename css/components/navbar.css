@@ -446,7 +446,10 @@ html[data-theme="dark"] .dropdown-switch[aria-checked="true"] .dropdown-switch-s
     letter-spacing: 0.02em;
     white-space: nowrap;
     border: none !important;
-    transition: all var(--duration-fast) var(--ease-smooth);
+    transition: background var(--duration-fast) var(--ease-smooth),
+                color var(--duration-fast) var(--ease-smooth),
+                box-shadow var(--duration-fast) var(--ease-smooth),
+                transform var(--duration-fast) var(--ease-smooth);
     cursor: pointer;
 }
 
@@ -470,12 +473,10 @@ html[data-theme="dark"] .dropdown-switch[aria-checked="true"] .dropdown-switch-s
     box-shadow: none;
     border: none !important;
     background: transparent;
-    transition: all var(--duration-fast) var(--ease-smooth);
-}
-
-.glass-nav .theme-toggle:focus-visible {
-    outline: 2px solid var(--sf-accent);
-    outline-offset: 3px;
+    transition: background var(--duration-fast) var(--ease-smooth),
+                color var(--duration-fast) var(--ease-smooth),
+                box-shadow var(--duration-fast) var(--ease-smooth),
+                transform var(--duration-fast) var(--ease-smooth);
 }
 
 /* Mobile Toggle Hamburger */

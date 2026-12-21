@@ -217,7 +217,8 @@ html[data-theme="dark"] {
 
   --theme-accent: var(--accent-300);
   --theme-accent-hover: var(--accent-200);
-  --theme-accent-active: var(--accent-400);
+  --theme-accent-active: var(--accent-100);
+  --theme-accent-soft: var(--accent-900);
 
   --theme-border: var(--neutral-700);
   --theme-border-strong: var(--neutral-600);
@@ -307,7 +308,8 @@ html[data-theme="dark"] {
 
     --theme-accent: var(--accent-300);
     --theme-accent-hover: var(--accent-200);
-    --theme-accent-active: var(--accent-400);
+    --theme-accent-active: var(--accent-100);
+    --theme-accent-soft: var(--accent-900);
 
     --theme-border: var(--neutral-700);
     --theme-border-strong: var(--neutral-600);

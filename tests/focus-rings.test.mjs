@@ -32,9 +32,14 @@ const CASES = [
   ['css/components/theme-toggle.css', '.theme-toggle:focus-visible'],
   ['css/components/command-deck.css', '.deck-search:focus-within'],
   ['css/pages/case-study.css', '.case-body pre:focus-visible'],
+  ['css/components/navbar.css', '.nav-identity:focus-visible'],
+  ['css/components/navbar.css', '.nav-rail-link:focus-visible'],
+  ['css/components/navbar.css', '.nav-cta-btn:focus-visible'],
+  ['css/components/navbar.css', '.nav-toggle:focus-visible'],
+  ['css/components/navbar.css', '.mobile-rail-link:focus-visible'],
 ];
 
-test('focus: the sound toggle, theme toggle, deck search and case-study code blocks show the pill ring', () => {
+test('focus: the sound toggle, theme toggle, deck search, navbar controls and case-study code blocks show the pill ring', () => {
   const missing = CASES.filter(([f, sel]) => !ringed(css(f), sel)).map(([f, sel]) => `${f} ${sel}`);
   assert.deepEqual(missing, []);
 });
@@ -42,6 +47,35 @@ test('focus: the sound toggle, theme toggle, deck search and case-study code blo
 test('focus: no keyboard focus state removes the outline without a ring', () => {
   const bad = CASES.filter(([f, sel]) => rulesFor(css(f), sel).some((d) => /outline\s*:\s*(none|0)\b/.test(d)));
   assert.deepEqual(bad.map(([f, s]) => `${f} ${s}`), []);
+});
+
+test('focus: scroll-reveal.css does not strip outlines on .glass-nav focus selectors', () => {
+  const text = css('css/components/scroll-reveal.css');
+  const re = /([^{}]+)\{([^{}]*)\}/g;
+  const offenders = [];
+  let m;
+  while ((m = re.exec(text))) {
+    const selectors = m[1].split(',').map((s) => s.trim());
+    const decls = m[2];
+    const hasGlassNavFocus = selectors.some((s) => s.includes('.glass-nav') && s.includes(':focus'));
+    if (hasGlassNavFocus && /outline\s*:\s*(none|0)\b/.test(decls)) {
+      offenders.push(selectors.join(', '));
+    }
+  }
+  assert.deepEqual(offenders, []);
+});
+
+test('focus: navbar.css delegates #themeToggle focus ring to theme-toggle.css', () => {
+  const text = css('css/components/navbar.css');
+  assert.deepEqual(rulesFor(text, '.glass-nav .theme-toggle:focus-visible'), []);
+});
+
+test('focus: theme.css defines high-contrast dark-mode --theme-accent in both manual and OS dark themes', () => {
+  const text = css('css/base/theme.css');
+  const darkManual = /html\[data-theme="dark"\]\s*\{[^}]*--theme-accent\s*:\s*var\(--accent-300\)/.test(text);
+  const darkMedia = /@media\s*\(\s*prefers-color-scheme\s*:\s*dark\s*\)\s*\{\s*:root\s*\{[^}]*--theme-accent\s*:\s*var\(--accent-300\)/.test(text);
+  assert.equal(darkManual, true, 'html[data-theme="dark"] defines --theme-accent: var(--accent-300)');
+  assert.equal(darkMedia, true, '@media (prefers-color-scheme: dark) defines --theme-accent: var(--accent-300)');
 });
 
 test('focus, negative control: an outline:none focus rule is caught', () => {

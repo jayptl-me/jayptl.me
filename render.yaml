@@ -7,6 +7,8 @@ services:
     runtime: static
     branch: main
     autoDeployTrigger: commit
+    # Serve the site at jayptl.me only: the spare onrender.com address is a second full copy.
+    renderSubdomainPolicy: disabled
     # Build, minify, validate, then run the test suite against the minified output.
     # --frozen-lockfile installs exactly what the lockfile pins.
     # The prune runs last: config files for other hosts and the build stamp are never published.
@@ -73,6 +75,100 @@ services:
       - path: /sitemap.xml
         name: Cache-Control
         value: public, max-age=3600
+      # Markdown copies name the real page as canonical (tests/markdown-canonical.test.mjs).
+      - path: /index.md
+        name: Link
+        value: '<https://jayptl.me/>; rel="canonical"'
+      - path: /about.md
+        name: Link
+        value: '<https://jayptl.me/about>; rel="canonical"'
+      - path: /pages/about.md
+        name: Link
+        value: '<https://jayptl.me/about>; rel="canonical"'
+      - path: /ai.md
+        name: Link
+        value: '<https://jayptl.me/ai>; rel="canonical"'
+      - path: /pages/ai.md
+        name: Link
+        value: '<https://jayptl.me/ai>; rel="canonical"'
+      - path: /book.md
+        name: Link
+        value: '<https://jayptl.me/book>; rel="canonical"'
+      - path: /pages/book.md
+        name: Link
+        value: '<https://jayptl.me/book>; rel="canonical"'
+      - path: /changelog.md
+        name: Link
+        value: '<https://jayptl.me/changelog>; rel="canonical"'
+      - path: /pages/changelog.md
+        name: Link
+        value: '<https://jayptl.me/changelog>; rel="canonical"'
+      - path: /colophon.md
+        name: Link
+        value: '<https://jayptl.me/colophon>; rel="canonical"'
+      - path: /pages/colophon.md
+        name: Link
+        value: '<https://jayptl.me/colophon>; rel="canonical"'
+      - path: /contact.md
+        name: Link
+        value: '<https://jayptl.me/contact>; rel="canonical"'
+      - path: /pages/contact.md
+        name: Link
+        value: '<https://jayptl.me/contact>; rel="canonical"'
+      - path: /now.md
+        name: Link
+        value: '<https://jayptl.me/now>; rel="canonical"'
+      - path: /pages/now.md
+        name: Link
+        value: '<https://jayptl.me/now>; rel="canonical"'
+      - path: /privacy.md
+        name: Link
+        value: '<https://jayptl.me/privacy>; rel="canonical"'
+      - path: /pages/privacy.md
+        name: Link
+        value: '<https://jayptl.me/privacy>; rel="canonical"'
+      - path: /projects.md
+        name: Link
+        value: '<https://jayptl.me/projects>; rel="canonical"'
+      - path: /pages/projects/index.md
+        name: Link
+        value: '<https://jayptl.me/projects>; rel="canonical"'
+      - path: /projects/aviz-health.md
+        name: Link
+        value: '<https://jayptl.me/projects/aviz-health>; rel="canonical"'
+      - path: /pages/projects/aviz-health.md
+        name: Link
+        value: '<https://jayptl.me/projects/aviz-health>; rel="canonical"'
+      - path: /projects/genuinest.md
+        name: Link
+        value: '<https://jayptl.me/projects/genuinest>; rel="canonical"'
+      - path: /pages/projects/genuinest.md
+        name: Link
+        value: '<https://jayptl.me/projects/genuinest>; rel="canonical"'
+      - path: /projects/swalook.md
+        name: Link
+        value: '<https://jayptl.me/projects/swalook>; rel="canonical"'
+      - path: /pages/projects/swalook.md
+        name: Link
+        value: '<https://jayptl.me/projects/swalook>; rel="canonical"'
+      - path: /projects/vini-tini.md
+        name: Link
+        value: '<https://jayptl.me/projects/vini-tini>; rel="canonical"'
+      - path: /pages/projects/vini-tini.md
+        name: Link
+        value: '<https://jayptl.me/projects/vini-tini>; rel="canonical"'
+      - path: /resume.md
+        name: Link
+        value: '<https://jayptl.me/resume>; rel="canonical"'
+      - path: /pages/resume.md
+        name: Link
+        value: '<https://jayptl.me/resume>; rel="canonical"'
+      - path: /uses.md
+        name: Link
+        value: '<https://jayptl.me/uses>; rel="canonical"'
+      - path: /pages/uses.md
+        name: Link
+        value: '<https://jayptl.me/uses>; rel="canonical"'
 
     routes:
       # Clean URL rewrites (defense-in-depth alongside physical dist/ directory indexes)

@@ -79,7 +79,7 @@ export function findPrivacyLinkOverrides(text) {
       // names; neither is a positive anchor selector.
       let positive = sel.replace(/\[(?:[^\]"']|"[^"]*"|'[^']*')*\]/g, '');
       let negated;
-      const not = /:not\(/g;
+      const not = /:not\(/gi;
       while ((negated = not.exec(positive))) {
         let depth = 1;
         let end = not.lastIndex;
@@ -206,6 +206,23 @@ test('links, negative control: privacy link overrides including pseudo-classes a
     findPrivacyLinkOverrides('.privacy-section :not(a), .privacy-section [data-name="a"], .privacy-section-alt a { color: inherit; }'),
     []
   );
+});
+
+test('links: privacy selector negation is ASCII case-insensitive without hiding positive anchors', () => {
+  // Pseudo-class names may use any ASCII case. Negated anchors are not
+  // positive overrides, while independently positive anchors still are.
+  for (const spelling of ['not', 'NOT', 'NoT']) {
+    assert.deepEqual(
+      findPrivacyLinkOverrides(`.privacy-section :${spelling}(a), .privacy-section :${spelling}(:is(a, .example)) { color: inherit; }`),
+      [],
+      `negated anchor: :${spelling}`
+    );
+    assert.deepEqual(
+      findPrivacyLinkOverrides(`.privacy-section a:${spelling}(.external), .privacy-section :is(a, :${spelling}(a)) { text-decoration: none; }`),
+      [`.privacy-section a:${spelling}(.external)`, `.privacy-section :is(a, :${spelling}(a))`],
+      `positive anchor remains: :${spelling}`
+    );
+  }
 });
 
 test('links, negative control: missing UI chrome underline opt-outs are caught', () => {

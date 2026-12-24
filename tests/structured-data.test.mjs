@@ -13,6 +13,7 @@ const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const {
   parseSitemapEntries,
+  validateSitemapRouteParity,
   validateHtmlStructuredData,
   checkStructuredData
 } = require('../scripts/validate.js');
@@ -295,7 +296,7 @@ test('metadata date sync: derives dates from git history and preserves JSON-LD f
   assert.ok(distIndex.includes('<!-- htmlmin:ignore --><script>console.log(\'keep\');</script><!-- htmlmin:ignore -->'));
   assert.ok(distIndex.includes('            "dateModified": "2026-12-03",'));
 
-  const distCheck = checkStructuredData(distDir);
+  const distCheck = checkStructuredData(distDir, { expectedRoutes: ['/', '/about'] });
   assert.deepEqual(distCheck.errors, []);
 
   // Source sync updates source files in place and is idempotent on repeat run
@@ -373,16 +374,50 @@ test('structured data, negative control: indexable page under pages/ missing fro
   fs.copyFileSync(path.join(distDir, 'pages', 'about.html'), path.join(distDir, 'about', 'index.html'));
 
   // Baseline passes (404.html and 500.html are excluded)
-  assert.deepEqual(checkStructuredData(distDir).errors, []);
+  assert.deepEqual(checkStructuredData(distDir, { expectedRoutes: ['/', '/about'] }).errors, []);
 
   // Adding an indexable page without a sitemap.xml entry must fail validation
   fs.writeFileSync(
     path.join(distDir, 'pages', 'unlisted.html'),
     '<!DOCTYPE html><html><head><title>Unlisted</title></head><body></body></html>\n'
   );
-  const result = checkStructuredData(distDir);
+  const result = checkStructuredData(distDir, { expectedRoutes: ['/', '/about'] });
   assert.ok(
     result.errors.some((e) => /pages\/unlisted\.html:.*missing from sitemap\.xml/.test(e)),
     result.errors.join('; ')
   );
+});
+
+test('sitemap parity is bidirectional over canonical public routes, not filesystem aliases or Git timestamps', () => {
+  const entries = parseSitemapEntries(fs.readFileSync(path.join(root, 'sitemap.xml'), 'utf8'));
+  assert.deepEqual(validateSitemapRouteParity(entries), []);
+  const changed = entries.filter(e => e.loc !== 'https://jayptl.me/book');
+  changed.push(entries[0], { loc: 'https://jayptl.me/pages/500.html' }, { loc: 'https://unrelated.invalid/about' },
+    { loc: 'https://jayptl.me/about?tracking=1' }, { loc: 'https://jayptl.me/about/' });
+  const errors = validateSitemapRouteParity(changed);
+  assert.equal(errors.length, 6, errors.join('\n'));
+  assert.ok(errors.some(e => /Canonical route missing.*\/book/.test(e)));
+  assert.ok(errors.some(e => /Duplicate sitemap URL/.test(e)));
+  assert.equal(validateSitemapRouteParity(entries.map(e => ({ ...e, lastmod: '2000-01-01' }))).length, 0,
+    'route parity does not invent editorial date policy');
+});
+
+test('Article entity can be exact URL string or typed WebPage, not an unrelated page', () => {
+  const html = fs.readFileSync(path.join(root, 'pages/projects/aviz-health.html'), 'utf8');
+  const loc = 'https://jayptl.me/projects/aviz-health';
+  assert.deepEqual(validateHtmlStructuredData(html, { loc }), []);
+  const typed = html.replace(/"mainEntityOfPage"\s*:\s*"[^"]+"/, '"mainEntityOfPage":{"@type":"WebPage","@id":"' + loc + '"}');
+  assert.notEqual(typed, html);
+  assert.deepEqual(validateHtmlStructuredData(typed, { loc }), []);
+  const wrong = typed.replace(/"mainEntityOfPage":\{[^}]+\}/, '"mainEntityOfPage":{"@type":"WebPage","@id":"https://jayptl.me/projects/swalook"}');
+  assert.ok(validateHtmlStructuredData(wrong, { loc }).some(e => /mainEntityOfPage does not match/.test(e)));
+});
+
+test('optional authored breadcrumbs validate order and endpoint without making up new metadata', () => {
+  const html = fs.readFileSync(path.join(root, 'pages/privacy.html'), 'utf8');
+  const loc = 'https://jayptl.me/privacy';
+  assert.deepEqual(validateHtmlStructuredData(html, { loc }), []);
+  const wrong = html.replace(/"position": 2/, '"position": 7');
+  assert.notEqual(wrong, html);
+  assert.ok(validateHtmlStructuredData(wrong, { loc }).some(e => /BreadcrumbList invalid entry/.test(e)));
 });

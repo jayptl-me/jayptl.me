@@ -34,8 +34,16 @@ function setupScrollReveal({
     removeEventListener() {}
   });
   window.scrollTo = () => {};
-  window.requestAnimationFrame = () => 1;
-  window.cancelAnimationFrame = () => {};
+  let nextRaf = 1;
+  const pendingRafs = new Map(), allRafs = [];
+  window.requestAnimationFrame = cb => { const id=nextRaf++, entry={id,cb,ran:false,cleared:false}; pendingRafs.set(id,entry); allRafs.push(entry); return id; };
+  window.cancelAnimationFrame = id => { const entry=pendingRafs.get(id); if (entry) entry.cleared=true; pendingRafs.delete(id); };
+  function flushRafs({includeCleared=false}={}) {
+    for (const entry of includeCleared ? allRafs.filter(e=>!e.ran) : [...pendingRafs.values()]) {
+      if(entry.ran || (!includeCleared && entry.cleared)) continue;
+      entry.ran=true;pendingRafs.delete(entry.id);entry.cb(0);
+    }
+  }
   window.IntersectionObserver = class {
     observe() {}
     unobserve() {}
@@ -175,7 +183,9 @@ function setupScrollReveal({
     consentBanner,
     flushTimers,
     getActiveTimers,
-    getWindowListeners
+    getWindowListeners,
+    getActiveRafs:()=>[...pendingRafs.values()],
+    flushRafs
   };
 }
 
@@ -504,4 +514,38 @@ test('scroll-reveal: keyboard stepping, armed release on last item, and releaseT
   assert.equal(second.component.hasReleased, true);
   assert.equal(second.component._scrollLocked, false);
   assert.equal(scrollCalls, 1, 'releaseToTarget should scroll target into view after release');
+});
+
+
+test('independent: preserve native keyboard controls, modified/default-prevented keys and Tab/Escape during release', () => {
+  const {window,document,component}=setupScrollReveal();component.lastStepTime=0;
+  const host=document.createElement('div');host.innerHTML='<button id="native">Native <span>label</span></button><a href="#work" id="link">Work</a><summary id="summary">Summary</summary><div role="switch" tabindex="0" id="switch">Switch</div><div contenteditable="plaintext-only" id="edit">Edit</div>';
+  document.body.appendChild(host);
+  const targets=[...host.children,host.querySelector('span'),component.stepperDots[1],component.stepperHint].filter(Boolean);
+  for(const el of targets){const ev=dispatchKey(window,el,' ');assert.equal(ev.defaultPrevented,false,`native Space preserved for ${el.id||el.className}`);assert.equal(component.currentIndex,0);}
+  for(const key of ['Home','End','ArrowUp','ArrowDown']){const ev=new window.KeyboardEvent('keydown',{key,ctrlKey:true,bubbles:true,cancelable:true});document.body.dispatchEvent(ev);assert.equal(ev.defaultPrevented,false,`modified ${key} preserved`);assert.equal(component.currentIndex,0);}
+  const consumed=new window.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true,cancelable:true});consumed.preventDefault();document.body.dispatchEvent(consumed);assert.equal(component.currentIndex,0,'prior handler owns prevented event');
+  component._releasing=true;
+  for(const key of ['Tab','Escape','Enter','a'])assert.equal(dispatchKey(window,document.body,key).defaultPrevented,false,`${key} not a step command during release`);
+  assert.equal(dispatchKey(window,document.body,'ArrowDown').defaultPrevented,true,'owned key still held during release');
+  component.destroy();
+});
+
+test('independent: queued scroll RAF and direction timeout are owned and cleared on destroy', () => {
+  const x=setupScrollReveal();x.flushTimers();x.flushRafs();
+  Object.defineProperty(x.window,'scrollY',{value:200,writable:true,configurable:true});x.component.hasScrolledAway=true;
+  x.window.dispatchEvent(new x.window.Event('scroll'));assert.ok(x.getActiveRafs().length>0,'actual scroll RAF queued');x.flushRafs();
+  assert.ok(x.getActiveTimers().some(t=>t.ms===150),'actual scroll-direction timer queued');
+  x.window.scrollY=210;x.window.dispatchEvent(new x.window.Event('scroll'));assert.ok(x.getActiveRafs().length>0,'next scroll RAF queued');
+  x.component.destroy();assert.equal(x.getActiveRafs().length,0,'destroy clears queued scroll RAF');assert.equal(x.getActiveTimers().filter(t=>t.ms===150).length,0,'destroy clears direction timer');
+  assert.doesNotThrow(()=>{x.flushRafs({includeCleared:true});x.flushTimers({includeCleared:true});},'callbacks already dequeued cannot access destroyed container');
+});
+
+test('independent: hide-item timeout and stepper fade frame cannot mutate destroyed DOM',()=>{
+  const x=setupScrollReveal();x.flushTimers();x.flushRafs();const item=x.component.items[0],stepper=x.component.stepperWrapper;
+  x.component.hideItem(item);assert.ok(x.getActiveTimers().some(t=>t.ms===400),'deferred item hide exists');
+  x.component.showStepper(true);assert.ok(x.getActiveRafs().length>0,'stepper fade queued');x.component.destroy();
+  const oldItem=item.outerHTML,oldStepper=stepper.outerHTML;
+  assert.equal(x.getActiveTimers().filter(t=>t.ms===400).length,0,'hide timer cleared');assert.equal(x.getActiveRafs().length,0,'fade frame cleared');
+  x.flushTimers({includeCleared:true});x.flushRafs({includeCleared:true});assert.equal(item.outerHTML,oldItem);assert.equal(stepper.outerHTML,oldStepper);
 });

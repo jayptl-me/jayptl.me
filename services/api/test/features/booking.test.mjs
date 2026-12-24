@@ -960,3 +960,32 @@ test('candidates and openSlots maintain exact parity across DST spring-forward, 
   assert.deepEqual(candidates(emptyRules, Date.parse('2026-09-28T00:00:00Z'), Date.parse('2026-10-05T00:00:00Z')), []);
   assert.deepEqual(candidates({ ...emptyRules, hours: [] }, Date.parse('2026-09-28T00:00:00Z'), Date.parse('2026-10-05T00:00:00Z')), []);
 });
+
+
+test('a second app immediately observes shared booking and cancel without time-window cache staleness or guest fields', async () => {
+  const a = await boot();
+  const b = await boot({ redis: a.redis, google: a.google });
+  try {
+    const path = '/v1/slots?from=2026-09-28&to=2026-09-29';
+    const before = await b.call('GET', path);
+    const slot = before.body.slots[0];
+    const booked = await a.call('POST', '/v1/book', {
+      body: { name: 'Synthetic', email: 'synthetic@example.com', note: 'private', slot, company: '', elapsed: 5000 }
+    });
+    assert.equal(booked.status, 200);
+    const commands = [];
+    const pipeline = a.redis.pipeline;
+    a.redis.pipeline = async (args) => { commands.push(...args); return pipeline(args); };
+    const after = await b.call('GET', path);
+    assert.equal(after.status, 200);
+    assert.ok(!after.body.slots.includes(slot), 'second app sees shared booking with its calendar cache already warm');
+    assert.ok(commands.some(args => args[0] === 'HMGET' && args.slice(2).join(',') === 'start,end'));
+    assert.ok(!commands.some(args => args[0] === 'HGETALL'), 'availability read never fetches guest fields');
+    const cancel = await a.call('POST', '/v1/cancel', { body: { token: booked.body.cancelToken } });
+    assert.equal(cancel.status, 200);
+    assert.deepEqual((await b.call('GET', path)).body, before.body, 'second app sees cancellation and same untouched slot output');
+  } finally {
+    await a.close();
+    await b.close();
+  }
+});

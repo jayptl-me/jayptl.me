@@ -18,7 +18,18 @@ if (!fs.existsSync(dist)) {
 }
 assert.ok(fs.existsSync(dist), 'dist/ must exist (run the build first)');
 
-const { createApp } = require('../scripts/server.js');
+const {
+  createApp,
+  ROUTES,
+  MD_ROUTES,
+  PERMANENT_REDIRECTS,
+  getCanonicalRedirect
+} = require('../scripts/server.js');
+
+// pages/design-system.html intentionally has no .md companion.
+const MD_EXEMPT_ROUTES = new Set(['/design-system']);
+const CLEAN_HTML_ROUTES = ['/', ...Object.keys(ROUTES)];
+const CONTENT_ROUTES = CLEAN_HTML_ROUTES.filter((route) => !MD_EXEMPT_ROUTES.has(route));
 
 const server = createApp({ distDir: dist, quiet: true });
 await new Promise((resolve) => server.listen(0, resolve));
@@ -77,22 +88,45 @@ test('unsatisfiable Accept header gets 406 with a JSON explanation', async () =>
 });
 
 test('every content route negotiates to markdown', async () => {
-  for (const route of ['/about', '/resume', '/privacy', '/projects',
-    '/projects/aviz-health', '/projects/swalook', '/projects/genuinest', '/projects/vini-tini']) {
+  assert.equal(CONTENT_ROUTES.length, 16, 'expected 16 content routes with markdown twins');
+  for (const route of CONTENT_ROUTES) {
     const res = await get(route, { Accept: 'text/markdown' });
     assert.equal(res.status, 200, route);
     assert.match(res.headers.get('content-type'), /^text\/markdown/, route);
+    assert.ok((res.headers.get('vary') || '').includes('Accept'), `${route} Vary must include Accept`);
     const body = await res.text();
     assert.ok(body.startsWith('# '), `${route} markdown has H1`);
   }
 });
 
 test('direct .md URLs are served with text/markdown', async () => {
-  for (const p of ['/index.md', '/about.md', '/resume.md', '/projects.md', '/projects/aviz-health.md']) {
+  const mdRoutes = Object.keys(MD_ROUTES);
+  assert.equal(mdRoutes.length, 16, 'expected 16 direct .md routes');
+  for (const p of mdRoutes) {
     const res = await get(p);
     assert.equal(res.status, 200, p);
     assert.match(res.headers.get('content-type'), /^text\/markdown/, p);
+    const body = await res.text();
+    assert.ok(body.startsWith('# '), `${p} markdown has H1`);
   }
+});
+
+test('malformed Accept q-value returns 406 while valid q-value negotiates to markdown', async () => {
+  const malformed = await get('/about', { Accept: 'text/markdown;q=abc' });
+  assert.equal(malformed.status, 406);
+  assert.match(malformed.headers.get('content-type'), /^application\/json/);
+  assert.equal((await malformed.json()).error.code, 'NOT_ACCEPTABLE');
+
+  // Negative control: valid q=0.8 must not be zeroed out
+  const valid = await get('/about', { Accept: 'text/markdown;q=0.8' });
+  assert.equal(valid.status, 200);
+  assert.match(valid.headers.get('content-type'), /^text\/markdown/);
+
+  // One invalid range may not invalidate a valid sibling.
+  const mixed = await get('/about', { Accept: 'text/markdown;q=abc, text/html;q=0.7' });
+  assert.equal(mixed.status, 200);
+  assert.match(mixed.headers.get('content-type'), /^text\/html/);
+  await mixed.body.cancel();
 });
 
 /* ---------------------------- JSON errors ------------------------------- */
@@ -213,16 +247,23 @@ test('HSTS is set for HTTPS requests and absent for plain HTTP', async () => {
   assert.equal(httpRes.headers.get('strict-transport-security'), null);
 });
 
-test('clean URLs and legacy redirects still route correctly', async () => {
-  for (const [route, marker] of [
-    ['/projects', 'Every suit'],
-    ['/about', 'Jay Patel'],
-    ['/privacy', 'Privacy Policy'],
-    ['/design-system', '']
-  ]) {
+test('clean URLs serve HTML for all 17 routes in ROUTES plus root', async () => {
+  const markers = {
+    '/projects': 'Every suit',
+    '/about': 'Jay Patel',
+    '/privacy': 'Privacy Policy'
+  };
+  assert.equal(CLEAN_HTML_ROUTES.length, 17, 'expected / plus 16 ROUTES entries');
+  for (const route of CLEAN_HTML_ROUTES) {
     const res = await get(route, { Accept: 'text/html' });
     assert.equal(res.status, 200, route);
-    if (marker) assert.ok((await res.text()).includes(marker), route);
+    assert.match(res.headers.get('content-type'), /^text\/html/, route);
+    assert.ok((res.headers.get('vary') || '').includes('Accept'), `${route} Vary must include Accept`);
+    const body = await res.text();
+    assert.match(body, /<!DOCTYPE html>/i, `${route} must return an HTML document`);
+    if (markers[route]) {
+      assert.ok(body.includes(markers[route]), route);
+    }
   }
 });
 
@@ -346,36 +387,83 @@ test('legacy path 301 redirects include security headers and HSTS over HTTPS', a
 });
 
 test('legacy .html and direct /pages/ paths 301-redirect to clean canonical URLs', async () => {
-  const redirects = [
-    ['/index.html', '/'],
-    ['/about.html', '/about'],
-    ['/resume.html', '/resume'],
-    ['/privacy.html', '/privacy'],
-    ['/design-system.html', '/design-system'],
-    ['/projects.html', '/projects'],
-    ['/pages/about.html', '/about'],
-    ['/pages/about', '/about'],
-    ['/pages/resume.html', '/resume'],
-    ['/pages/privacy.html', '/privacy'],
-    ['/pages/design-system.html', '/design-system'],
-    ['/pages/projects/index.html', '/projects'],
-    ['/pages/projects.html', '/projects'],
-    ['/pages/projects', '/projects'],
-    ['/pages/projects/aviz-health.html', '/projects/aviz-health'],
-    ['/pages/projects/swalook.html', '/projects/swalook'],
-    ['/pages/projects/genuinest.html', '/projects/genuinest'],
-    ['/pages/projects/vini-tini.html', '/projects/vini-tini'],
-    ['/pages/about.md', '/about.md'],
-    ['/pages/resume.md', '/resume.md'],
-    ['/pages/projects/index.md', '/projects.md'],
-    ['/pages/projects/aviz-health.md', '/projects/aviz-health.md']
-  ];
+  const { SECURITY_HEADERS } = require('../scripts/security-headers.js');
+  const redirects = Object.entries(PERMANENT_REDIRECTS);
+  assert.equal(redirects.length, 62, 'expected all 62 PERMANENT_REDIRECTS entries');
 
   for (const [source, destination] of redirects) {
     const res = await get(source);
     assert.equal(res.status, 301, `${source} must return 301`);
     assert.equal(res.headers.get('location'), destination, `${source} location header must be ${destination}`);
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+      if (name === 'Strict-Transport-Security') continue;
+      assert.equal(res.headers.get(name), value, `${source} missing/mismatched ${name}`);
+    }
   }
+});
+
+test('generic /pages/ fallback redirects unlisted index paths and rejects unknown paths', async () => {
+  assert.equal(getCanonicalRedirect('/pages/index.html'), '/');
+  assert.equal(getCanonicalRedirect('/pages/about/index.html'), '/about');
+  assert.equal(getCanonicalRedirect('/pages/nonexistent.html'), null);
+
+  for (const [source, destination] of [
+    ['/pages/index.html', '/'],
+    ['/pages/about/index.html', '/about'],
+    ['/pages/about/index.html?ref=legacy', '/about?ref=legacy']
+  ]) {
+    const res = await get(source);
+    assert.equal(res.status, 301, `${source} must 301-redirect`);
+    assert.equal(res.headers.get('location'), destination, `${source} must redirect to ${destination}`);
+  }
+
+  // Negative control: unknown /pages/ path returns 404 with no Location header
+  const missing = await get('/pages/nonexistent.html');
+  assert.equal(missing.status, 404);
+  assert.equal(missing.headers.get('location'), null);
+});
+
+test('resume PDFs are served at /resumes/<track>.pdf and /assets/resumes/<track>.pdf with canonical and noindex headers', async () => {
+  const resumesDir = path.join(dist, 'assets', 'resumes');
+  const pdfFiles = fs.readdirSync(resumesDir).filter((name) => name.endsWith('.pdf')).sort();
+  assert.equal(pdfFiles.length, 7, 'expected 7 resume PDF files in dist/assets/resumes/');
+
+  for (const file of pdfFiles) {
+    for (const urlPath of [`/resumes/${file}`, `/assets/resumes/${file}`]) {
+      const res = await get(urlPath);
+      assert.equal(res.status, 200, urlPath);
+      assert.equal(res.headers.get('content-type'), 'application/pdf', urlPath);
+      assert.equal(res.headers.get('link'), '<https://jayptl.me/resume>; rel="canonical"', urlPath);
+      assert.equal(res.headers.get('x-robots-tag'), 'noindex', urlPath);
+      assert.equal(res.headers.get('cache-control'), 'public, max-age=3600, must-revalidate', urlPath);
+
+      const bytes = Buffer.from(await res.arrayBuffer());
+      assert.equal(bytes.subarray(0, 5).toString('ascii'), '%PDF-', `${urlPath} must start with %PDF-`);
+    }
+  }
+
+  // Negative: a missing PDF is not an indexable attachment.
+  for (const badPath of ['/resumes/nonexistent.pdf', '/resumes/resume.json']) {
+    const res = await get(badPath);
+    assert.equal(res.status, 404, `${badPath} must return 404`);
+    assert.equal(res.headers.get('x-robots-tag'), null, `${badPath} must not set X-Robots-Tag`);
+    assert.equal(res.headers.get('link'), null, `${badPath} must not set a PDF canonical`);
+  }
+
+  // A real, positively served non-PDF file under the same assets prefix must
+  // not acquire the PDF-only headers. A 404 would bypass serveFile entirely.
+  const jsonAsset = await get('/assets/resumes/resume.json');
+  assert.equal(jsonAsset.status, 200);
+  assert.match(jsonAsset.headers.get('content-type'), /^application\/json/);
+  const jsonBytes = Buffer.from(await jsonAsset.arrayBuffer());
+  assert.deepEqual(jsonBytes, fs.readFileSync(path.join(resumesDir, 'resume.json')));
+  assert.equal(jsonAsset.headers.get('x-robots-tag'), null);
+  assert.equal(jsonAsset.headers.get('link'), null);
+
+  // Negative control: canonical HTML /resume page must not carry X-Robots-Tag
+  const resumePage = await get('/resume', { Accept: 'text/html' });
+  assert.equal(resumePage.status, 200);
+  assert.equal(resumePage.headers.get('x-robots-tag'), null);
 });
 
 test('legacy redirects preserve query strings', async () => {
@@ -520,4 +608,176 @@ test('preview server rejects null bytes, control characters, and malformed perce
   } finally {
     await new Promise((resolve) => previewServer.close(resolve));
   }
+});
+/* ------------------------ route-table drift guard ----------------------- */
+
+const ERROR_PAGE_FILES = new Set(['pages/404.html', 'pages/500.html']);
+
+function listDistPageFiles(distDir) {
+  const pagesRoot = path.join(distDir, 'pages');
+  const results = [];
+
+  function walk(dir) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+      } else if (entry.isFile() && entry.name.endsWith('.html')) {
+        const rel = path.relative(distDir, fullPath).split(path.sep).join('/');
+        if (!ERROR_PAGE_FILES.has(rel)) {
+          results.push(rel);
+        }
+      }
+    }
+  }
+
+  walk(pagesRoot);
+  return results.sort();
+}
+
+function pageFileToCleanRoute(pageFile) {
+  const withoutPrefix = pageFile.replace(/^pages\//, '/');
+  return withoutPrefix.replace(/\/index\.html$/, '').replace(/\.html$/, '') || '/';
+}
+
+function auditRouteTables({
+  pageFiles,
+  routes,
+  mdRoutes,
+  permanentRedirects,
+  mdExemptRoutes = MD_EXEMPT_ROUTES
+}) {
+  const issues = [];
+  const pageFileSet = new Set(pageFiles);
+
+  // 1. Every HTML file in dist/pages/ (excluding 404.html, 500.html) must be in ROUTES
+  for (const pageFile of pageFiles) {
+    const expectedTarget = '/' + pageFile;
+    const cleanRoute = pageFileToCleanRoute(pageFile);
+    if (routes[cleanRoute] !== expectedTarget) {
+      issues.push(`unregistered page: ${pageFile} (expected ROUTES['${cleanRoute}'] = '${expectedTarget}')`);
+    }
+  }
+
+  // 2. Every ROUTES entry must point to a built page, have a /pages/ redirect,
+  //    and (unless exempt) have a matching MD_ROUTES entry
+  if (mdRoutes['/index.md'] !== '/index.md') {
+    issues.push("missing MD_ROUTES entry for /: expected MD_ROUTES['/index.md'] = '/index.md'");
+  }
+  for (const [cleanRoute, targetFile] of Object.entries(routes)) {
+    const relFile = targetFile.replace(/^\//, '');
+    if (!pageFileSet.has(relFile)) {
+      issues.push(`stale ROUTES entry: ${cleanRoute} -> ${targetFile} not found in dist/pages/`);
+    }
+    if (permanentRedirects[targetFile] !== cleanRoute) {
+      issues.push(`missing PERMANENT_REDIRECTS entry: ${targetFile} -> ${cleanRoute}`);
+    }
+    if (!mdExemptRoutes.has(cleanRoute)) {
+      const mdRoute = `${cleanRoute}.md`;
+      const expectedMdFile = targetFile.replace(/\.html$/, '.md');
+      if (mdRoutes[mdRoute] !== expectedMdFile) {
+        issues.push(`missing MD_ROUTES entry for ${cleanRoute}: expected MD_ROUTES['${mdRoute}'] = '${expectedMdFile}'`);
+      }
+    }
+  }
+
+  // 3. Reject orphan Markdown aliases, including ones pointing at existing
+  // content but masquerading as a clean route.
+  for (const [source, destination] of Object.entries(mdRoutes)) {
+    if (source === '/index.md' && destination === '/index.md') continue;
+    const cleanRoute = source.endsWith('.md') ? source.slice(0, -3) : null;
+    const target = cleanRoute && routes[cleanRoute];
+    if (!target || mdExemptRoutes.has(cleanRoute) || destination !== target.replace(/\.html$/, '.md')) {
+      issues.push(`orphan MD_ROUTES entry: ${source} -> ${destination}`);
+    }
+  }
+
+  // 4. Redirects may not shadow a canonical route (including Markdown).
+  for (const [source, destination] of Object.entries(permanentRedirects)) {
+    if (source === '/' || Object.hasOwn(routes, source) || Object.hasOwn(mdRoutes, source)) {
+      issues.push(`redirect shadows canonical route: ${source} -> ${destination}`);
+    }
+    const known = destination === '/' || Boolean(routes[destination]) || Boolean(mdRoutes[destination]);
+    if (!known) {
+      issues.push(`redirect points to unknown target: ${source} -> ${destination}`);
+    }
+  }
+
+  return issues;
+}
+
+test('route-completeness guard: dist/pages/ HTML files match ROUTES, MD_ROUTES, and PERMANENT_REDIRECTS', () => {
+  const pageFiles = listDistPageFiles(dist);
+  assert.equal(pageFiles.length, Object.keys(ROUTES).length, 'built page count should match ROUTES');
+  const issues = auditRouteTables({
+    pageFiles,
+    routes: ROUTES,
+    mdRoutes: MD_ROUTES,
+    permanentRedirects: PERMANENT_REDIRECTS
+  });
+  assert.deepEqual(issues, []);
+});
+
+test('route-completeness guard negative control: flags unregistered pages, missing MD_ROUTES, and unknown redirect targets', () => {
+  const realPageFiles = listDistPageFiles(dist);
+
+  // 1. Synthetic unregistered page
+  const orphanIssues = auditRouteTables({
+    pageFiles: [...realPageFiles, 'pages/orphan.html'],
+    routes: ROUTES,
+    mdRoutes: MD_ROUTES,
+    permanentRedirects: PERMANENT_REDIRECTS
+  });
+  assert.ok(
+    orphanIssues.some((msg) => msg.includes('pages/orphan.html')),
+    `expected orphan page to be flagged, got: ${JSON.stringify(orphanIssues)}`
+  );
+
+  // 2. Route missing from MD_ROUTES
+  const incompleteMdRoutes = { ...MD_ROUTES };
+  delete incompleteMdRoutes['/about.md'];
+  const missingMdIssues = auditRouteTables({
+    pageFiles: realPageFiles,
+    routes: ROUTES,
+    mdRoutes: incompleteMdRoutes,
+    permanentRedirects: PERMANENT_REDIRECTS
+  });
+  assert.ok(
+    missingMdIssues.some((msg) => msg.includes('/about.md')),
+    `expected missing MD_ROUTES entry to be flagged, got: ${JSON.stringify(missingMdIssues)}`
+  );
+
+  // 3. Redirect pointing to an unknown target
+  const badRedirects = {
+    ...PERMANENT_REDIRECTS,
+    '/legacy-ghost.html': '/does-not-exist'
+  };
+  const badRedirectIssues = auditRouteTables({
+    pageFiles: realPageFiles,
+    routes: ROUTES,
+    mdRoutes: MD_ROUTES,
+    permanentRedirects: badRedirects
+  });
+  assert.ok(
+    badRedirectIssues.some((msg) => msg.includes('/legacy-ghost.html') && msg.includes('/does-not-exist')),
+    `expected unknown redirect target to be flagged, got: ${JSON.stringify(badRedirectIssues)}`
+  );
+});
+
+
+
+
+// Use otherwise valid destinations so missing-target checks cannot accidentally
+// satisfy these controls when the relevant guard is removed.
+test('route-completeness guard flags redirect sources shadowing canonical routes and orphan Markdown aliases', () => {
+  const fixtures = {
+    pageFiles: listDistPageFiles(dist),
+    routes: ROUTES,
+    mdRoutes: { ...MD_ROUTES, '/ghost.md': '/pages/about.md' },
+    permanentRedirects: { ...PERMANENT_REDIRECTS, '/about': '/resume', '/book.md': '/resume.md' }
+  };
+  const issues = auditRouteTables(fixtures);
+  assert.ok(issues.includes('orphan MD_ROUTES entry: /ghost.md -> /pages/about.md'));
+  assert.ok(issues.includes('redirect shadows canonical route: /about -> /resume'));
+  assert.ok(issues.includes('redirect shadows canonical route: /book.md -> /resume.md'));
 });

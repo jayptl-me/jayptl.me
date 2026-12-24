@@ -115,18 +115,11 @@ async function minifyCSS() {
       
       const result = await postcss([
         cssnano({
-          preset: ['default', {
-            discardComments: { removeAll: true },
-            normalizeWhitespace: true,
-            colormin: true,
-            minifyFontValues: true,
-            minifySelectors: true,
-            /* Keep "@media (" spaced: minified params print "@media(",
-               which is valid CSS but the test browser (happy-dom 21,
-               latest) drops the whole rule, so every phone rule reads
-               as its desktop value. Costs a couple of bytes per query. */
-            minifyParams: false
-          }]
+          /* Keep "@media (" spaced: happy-dom 21 otherwise drops the whole
+             phone rule when compact "@media(" is emitted. cssnano 10 uses
+             disable/options rather than the removed array preset. */
+          disable: ['minifyParams'],
+          options: { discardComments: { removeAll: true } }
         })
       ]).process(original, { from: file, to: file });
       

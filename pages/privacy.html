@@ -396,9 +396,12 @@
                         <span>Privacy Settings</span>
                     </button>
 
-                    <button id="clearDataBtn" class="pill-btn pill-btn--outline" type="button" data-hold-confirm>
-                        <span>Hold to clear all data</span>
-                    </button>
+                    <div class="privacy-clear-group" data-confirm-group>
+                        <button id="clearDataBtn" class="pill-btn pill-btn--outline" type="button" data-hold-confirm data-confirm-label="Yes, clear data">
+                            <span>Clear all data</span>
+                        </button>
+                        <button class="pill-btn pill-btn--quiet" type="button" data-confirm-disarm>Keep my data</button>
+                    </div>
 
                     <a href="/" class="pill-btn pill-btn--outline">
                         <span>Back to Portfolio</span>

@@ -1,30 +1,125 @@
 // Keyboard users can see where they are: every control a visitor can tab to
-// shows the pill ring (2px solid accent, 3px offset). The sound toggle, the
-// theme toggle and the deck search had none (audit 2026-11-07).
+// shows a solid --sf-accent focus ring (2px solid var(--sf-accent)).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Window } from 'happy-dom';
+import postcss from 'postcss';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const css = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
-// The declarations of every rule whose selector list contains `selector`.
-function rulesFor(text, selector) {
+// Recursively collect all .css files under a directory, returning posix-style relative paths.
+function listCssFiles(dir) {
   const out = [];
-  const re = /([^{}]+)\{([^{}]*)\}/g;
-  let m;
-  while ((m = re.exec(text))) {
-    if (m[1].split(',').map((s) => s.trim()).includes(selector)) out.push(m[2]);
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      out.push(...listCssFiles(full));
+    } else if (entry.isFile() && entry.name.endsWith('.css')) {
+      out.push(path.relative(root, full).split(path.sep).join('/'));
+    }
   }
+  return out.sort();
+}
+
+// Extract leaf CSS rules as { selectors: string[], decls: string }.
+function parseRules(text) {
+  const out = [];
+  postcss.parse(text).walkRules((rule) => {
+    out.push({
+      selectors: rule.selectors,
+      decls: rule.nodes.map((node) => node.toString()).join(';'),
+      declarations: rule.nodes.filter(node => node.type === 'decl'),
+    });
+  });
   return out;
 }
 
-export function ringed(text, selector) {
-  const decls = rulesFor(text, selector).join(';');
-  return /outline\s*:\s*2px solid var\(--sf-accent\)/.test(decls) && /outline-offset\s*:\s*3px/.test(decls);
+// The declarations of every rule whose selector list contains `selector`.
+function rulesFor(text, selector) {
+  return parseRules(text)
+    .filter((r) => r.selectors.includes(selector))
+    .map((r) => r.decls);
+}
+
+// Evaluate the effective outline declaration at equal selector specificity.
+// Each shorthand resets its three longhands; importance wins before order.
+// Unknown shorthand values fail closed rather than proving a visible ring.
+function outlineState(declarations) {
+  const state = new Map();
+  function put(prop, value, important) {
+    if (!state.get(prop)?.important || important) state.set(prop, { value, important });
+  }
+  for (const decl of declarations) {
+    const prop = decl.prop.toLowerCase();
+    const value = decl.value.trim().replace(/\s+/g, ' ');
+    if (prop === 'outline') {
+      const compliant = value.match(/^([2-9](?:\.\d+)?px) solid var\(--sf-accent\)$/i);
+      put('outline-width', compliant?.[1] ?? '', decl.important);
+      put('outline-style', compliant ? 'solid' : '', decl.important);
+      put('outline-color', compliant ? 'var(--sf-accent)' : '', decl.important);
+    } else if (['outline-width', 'outline-style', 'outline-color', 'outline-offset'].includes(prop)) {
+      put(prop, value, decl.important);
+    }
+  }
+  return prop => state.get(prop)?.value;
+}
+function compliantOutline(get) {
+  return /^[2-9](?:\.\d+)?px$/i.test(get('outline-width') || '') &&
+    get('outline-style') === 'solid' && get('outline-color') === 'var(--sf-accent)';
+}
+export function ringed(text, selector, offset = '3px') {
+  const get = outlineState(parseRules(text).filter(r => r.selectors.includes(selector)).flatMap(r => r.declarations));
+  return compliantOutline(get) && get('outline-width') === '2px' && get('outline-offset') === offset;
+}
+function removesOutline(decl) {
+  const prop = decl.prop.toLowerCase();
+  const value = decl.value.trim();
+  return ((prop === 'outline' || prop === 'outline-width') && /^(?:none|0(?:\.0+)?(?:px)?)(?:\s|$)/i.test(value)) ||
+    ((prop === 'outline-style') && /^(none|hidden)$/i.test(value)) ||
+    ((prop === 'outline-color') && /^transparent$/i.test(value));
+}
+
+// True when a selector actively targets :focus or :focus-visible (and is NOT
+// merely :not(:focus) or mouse-only :focus:not(:focus-visible)).
+function targetsKeyboardFocus(selector) {
+  const stripped = selector
+    .replace(/:focus:not\(:focus-visible\)|:not\(:focus-visible\):focus/g, '')
+    .replace(/:not\([^)]*:focus[^)]*\)/g, '');
+  return /:focus(?:-visible)?(?![-\w])/.test(stripped);
+}
+
+// Container-delegated focus rings: inner link suppresses its own outline only
+// because its enclosing container paints `outline: 2px solid var(--sf-accent)`
+// on :focus-within. Each entry is verified against the stylesheet itself.
+const DELEGATED_FOCUS_PARENTS = new Map([
+  ['css/pages/projects.css::.case-card-link:focus-visible', '.case-card:focus-within'],
+]);
+
+export function findOutlineViolations(text, fileRel = '<inline>') {
+  const rules = parseRules(text);
+  const violations = [];
+
+  for (const rule of rules) {
+    if (!rule.declarations.some(removesOutline)) continue;
+    for (const sel of rule.selectors) {
+      if (!targetsKeyboardFocus(sel)) continue;
+
+      // Allow an intermediate removal only when the final effective outline
+      // in this declaration block is actually a compliant visible ring.
+      if (compliantOutline(outlineState(rule.declarations))) continue;
+
+      // Check for a verified container-delegated :focus-within solid ring.
+      const delegatedParent = DELEGATED_FOCUS_PARENTS.get(`${fileRel}::${sel}`);
+      if (delegatedParent && ringed(text, delegatedParent)) continue;
+
+      violations.push(`${fileRel} ${sel}`);
+    }
+  }
+  return violations;
 }
 
 const CASES = [
@@ -32,11 +127,98 @@ const CASES = [
   ['css/components/theme-toggle.css', '.theme-toggle:focus-visible'],
   ['css/components/command-deck.css', '.deck-search:focus-within'],
   ['css/pages/case-study.css', '.case-body pre:focus-visible'],
+  ['css/components/navbar.css', '.nav-identity:focus-visible'],
+  ['css/components/navbar.css', '.nav-rail-link:focus-visible'],
+  ['css/components/navbar.css', '.nav-cta-btn:focus-visible'],
+  ['css/components/navbar.css', '.nav-toggle:focus-visible'],
+  ['css/components/navbar.css', '.mobile-rail-link:focus-visible'],
 ];
 
-test('focus: the sound toggle, theme toggle, deck search and case-study code blocks show the pill ring', () => {
+const UNIFIED_3PX_CASES = [
+  ['css/components/navbar.css', '.nav-identity:focus-visible'],
+  ['css/components/navbar.css', '.nav-rail-link:focus-visible'],
+  ['css/components/navbar.css', '.nav-cta-btn:focus-visible'],
+  ['css/components/navbar.css', '.nav-toggle:focus-visible'],
+  ['css/components/navbar.css', '.mobile-rail-link:focus-visible'],
+  ['css/components/scroll-reveal.css', '.stepper-dot:focus-visible'],
+  ['css/components/scroll-reveal.css', '.stepper-dot.active:focus-visible'],
+  ['css/components/consent-banner.css', '.consent-btn-accept:focus-visible'],
+  ['css/components/consent-banner.css', '.consent-btn-decline:focus-visible'],
+  ['css/components/consent-banner.css', '.consent-btn-settings:focus-visible'],
+  ['css/components/consent-banner.css', '.consent-banner-close:focus-visible'],
+  ['css/components/consent-banner.css', '.consent-settings-toggle:focus-visible'],
+  ['css/components/consent-banner.css', '.consent-settings-dialog-close:focus-visible'],
+];
+
+const RETIRED_FORM_FOCUS_SELECTORS = [
+  '.form-input:focus-visible',
+  '.form-textarea:focus-visible',
+  '.form-select:focus-visible',
+  '.form-input-glass:focus-visible',
+  '.form-textarea-glass:focus-visible',
+  '.form-select-glass:focus-visible',
+  '.checkbox input:focus-visible~.checkbox-mark',
+  '.radio input:focus-visible~.radio-mark',
+  '.toggle input:focus-visible~.toggle-track',
+];
+
+test('focus: the sound toggle, theme toggle, deck search, navbar controls and case-study code blocks show the pill ring', () => {
   const missing = CASES.filter(([f, sel]) => !ringed(css(f), sel)).map(([f, sel]) => `${f} ${sel}`);
   assert.deepEqual(missing, []);
+});
+
+test('focus: navbar, stepper, and consent controls show the unified --sf-accent ring', () => {
+  const missing = UNIFIED_3PX_CASES
+    .filter(([f, sel]) => !ringed(css(f), sel, '3px'))
+    .map(([f, sel]) => `${f} ${sel}`);
+  assert.deepEqual(missing, []);
+});
+
+// PR #53 removes the unused generic form stylesheet. Its selectors never
+// mount on the delivered pages; actual booking and consent controls have
+// their own styles. Test the retired path cannot return unseen, and retain
+// the same nine generic-selector positive/negative controls as fixtures.
+const retiredFormClasses = new Set((
+  'form-group form-row form-label form-label-required form-hint form-input form-textarea form-select ' +
+  'form-input-glass form-textarea-glass form-select-glass form-select-wrapper checkbox checkbox-mark checkbox-label ' +
+  'radio radio-mark radio-label toggle toggle-track toggle-thumb toggle-label form-input-sm form-select-sm ' +
+  'form-input-lg form-select-lg form-input-error form-textarea-error form-select-error form-error-message ' +
+  'form-input-success form-textarea-success form-select-success form-input-wrapper form-input-icon form-check form-check-input form-check-label'
+).split(' '));
+
+function retiredFormMarkup(text) {
+  const hits = [];
+  for (const m of text.matchAll(/(?:\bclass|\bclassName)\s*=\s*["'`]([^"'`]+)["'`]/g)) {
+    for (const token of m[1].split(/\s+/)) if (retiredFormClasses.has(token)) hits.push(token);
+  }
+  return hits;
+}
+
+function shippedFiles(dir, extension) {
+  const result = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) result.push(...shippedFiles(full, extension));
+    else if (entry.isFile() && entry.name.endsWith(extension)) result.push(full);
+  }
+  return result;
+}
+
+test('focus: retired generic forms stay absent; their old focus selectors still exercise the detector', () => {
+  assert.equal(fs.existsSync(path.join(root, 'css/components/forms.css')), false);
+  assert.doesNotMatch(css('css/main.css'), /components\/forms\.css/);
+  const delivered = [path.join(root, 'index.html'), ...shippedFiles(path.join(root, 'pages'), '.html'), ...shippedFiles(path.join(root, 'js'), '.js')];
+  const offenders = delivered.flatMap(f => retiredFormMarkup(fs.readFileSync(f, 'utf8')).map(c => path.relative(root, f) + ' ' + c));
+  assert.deepEqual(offenders, []);
+  assert.deepEqual(retiredFormMarkup('<input class="form-input">'), ['form-input']);
+  assert.deepEqual(retiredFormMarkup('<input class="booking-field">'), []);
+  for (const selector of RETIRED_FORM_FOCUS_SELECTORS) {
+    const valid = selector + ' { outline: 2px solid var(--sf-accent); outline-offset: 2px; }';
+    const invalid = selector + ' { outline: none; }';
+    assert.equal(ringed(valid, selector, '2px'), true);
+    assert.equal(ringed(invalid, selector, '2px'), false);
+    assert.equal(findOutlineViolations(invalid, '<retired-form-fixture>').length, 1);
+  }
 });
 
 test('focus: no keyboard focus state removes the outline without a ring', () => {
@@ -44,9 +226,83 @@ test('focus: no keyboard focus state removes the outline without a ring', () => 
   assert.deepEqual(bad.map(([f, s]) => `${f} ${s}`), []);
 });
 
+test('focus: no stylesheet under css/ suppresses outline on :focus or :focus-visible without a compliant ring', () => {
+  const files = listCssFiles(path.join(root, 'css'));
+  assert.ok(files.length > 0, 'expected stylesheets under css/');
+  const violations = files.flatMap((rel) => findOutlineViolations(css(rel), rel));
+  assert.deepEqual(violations, []);
+});
+
+test('focus: scroll-reveal.css does not strip outlines on .glass-nav focus selectors', () => {
+  const text = css('css/components/scroll-reveal.css');
+  const re = /([^{}]+)\{([^{}]*)\}/g;
+  const offenders = [];
+  let m;
+  while ((m = re.exec(text))) {
+    const selectors = m[1].split(',').map((s) => s.trim());
+    const decls = m[2];
+    const hasGlassNavFocus = selectors.some((s) => s.includes('.glass-nav') && s.includes(':focus'));
+    if (hasGlassNavFocus && /outline\s*:\s*(none|0)\b/.test(decls)) {
+      offenders.push(selectors.join(', '));
+    }
+  }
+  assert.deepEqual(offenders, []);
+});
+
+test('focus: navbar.css delegates #themeToggle focus ring to theme-toggle.css', () => {
+  const text = css('css/components/navbar.css');
+  assert.deepEqual(rulesFor(text, '.glass-nav .theme-toggle:focus-visible'), []);
+});
+
+test('focus: theme.css defines high-contrast dark-mode --theme-accent in both manual and OS dark themes', () => {
+  const text = css('css/base/theme.css');
+  const darkManual = /html\[data-theme="dark"\]\s*\{[^}]*--theme-accent\s*:\s*var\(--accent-300\)/.test(text);
+  const darkMedia = /@media\s*\(\s*prefers-color-scheme\s*:\s*dark\s*\)\s*\{\s*:root\s*\{[^}]*--theme-accent\s*:\s*var\(--accent-300\)/.test(text);
+  assert.equal(darkManual, true, 'html[data-theme="dark"] defines --theme-accent: var(--accent-300)');
+  assert.equal(darkMedia, true, '@media (prefers-color-scheme: dark) defines --theme-accent: var(--accent-300)');
+});
+
 test('focus, negative control: an outline:none focus rule is caught', () => {
+  assert.deepEqual(findOutlineViolations('.has-gel:is(.a, .b):focus-visible { outline: none; }', 'test.css'), ['test.css .has-gel:is(.a, .b):focus-visible']);
+  assert.deepEqual(findOutlineViolations('.x:focus { outline: none; outline: 2px solid transparent; }', 'test.css'), ['test.css .x:focus']);
+  assert.deepEqual(findOutlineViolations('.x:not(:focus-visible):focus { outline: none; }', 'test.css'), []);
   assert.equal(ringed('.x:focus-visible { transform: scale(1.08); outline: none; }', '.x:focus-visible'), false);
   assert.equal(ringed('.x:focus-visible { outline: 2px solid var(--sf-accent); outline-offset: 3px; }', '.x:focus-visible'), true);
+  const focus = body => '.x:focus-visible { ' + body + '; outline-offset: 3px; }';
+  for (const body of [
+    'outline: 2px solid var(--sf-accent); outline: none',
+    'outline: 2px solid var(--sf-accent); outline: none !important',
+    'outline: none !important; outline: 2px solid var(--sf-accent)',
+    'outline: 2px solid var(--sf-accent); outline-width: 0',
+    'outline: 2px solid var(--sf-accent); outline-style: none',
+    'outline: 2px solid var(--sf-accent); outline-color: transparent',
+  ]) {
+    assert.deepEqual(findOutlineViolations(focus(body), 'test.css'), ['test.css .x:focus-visible'], body);
+    assert.equal(ringed(focus(body), '.x:focus-visible'), false, body);
+  }
+  for (const body of [
+    'outline: none; outline: 2px solid var(--sf-accent)',
+    'outline: 2px solid var(--sf-accent) !important; outline: none',
+  ]) {
+    assert.deepEqual(findOutlineViolations(focus(body), 'test.css'), [], body);
+    assert.equal(ringed(focus(body), '.x:focus-visible'), true, body);
+  }
+  assert.equal(ringed(focus('outline: 2px solid var(--sf-accent)') + '.x:focus-visible { outline: none; }', '.x:focus-visible'), false);
+  assert.deepEqual(
+    findOutlineViolations('.btn:focus { outline: none; }', 'test.css'),
+    ['test.css .btn:focus'],
+  );
+  assert.deepEqual(
+    findOutlineViolations('.btn:focus-visible { outline: 0; box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.2); }', 'test.css'),
+    ['test.css .btn:focus-visible'],
+  );
+  assert.deepEqual(
+    findOutlineViolations(
+      '.btn:focus:not(:focus-visible) { outline: none; } .btn:focus-visible { outline: 2px solid var(--sf-accent); outline-offset: 3px; }',
+      'test.css',
+    ),
+    [],
+  );
 });
 
 test('focus: Aviz Health scrollable code block is keyboard focusable with region semantics', () => {

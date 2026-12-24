@@ -231,14 +231,6 @@
             window.scrollRevealComponent = null;
         } catch { /* noop */ }
         try {
-            if (window.scrollStack && typeof window.scrollStack.destroy === 'function') {
-                window.scrollStack.destroy();
-            }
-        } catch { /* noop */ }
-        try {
-            window.scrollStack = null;
-        } catch { /* noop */ }
-        try {
             var preloader = document.getElementById('preloader');
             if (preloader && preloader.parentNode) preloader.parentNode.removeChild(preloader);
         } catch { /* noop */ }
@@ -460,12 +452,6 @@
         } catch { /* noop */ }
         try {
             if (window.ProjectsFilter && typeof window.ProjectsFilter.init === 'function') window.ProjectsFilter.init();
-        } catch { /* noop */ }
-        try {
-            if (window.FeaturedWorkRefresh && typeof window.FeaturedWorkRefresh === 'function') window.FeaturedWorkRefresh();
-        } catch { /* noop */ }
-        try {
-            if (window.ScrollStackRefresh && typeof window.ScrollStackRefresh === 'function') window.ScrollStackRefresh();
         } catch { /* noop */ }
         try {
             var nav = document.getElementById('glassNav');

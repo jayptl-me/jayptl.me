@@ -1402,14 +1402,6 @@ class ScrollRevealComponent {
     }
 }
 
-// Grid micro-gesture for T1/T4 ground rounds: dip the persistent site grid
-// at each transition beat. Skipped under reduced motion (CSS holds full).
-window.gridDip = function () {
-    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    document.body.classList.add('grid-dip');
-    setTimeout(function () { document.body.classList.remove('grid-dip'); }, 900);
-};
-
 // Auto-initialize when DOM is ready
 document.addEventListener('DOMContentLoaded', () => {
     window.scrollRevealComponent = new ScrollRevealComponent();

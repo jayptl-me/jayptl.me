@@ -38,7 +38,6 @@ test('now playing: concurrent Steam misses coalesce into one fetch', async () =>
   let manualReads = 0;
   let allStarted;
   const started = new Promise((r) => { allStarted = r; });
-  const origCommand = t.redis.command;
   const origPipeline = t.redis.pipeline;
   t.redis.pipeline = async (list) => {
     if (list.some(args => args[0] === 'GET' && args[1] === 'play:manual') && ++manualReads === 5) allStarted();

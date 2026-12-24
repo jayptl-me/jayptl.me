@@ -243,7 +243,7 @@ html:not([data-theme="light"]) .audio-seg-btn.is-on {
         max-width: 480px;
         margin: 0 auto;
         max-height: calc(100vh - 80px);
-        max-height: calc(100dvh - 80px);
+        max-height: calc(100dvh - 80px - env(safe-area-inset-bottom));
         overflow-y: auto;
     }
 

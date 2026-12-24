@@ -41,6 +41,7 @@
         var items = [].slice.call(work.querySelectorAll('.case-card, .arch-row'));
         var readout = host.querySelector('.filter-readout');
         var empty = document.getElementById('projectsEmpty');
+        var resetBtn = empty ? empty.querySelector('[data-projects-reset]') : null;
         var sections = [].slice.call(work.querySelectorAll('.work-section'));
         var run = 0;
         var timers = [];
@@ -122,15 +123,54 @@
             }, leaving.length ? EXIT_MS : 0));
         }
 
+        function isVisible(el) {
+            var cur = el;
+            while (cur && cur.nodeType === 1) {
+                if (cur.hidden) return false;
+                if (window.getComputedStyle) {
+                    var cs = window.getComputedStyle(cur);
+                    if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+                }
+                cur = cur.parentElement;
+            }
+            return Boolean(el);
+        }
+
+        function focusFilter(allRadio) {
+            var chipBtn = host.querySelector('.rail-chip-btn');
+            if (chipBtn && isVisible(chipBtn) && chipBtn.focus) {
+                chipBtn.focus();
+            } else if (allRadio && allRadio.focus) {
+                allRadio.focus();
+            }
+        }
+
+        function onReset() {
+            var allRadio = host.querySelector('input[type="radio"][value="all"]');
+            if (!allRadio) return;
+            allRadio.checked = true;
+            var EventCtor = window.Event || Event;
+            allRadio.dispatchEvent(new EventCtor('change', { bubbles: true }));
+            focusFilter(allRadio);
+        }
+
         function onChange(e) {
             if (e.target && e.target.type === 'radio') apply(e.target.value);
         }
 
         host.addEventListener('change', onChange);
+        if (resetBtn) resetBtn.addEventListener('click', onReset);
         var start = host.querySelector('input[type="radio"]:checked');
         if (start && start.value !== 'all') apply(start.value);
         else layout();
-        return { stop: function () { host.removeEventListener('change', onChange); clearTimers(); run++; } };
+        return {
+            stop: function () {
+                host.removeEventListener('change', onChange);
+                if (resetBtn) resetBtn.removeEventListener('click', onReset);
+                clearTimers();
+                run++;
+            }
+        };
     }
 
     function unmount(host, st) {

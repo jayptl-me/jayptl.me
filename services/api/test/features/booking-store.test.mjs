@@ -75,3 +75,48 @@ test('deleteBookings removes many bookings in one Redis pipeline and skips empty
     assert.equal((redis.sets.get('bk:email:' + emailHash) || new Set()).size, 0);
   }
 });
+
+test('bookingWindowsBetween fetches start and end via HMGET, skips expired hashes, and never issues HGETALL', async () => {
+  const redis = fakeRedis();
+  const store = createStore(redis, { keepDays: 30 });
+  for (let i = 0; i < 4; i++) await store.saveBooking(booking(i), 'hash');
+  // Simulate an expired hash whose id is still present in bk:start, plus a corrupt entry.
+  redis.hashes.delete('bk:b1');
+  redis.hashes.get('bk:b2').set('start', 'not-a-number');
+
+  const commands = [];
+  const origCommand = redis.command.bind(redis);
+  const origPipeline = redis.pipeline.bind(redis);
+  redis.command = async (args) => {
+    commands.push(args);
+    return origCommand(args);
+  };
+  redis.pipeline = async (list) => {
+    commands.push(...list);
+    return origPipeline(list);
+  };
+
+  const beforeEmpty = redis.calls;
+  const empty = await store.bookingWindowsBetween(0, START - 1);
+  assert.deepEqual(empty, []);
+  assert.equal(redis.calls - beforeEmpty, 1, 'empty range skips HMGET pipeline');
+
+  commands.length = 0;
+  const before = redis.calls;
+  const windows = await store.bookingWindowsBetween(START, START + 4 * 3600000);
+  assert.equal(redis.calls - before, 2, 'one ZRANGEBYSCORE plus one HMGET pipeline');
+  assert.deepEqual(windows, [
+    { start: booking(0).start, end: booking(0).end },
+    { start: booking(3).start, end: booking(3).end }
+  ]);
+  for (const w of windows) {
+    assert.deepEqual(Object.keys(w).sort(), ['end', 'start'], 'only start and end are returned');
+  }
+  assert.equal(commands[0][0], 'ZRANGEBYSCORE');
+  const hmgets = commands.slice(1);
+  assert.equal(hmgets.length, 4);
+  for (const cmd of hmgets) {
+    assert.deepEqual([cmd[0], cmd[2], cmd[3]], ['HMGET', 'start', 'end']);
+  }
+  assert.ok(commands.every((cmd) => cmd[0] !== 'HGETALL'), 'never issues HGETALL');
+});

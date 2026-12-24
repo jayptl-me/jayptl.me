@@ -127,7 +127,7 @@ function createBooking(ctx) {
     const rules = config.booking;
     const [busy, ours] = await Promise.all([
       live ? google.busy(fromMs, toMs, rules.timeZone) : cachedBusy(),
-      store.bookingsBetween(fromMs - DAY_MS, toMs + DAY_MS)
+      store.bookingWindowsBetween(fromMs - DAY_MS, toMs + DAY_MS)
     ]);
     // Our own bookings block their slots at once, even before the
     // calendar's free/busy reflects the new event.

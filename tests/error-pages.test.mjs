@@ -45,6 +45,33 @@ export function validateErrorPageTitles(html, expectedTitle) {
   return problems;
 }
 
+// A semantic presence guard, not an SEO character-count rule. Search and
+// social services may rewrite or truncate metadata for each presentation.
+export function validateErrorPageDescriptions(html, { mirrorTwitter = false } = {}) {
+  const problems = [];
+  const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? '';
+  const tags = [...head.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<meta\b[^>]*>/gi)];
+  const describe = (attr, key) => {
+    const values = tags.map(([tag]) => Object.fromEntries(
+      [...tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)]
+        .map(([, name, quoted, single, bare]) => [name.toLowerCase(), quoted ?? single ?? bare])
+    )).filter(attributes => attributes[attr]?.toLowerCase() === key);
+    if (values.length !== 1 || !values[0].content?.trim()) {
+      problems.push(`${key}: expected exactly one nonempty description`);
+    }
+    return values.length === 1 ? values[0].content?.trim() : undefined;
+  };
+  const description = describe('name', 'description');
+  describe('property', 'og:description');
+  const twitter = describe('name', 'twitter:description');
+  // /404 intentionally has its own concise social copy. /500's newly supplied
+  // Twitter description mirrors its existing recovery description.
+  if (mirrorTwitter && description && twitter && twitter !== description) {
+    problems.push('twitter:description must mirror the existing page description');
+  }
+  return problems;
+}
+
 export function validateErrorPageMeta(html) {
   const problems = [];
   if (/rel=["']canonical["']/i.test(html)) {
@@ -97,6 +124,10 @@ export function validateErrorPageCopy(html, expectedHeadingId) {
 for (const { file, expectedTitle, expectedHeadingId } of ERROR_PAGES) {
   test(`${file}: uses "| jayptl.me" titles across title, og:title, and twitter:title`, () => {
     assert.deepEqual(validateErrorPageTitles(read(file), expectedTitle), []);
+  });
+
+  test(`${file}: has exactly one nonempty page, Open Graph, and Twitter description`, () => {
+    assert.deepEqual(validateErrorPageDescriptions(read(file), { mirrorTwitter: file === 'pages/500.html' }), []);
   });
 
   test(`${file}: omits rel="canonical" and og:url, keeps noindex, and has at most one shortcut icon`, () => {
@@ -152,4 +183,24 @@ test('error pages, negative control: homelab puns, exclamation marks, and missin
     </main>
   `;
   assert.deepEqual(validateErrorPageCopy(cleanWithCode, 'nfTitle'), []);
+});
+
+
+// Negative controls prove the semantic check cannot pass on missing, duplicate,
+// empty, or mismatched metadata; deliberately long copy is valid.
+test('error-page metadata presence guard rejects missing, duplicate and empty descriptions', () => {
+  const copy = 'A useful recovery message. '.repeat(20).trim();
+  const page = (twitterTags) => `<html><head>
+    <meta name="description" content="${copy}">
+    <meta property="og:description" content="${copy}">
+    ${twitterTags}
+  </head><body><meta name="twitter:description" content="not in head"></body></html>`;
+  const valid = `<meta content="${copy}" name="twitter:description">`;
+  assert.deepEqual(validateErrorPageDescriptions(page(valid), { mirrorTwitter: true }), []);
+  for (const invalid of ['', valid + valid, '<meta name="twitter:description" content="  ">', '<!-- ' + valid + ' -->']) {
+    assert.ok(validateErrorPageDescriptions(page(invalid)).some(problem => problem.includes('twitter:description')));
+  }
+  const distinct = page('<meta name="twitter:description" content="Separate concise social copy.">');
+  assert.deepEqual(validateErrorPageDescriptions(distinct), []);
+  assert.ok(validateErrorPageDescriptions(distinct, { mirrorTwitter: true }).some(problem => problem.includes('mirror')));
 });

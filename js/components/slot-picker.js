@@ -85,6 +85,8 @@
         var timesEl = host.querySelector('.slot-times');
         var tzEl = host.querySelector('.slot-tz');
         var form = host.querySelector('.book-form');
+        var nameInput = form.elements.name;
+        var emailInput = form.elements.email;
         var picked = host.querySelector('.book-picked');
         var status = host.querySelector('.book-status');
         var done = host.querySelector('.book-done');
@@ -106,6 +108,17 @@
 
         var statusInk = null;
 
+        function setInvalid(input, invalid) {
+            if (!input) return;
+            if (invalid) {
+                input.setAttribute('aria-invalid', 'true');
+                if (status && status.id) input.setAttribute('aria-describedby', status.id);
+            } else {
+                input.removeAttribute('aria-invalid');
+                input.removeAttribute('aria-describedby');
+            }
+        }
+
         /** Status line: words always, plus the Ink Status mark when a state is given. */
         function say(text, state) {
             if (!status) return;
@@ -122,6 +135,8 @@
             timesEl.textContent = '';
             chosen = null;
             form.hidden = true;
+            setInvalid(nameInput, false);
+            setInvalid(emailInput, false);
             var list = byDay[key] || [];
             if (!list.length) {
                 timesEl.appendChild(el('p', 'slot-empty', 'No open slots that day.'));
@@ -226,19 +241,23 @@
                 slot: chosen,
                 elapsed: Date.now() - renderedAt
             };
-            var emailInput = form.elements.email;
-            if (!payload.name || !payload.email) {
+            var missingName = !payload.name;
+            var missingEmail = !payload.email;
+            if (missingName || missingEmail) {
+                setInvalid(nameInput, missingName);
+                setInvalid(emailInput, missingEmail);
                 say('Add your name and email so the invite can reach you.');
-                (payload.name ? emailInput : form.elements.name).focus();
+                (missingName ? nameInput : emailInput).focus();
                 return;
             }
+            setInvalid(nameInput, false);
             if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(payload.email)) {
-                emailInput.setAttribute('aria-invalid', 'true');
+                setInvalid(emailInput, true);
                 say('That email does not look right. Check it and book again.');
                 emailInput.focus();
                 return;
             }
-            emailInput.removeAttribute('aria-invalid');
+            setInvalid(emailInput, false);
             if (submitting) return;
             submitting = true;
             var btn = form.querySelector('button[type="submit"]');
@@ -292,7 +311,7 @@
                     : status === 429 ? 'Too many bookings from here today. Email hello@jayptl.me instead.'
                     : status === 400 && serverMsg ? serverMsg + '.'
                     : 'That did not go through. Try again, or email hello@jayptl.me.';
-                if (code === 'email_invalid') emailInput.setAttribute('aria-invalid', 'true');
+                if (code === 'email_invalid') setInvalid(emailInput, true);
                 say(msg);
                 if (err && err.status === 409) load({ preserveStatus: true });
             });
@@ -420,10 +439,14 @@
         }
         var submitting = false;
         form.addEventListener('submit', onSubmit);
-        function onEmailInput() {
-            form.elements.email.removeAttribute('aria-invalid');
+        function onNameInput() {
+            setInvalid(nameInput, false);
         }
-        form.elements.email.addEventListener('input', onEmailInput);
+        function onEmailInput() {
+            setInvalid(emailInput, false);
+        }
+        if (nameInput) nameInput.addEventListener('input', onNameInput);
+        if (emailInput) emailInput.addEventListener('input', onEmailInput);
 
         function onHashChange(e) {
             var hash = window.location.hash || '';
@@ -449,7 +472,8 @@
             context = null;
             window.removeEventListener('hashchange', onHashChange);
             form.removeEventListener('submit', onSubmit);
-            form.elements.email.removeEventListener('input', onEmailInput);
+            if (nameInput) nameInput.removeEventListener('input', onNameInput);
+            if (emailInput) emailInput.removeEventListener('input', onEmailInput);
             freshCancelButton(null);
         } };
     }

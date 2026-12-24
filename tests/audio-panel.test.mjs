@@ -12,10 +12,11 @@ import { Window } from 'happy-dom';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const component = fs.readFileSync(path.join(root, 'js/components/audio-toggle.js'), 'utf8');
+const dialogFocusSource = fs.readFileSync(path.join(root, 'js/components/dialog-focus.js'), 'utf8');
 
 const DEFAULT_PREFS = { master: true, ambience: false, bed: false, motifs: false, level: 'low' };
 
-function setup({ theme = 'light', prefs = {}, source = component, withSoundManager = true } = {}) {
+function setup({ theme = 'light', prefs = {}, source = component, withSoundManager = true, withDialogFocus = false } = {}) {
   const window = new Window({ url: 'https://jayptl.me/' });
   const document = window.document;
   // The shipped script takes its immediate init path, as it does when deferred.
@@ -25,7 +26,12 @@ function setup({ theme = 'light', prefs = {}, source = component, withSoundManag
   document.body.innerHTML = ''
     + '<nav id="glassNav"><div class="nav-controls">'
     + '<button type="button" class="theme-toggle">Theme</button>'
-    + '</div></nav>';
+    + '</div></nav>'
+    + '<button type="button" id="outsideTarget">Outside</button>';
+
+  if (withDialogFocus) {
+    new Function('window', 'document', dialogFocusSource)(window, document);
+  }
 
   const state = Object.assign({}, DEFAULT_PREFS, prefs);
   const calls = [];
@@ -601,5 +607,121 @@ test('audio panel: volume buttons update aria-pressed when master is off and def
   assert.equal(noManager.med.getAttribute('aria-pressed'), 'false');
   assert.equal(noManager.btn.hasAttribute('aria-pressed'), false);
   assert.equal(noManager.btn.getAttribute('aria-label'), 'Sound options (off)');
+});
+
+test('audio panel: portals onto document.body while keeping #audioToggle inside #glassNav .nav-controls', (t) => {
+  const env = setup({ withDialogFocus: true });
+  t.after(() => env.window.close());
+
+  const navControls = env.document.querySelector('#glassNav .nav-controls');
+  assert.equal(env.btn.parentElement, navControls, '#audioToggle must remain inside #glassNav .nav-controls');
+  assert.equal(env.panel.parentElement, env.document.body, '#audioPanel must mount directly on document.body');
+});
+
+test('audio panel: positions from button rect on desktop and clears inline offsets at <= 860px', (t) => {
+  const env = setup({ withDialogFocus: true });
+  t.after(() => env.window.close());
+
+  let width = 1280;
+  let height = 800;
+  Object.defineProperty(env.window, 'innerWidth', { get: () => width, configurable: true });
+  Object.defineProperty(env.window, 'innerHeight', { get: () => height, configurable: true });
+  env.btn.getBoundingClientRect = () => ({ top: 16, bottom: 56, left: 1020, right: 1060, width: 40, height: 40 });
+
+  env.btn.click();
+  assert.equal(env.panel.hidden, false);
+  assert.equal(env.panel.style.top, '66px');
+  assert.equal(env.panel.style.right, '220px');
+
+  // Crossing into mobile clears inline coordinates so the CSS bottom sheet rules take over.
+  width = 600;
+  env.window.dispatchEvent(new env.window.Event('resize'));
+  assert.equal(env.panel.style.top, '');
+  assert.equal(env.panel.style.right, '');
+
+  // Returning to desktop recalculates clamped coordinates.
+  width = 1280;
+  env.window.dispatchEvent(new env.window.Event('resize'));
+  assert.equal(env.panel.style.top, '66px');
+  assert.equal(env.panel.style.right, '220px');
+});
+
+test('audio panel: integrates with DialogFocus for Tab trapping and Escape focus return', (t) => {
+  const env = setup({ prefs: { master: false }, withDialogFocus: true });
+  t.after(() => env.window.close());
+
+  env.btn.focus();
+  env.btn.click();
+  assert.equal(env.panel.hidden, false);
+  assert.equal(env.window.DialogFocus.isActive(env.panel), true);
+  assert.equal(env.document.activeElement, env.master);
+
+  // Shift+Tab from the first control wraps to the last control (#audioLevelMed).
+  env.document.dispatchEvent(new env.window.KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+  assert.equal(env.document.activeElement, env.med);
+
+  // Tab from the last control wraps back to the first control (#audioMasterSwitch).
+  env.document.dispatchEvent(new env.window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+  assert.equal(env.document.activeElement, env.master);
+
+  // Escape closes the panel, deactivates DialogFocus, and returns focus to #audioToggle.
+  env.document.dispatchEvent(new env.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  assert.equal(env.panel.hidden, true);
+  assert.equal(env.btn.getAttribute('aria-expanded'), 'false');
+  assert.equal(env.window.DialogFocus.isActive(env.panel), false);
+  assert.equal(env.document.activeElement, env.btn);
+});
+
+test('audio panel: restores opener focus on toggle close but not on outside click, nav:popover-open, or page:ready', (t) => {
+  const env = setup({ withDialogFocus: true });
+  t.after(() => env.window.close());
+  const outside = env.document.getElementById('outsideTarget');
+
+  // Toggle close restores focus to #audioToggle.
+  env.btn.click();
+  assert.equal(env.document.activeElement, env.master);
+  env.btn.click();
+  assert.equal(env.panel.hidden, true);
+  assert.equal(env.window.DialogFocus.isActive(env.panel), false);
+  assert.equal(env.document.activeElement, env.btn);
+
+  // Outside click closes without pulling focus back to #audioToggle.
+  env.btn.click();
+  outside.focus();
+  outside.click();
+  assert.equal(env.panel.hidden, true);
+  assert.equal(env.window.DialogFocus.isActive(env.panel), false);
+  assert.equal(env.document.activeElement, outside);
+
+  // nav:popover-open from another source closes without pulling focus back to #audioToggle.
+  env.btn.click();
+  outside.focus();
+  env.window.dispatchEvent(new env.window.CustomEvent('nav:popover-open', { detail: { source: 'nav' } }));
+  assert.equal(env.panel.hidden, true);
+  assert.equal(env.window.DialogFocus.isActive(env.panel), false);
+  assert.equal(env.document.activeElement, outside);
+
+  // page:ready closes without pulling focus back to #audioToggle.
+  env.btn.click();
+  outside.focus();
+  env.window.dispatchEvent(new env.window.CustomEvent('page:ready'));
+  assert.equal(env.panel.hidden, true);
+  assert.equal(env.window.DialogFocus.isActive(env.panel), false);
+  assert.equal(env.document.activeElement, outside);
+});
+
+test('audio panel: fallback Escape and initial focus keep working without DialogFocus', (t) => {
+  const env = setup({ withDialogFocus: false });
+  t.after(() => env.window.close());
+
+  assert.equal(env.window.DialogFocus, undefined);
+  env.btn.click();
+  assert.equal(env.panel.hidden, false);
+  assert.equal(env.document.activeElement, env.master);
+
+  env.document.dispatchEvent(new env.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  assert.equal(env.panel.hidden, true);
+  assert.equal(env.btn.getAttribute('aria-expanded'), 'false');
+  assert.equal(env.document.activeElement, env.btn);
 });
 

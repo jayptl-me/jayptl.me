@@ -32,6 +32,22 @@ function storedTheme() {
    set both here, late but harmless: the saved theme still applies and the
    consent settings toggle, hidden under .no-js, comes back. Every other page
    loads js/theme-detection.js, so this finds nothing to do there. */
+// Preserve the authored light/dark media defaults for no-JS clients. Once the
+// app resolves its effective theme, both media-qualified tags must expose
+// that color: the OS setting can disagree with an explicit saved choice.
+function syncThemeColor(theme) {
+    if (theme !== 'light' && theme !== 'dark') return;
+    const color = theme === 'dark' ? '#000000' : '#ffffff';
+    // This browser-chrome enhancement must never prevent the core theme or
+    // js/no-js bootstrap from completing in a restricted or minimal DOM.
+    if (typeof document.querySelectorAll !== 'function') return;
+    try {
+        document.querySelectorAll('meta[name="theme-color"]').forEach(tag => {
+            if (tag.getAttribute('content') !== color) tag.setAttribute('content', color);
+        });
+    } catch { /* optional browser chrome; keep the selected theme */ }
+}
+
 function applyHeadScriptFallback() {
     const root = document.documentElement;
     if (!root.hasAttribute('data-theme')) {
@@ -46,6 +62,7 @@ function applyHeadScriptFallback() {
         root.classList.remove('no-js');
         root.classList.add('js');
     }
+    syncThemeColor(root.getAttribute('data-theme'));
 }
 
 applyHeadScriptFallback();
@@ -106,6 +123,7 @@ class ThemeToggle {
 
     onThemeChange(e) {
         const theme = (e && e.detail && e.detail.theme) || window.themeManager.getCurrentTheme();
+        syncThemeColor(theme);
         const toggles = Array.from(document.querySelectorAll('.theme-toggle'));
         toggles.forEach(btn => btn.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false'));
     }

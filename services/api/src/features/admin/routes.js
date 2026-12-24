@@ -10,7 +10,7 @@ const { readJson } = require('../../core/http');
 const { forwardedList, EDGE_HEADER } = require('../../core/client-ip');
 const { ADMIN_HTML, ADMIN_JS, ADMIN_CSS } = require('./page');
 
-function createAdmin(ctx, { playing } = {}) {
+function createAdmin(ctx) {
   const { config, store, now, need, secret, ipOf } = ctx;
   return {
     pages: {
@@ -46,7 +46,6 @@ function createAdmin(ctx, { playing } = {}) {
         const at = body.at && Number.isFinite(Date.parse(body.at)) ? new Date(body.at).toISOString() : new Date(now()).toISOString();
         const entry = { game, platform: String(body.platform || '').trim().slice(0, 40), at, now: Boolean(body.now) };
         await store.setManualPlaying(entry);
-        playing?.invalidate();
         return entry;
       },
 
@@ -72,7 +71,6 @@ function createAdmin(ctx, { playing } = {}) {
         need('admin', 'Admin');
         secret(req, config.adminSecret);
         await store.setManualPlaying(null);
-        playing?.invalidate();
         return { ok: true };
       }
     }

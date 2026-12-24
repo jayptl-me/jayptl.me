@@ -417,3 +417,45 @@
         content: ": ";
     }
 }
+
+/* A file link describes the artifact, not the server directory structure.
+   The href and actual downloadable filename stay exactly the same. */
+.resume-downloads { container: resume-downloads / inline-size; }
+.resume-track-grid > li { container: resume-card / inline-size; min-width: 0; }
+.resume-track { min-width: 0; }
+.resume-track-name, .resume-track-note { min-width: 0; overflow-wrap: anywhere; }
+.resume-track-file {
+    min-width: 0;
+    gap: var(--space-1) var(--space-2);
+    font-size: clamp(0.75rem, calc(0.625rem + 0.6cqi), 0.8125rem);
+    white-space: nowrap;
+}
+@container resume-downloads (max-width: 50rem) {
+    .resume-track-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .resume-track-lead { grid-column: span 2; }
+}
+@container resume-downloads (max-width: 36rem) {
+    .resume-track-grid { grid-template-columns: minmax(0, 1fr); }
+    .resume-track-lead { grid-column: auto; }
+}
+
+/* A deliberate file-action row: format badge on the left, action and icon on
+   the right. No path fragments and nothing falsely clipped. */
+.resume-track-file {
+    border-top: 1px solid var(--sf-border);
+    margin-top: auto;
+    padding-top: var(--space-2);
+    justify-content: space-between;
+}
+.resume-track-file::before { order: 3; margin-left: 0; }
+.resume-track-file-format {
+    padding: 0.15rem 0.35rem;
+    border: 1px solid var(--sf-border);
+    border-radius: var(--rounded-md);
+    color: var(--sf-accent);
+}
+.resume-track-file-action { margin-inline-start: auto; }
+@container resume-card (max-width: 13.5rem) {
+    .resume-track-file-action { display: none; }
+    .resume-track-file::before { margin-inline-start: auto; }
+}

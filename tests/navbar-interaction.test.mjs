@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Window } from 'happy-dom';
+import postcss from 'postcss';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const navbarSrc = fs.readFileSync(path.join(root, 'js/components/navbar.js'), 'utf8');
@@ -347,5 +348,89 @@ test('navbar: .nav-deck-chip uses sr-only label, aria-hidden shortcut hint, and 
     assert.equal(keys.textContent, '\u2318K');
     assert.equal(chip.getAttribute('aria-keyshortcuts'), 'Meta+K');
     assert.equal(computeAccessibleName(chip), 'Open command deck');
+  }
+});
+
+function validateDropdownDescription(text) {
+  const violations = [];
+  let canonical = null;
+  postcss.parse(text).walkRules(rule => {
+    const selectors = rule.selectors;
+    if (!selectors.some(sel => /\.dropdown-card-desc(?![-\w])/.test(sel))) return;
+    const declarations = rule.nodes.filter(n => n.type === 'decl' && /^(color|opacity)$/i.test(n.prop));
+    const isCanonical = !canonical && rule.parent.type === 'root' &&
+      selectors.length === 1 && selectors[0] === '.dropdown-card-desc';
+    if (isCanonical) {
+      canonical = rule;
+      const colors = declarations.filter(d => d.prop.toLowerCase() === 'color');
+      if (colors.length !== 1 || colors[0].value.trim() !== 'var(--theme-text-muted)') violations.push('base color');
+      if (declarations.some(d => d.prop.toLowerCase() === 'opacity')) violations.push('base opacity');
+    } else if (declarations.length ||
+      selectors.some(sel => /^html\[data-theme="(?:light|dark)"\]\s+\.dropdown-card-desc$/.test(sel))) {
+      violations.push(rule.selector);
+    }
+  });
+  if (!canonical) violations.push('missing canonical base rule');
+  return violations;
+}
+
+test('navbar: .dropdown-card-desc uses --theme-text-muted at full opacity for WCAG 1.4.3 contrast', () => {
+  const css = fs.readFileSync(path.join(root, 'css/components/navbar.css'), 'utf8');
+  assert.deepEqual(validateDropdownDescription(css), []);
+  const canonical = '.dropdown-card-desc { color: var(--theme-text-muted); }';
+  assert.deepEqual(validateDropdownDescription(canonical), []);
+  assert.deepEqual(validateDropdownDescription(canonical + '\n.dropdown-card-desc { opacity: .5; }'), ['.dropdown-card-desc']);
+  assert.deepEqual(validateDropdownDescription(canonical + '\n@media (prefers-color-scheme: dark){.dropdown-card-desc { color: #aaa; }}'), ['.dropdown-card-desc']);
+  assert.deepEqual(validateDropdownDescription(canonical + '\n@media (prefers-color-scheme: dark){.dropdown-card .dropdown-card-desc{opacity:.5}}'), ['.dropdown-card .dropdown-card-desc']);
+  assert.deepEqual(validateDropdownDescription(canonical + '\nhtml[data-theme="dark"] .dropdown-card-desc { font-size: 12px; }'), ['html[data-theme="dark"] .dropdown-card-desc']);
+  assert.deepEqual(validateDropdownDescription('.dropdown-card-desc { color: var(--theme-text-muted); color: #aaa; }'), ['base color']);
+  assert.deepEqual(validateDropdownDescription('.dropdown-card-desc { color: var(--theme-text-muted); opacity: .5; }'), ['base opacity']);
+});
+
+test('navbar: actual muted token and normal/hover card backgrounds meet 4.5:1', () => {
+  const sheets = ['css/base/variables.css', 'css/base/theme.css', 'css/components/surface.css'];
+  const parsed = sheets.map(file => postcss.parse(fs.readFileSync(path.join(root, file), 'utf8')));
+  const nav = postcss.parse(fs.readFileSync(path.join(root, 'css/components/navbar.css'), 'utf8'));
+  const props = (sheet, selector) => {
+    const out = {};
+    sheet.walkRules(rule => {
+      if (rule.selectors.includes(selector)) rule.walkDecls(decl => { out[decl.prop] = decl.value; });
+    });
+    return out;
+  };
+  const color = text => {
+    if (/^#[0-9a-f]{6}$/i.test(text)) {
+      return [...text.slice(1).matchAll(/.{2}/g)].map(x => Number.parseInt(x[0], 16)).concat(1);
+    }
+    const rgba = text.match(/^rgba?\(([^)]+)\)$/);
+    assert.ok(rgba, 'expected an auditable RGB color, got ' + text);
+    const nums = rgba[1].split(',').map(Number);
+    assert.ok(nums.every(Number.isFinite));
+    return nums.length === 3 ? nums.concat(1) : nums;
+  };
+  const blend = (fg, bg) => fg.slice(0, 3).map((v, i) => v * fg[3] + bg[i] * (1 - fg[3]));
+  const lum = rgb => rgb.slice(0, 3).map(v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    .reduce((l, v, i) => l + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const contrast = (fg, bg) => (Math.max(lum(fg), lum(bg)) + 0.05) / (Math.min(lum(fg), lum(bg)) + 0.05);
+  assert.ok(contrast([170, 176, 182], [255, 255, 255]) < 4.5, 'negative control: retired faded gray fails');
+
+  for (const theme of ['light', 'dark']) {
+    const selector = 'html[data-theme="' + theme + '"]';
+    const tokens = Object.assign({}, ...parsed.flatMap(sheet => [props(sheet, ':root'), props(sheet, selector)]));
+    const resolve = (value, depth = 0) => {
+      assert.ok(typeof value === 'string' && depth < 10, 'missing or cyclic design token');
+      return value.replace(/var\((--[\w-]+)\)/g, (_, key) => resolve(tokens[key], depth + 1));
+    };
+    const fg = color(resolve(props(nav, '.dropdown-card-desc').color));
+    const panel = color(resolve(props(nav, selector + ' .dropdown-menu').background));
+    for (const suffix of [' .dropdown-card', ' .dropdown-card:hover']) {
+      const card = color(resolve(props(nav, selector + suffix).background));
+      // Translucent dark material must hold contrast even over bright content;
+      // test both endpoint backdrops instead of one favorable screenshot.
+      for (const backdrop of [[0, 0, 0], [255, 255, 255]]) {
+        const bg = blend(card, blend(panel, backdrop));
+        assert.ok(contrast(fg, bg) >= 4.5, theme + suffix + ' contrast: ' + contrast(fg, bg).toFixed(2));
+      }
+    }
   }
 });

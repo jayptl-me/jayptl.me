@@ -150,7 +150,7 @@
                 if (!masterOn()) return;
                 var sm = sound();
                 if (!sm) return;
-                var pill = e.target && e.target.closest ? e.target.closest('.scroll-stack-pill, .sticker, .filter-btn') : null;
+                var pill = e.target && e.target.closest ? e.target.closest('.sticker, .filter-btn') : null;
                 if (pill) {
                     var now = Date.now();
                     if (now - lastTap < 140) return;

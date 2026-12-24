@@ -94,7 +94,7 @@
 }
 
 .privacy-section h2 {
-    border-bottom: 2px solid var(--theme-primary);
+    border-bottom: 1px solid var(--theme-primary);
 }
 
 .privacy-section h3 {

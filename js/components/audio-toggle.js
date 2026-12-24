@@ -255,6 +255,7 @@
             if (window.DialogFocus) {
                 window.DialogFocus.activate(panel, {
                     opener: btn,
+                    modal: true,
                     onClose: function () { closePanel(true); },
                     initialFocus: '#audioMasterSwitch'
                 });

@@ -29,7 +29,9 @@ const pages = [
   { name: 'home', file: 'index.html' },
   { name: 'projects', file: 'projects/index.html' },
   { name: 'about', file: 'about/index.html' },
-  { name: 'case study', file: 'projects/aviz-health/index.html' }
+  { name: 'case study', file: 'projects/aviz-health/index.html' },
+  { name: 'design-system', file: 'design-system/index.html' },
+  { name: 'resume', file: 'resume/index.html' }
 ];
 
 // The pond loop is the only media the site publishes: 146,695 bytes encoded on
@@ -55,7 +57,7 @@ const MEDIA_WARN = Math.min(MEDIA_FLOOR_WARN, Math.round(MEDIA_MEASURED * 1.1));
 const MEDIA_CEILING = Math.min(MEDIA_FLOOR_CEILING, Math.round(MEDIA_MEASURED * 1.5));
 
 const WARN = { requests: 65, cssBytes: 450000, jsBytes: 300000, mediaBytes: MEDIA_WARN };
-const FAIL = { requests: 80, cssBytes: 550000, jsBytes: 400000, fontsBytes: 300000, mediaBytes: MEDIA_CEILING };
+const FAIL = { requests: 80, jsRequests: 2, cssBytes: 550000, jsBytes: 400000, fontsBytes: 300000, mediaBytes: MEDIA_CEILING };
 
 // Media a page can ask for. The dark theme's pond loop is the only audio the
 // site ships; it is fetched from script, not named in the HTML, so its bytes
@@ -298,6 +300,7 @@ function main() {
 
     if (all.length > FAIL.requests) fail(`${page.name}: ${all.length} requests over ${FAIL.requests}`);
     else if (all.length > WARN.requests) warn(`${page.name}: ${all.length} requests over ${WARN.requests}`);
+    if (js.length > FAIL.jsRequests) fail(`${page.name}: ${js.length} local JS requests over ${FAIL.jsRequests}`);
     if (cssBytes > FAIL.cssBytes) fail(`${page.name}: CSS ${cssBytes} bytes over ${FAIL.cssBytes}`);
     else if (cssBytes > WARN.cssBytes) warn(`${page.name}: CSS ${cssBytes} bytes over ${WARN.cssBytes}`);
     if (jsBytes > FAIL.jsBytes) fail(`${page.name}: JS ${jsBytes} bytes over ${FAIL.jsBytes}`);
@@ -341,6 +344,7 @@ function main() {
 if (require.main === module) main();
 
 module.exports = {
+  FAIL,
   mediaBytesIn, MEDIA_MEASURED, MEDIA_WARN, MEDIA_CEILING,
   MEDIA_FLOOR_WARN, MEDIA_FLOOR_CEILING,
   fontPreloadViolations, fallbackMetricViolations

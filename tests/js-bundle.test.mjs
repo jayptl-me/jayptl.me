@@ -11,6 +11,7 @@ const require = createRequire(import.meta.url);
 const {
   SHELL_BUNDLE_URL,
   AUDIO_BUNDLE_URL,
+  PAGE_BUNDLE_PREFIX,
   SHELL_SCRIPTS,
   LAZY_SHELL_SCRIPTS,
   AUDIO_SCRIPTS,
@@ -99,7 +100,7 @@ test('js bundle: rewrites shared deferred scripts while preserving sync, per-pag
     '</head>',
     '<body>',
     '    <script>window.__inline = 1;</script>',
-    '    <script defer src="/js/performance.js"></script>',
+    '    <script defer src="/js/components/scroll-reveal.js"></script>',
     '    <script defer src="/js/components/navbar.js"></script>',
     '    <script defer src="/js/components/particle-text.js"></script>',
     '    <script defer src="https://static.cloudflareinsights.com/beacon.min.js"></script>',
@@ -121,7 +122,7 @@ test('js bundle: rewrites shared deferred scripts while preserving sync, per-pag
   assert.equal(result.html.match(/\/js\/shell\.bundle\.js/g)?.length, 1);
   assert.ok(result.html.includes('<script src="/js/theme-detection.js"></script>'));
   assert.ok(result.html.includes('<script>window.__inline = 1;</script>'));
-  assert.ok(result.html.includes('<script defer src="/js/performance.js"></script>'));
+  assert.ok(result.html.includes('<script defer src="/js/components/scroll-reveal.js"></script>'));
   assert.ok(result.html.includes('<script defer src="/js/components/particle-text.js"></script>'));
   assert.ok(result.html.includes('https://static.cloudflareinsights.com/beacon.min.js'));
   assert.ok(result.html.includes('<script defer src="/js/main.js"></script>'));
@@ -161,6 +162,78 @@ test('js bundle: bundleJsInDist writes bundle and skips HTML files without share
     fs.readFileSync(path.join(dir, 'dist/verification.html'), 'utf8'),
     'google-site-verification: abc'
   );
+});
+
+test('js bundle: per-page bundling concatenates 2+ remaining scripts in order, deduplicates mirrors, and leaves 0-1 unchanged', (t) => {
+  const dir = fixture({
+    'js/shell.js': "(function () { window.__log.push('shell'); })();",
+    'js/one.js': "(function () { window.__log.push('one'); })()",
+    'js/two.js': "(function () { window.__log.push('two'); })();",
+    'js/solo.js': "(function () { window.__log.push('solo'); })();",
+    'dist/about/index.html': [
+      '<head><script src="/js/theme-detection.js"></script></head>',
+      '<body>',
+      '  <script>window.__inline = true;</script>',
+      '  <script defer src="/js/shell.js"></script>',
+      '  <script defer src="/js/one.js"></script>',
+      '  <script defer src="https://static.cloudflareinsights.com/beacon.min.js"></script>',
+      '  <script defer src="/js/two.js"></script>',
+      '</body>'
+    ].join('\n'),
+    'dist/pages/about.html': [
+      '<body>',
+      '  <script defer src="/js/shell.js"></script>',
+      '  <script defer src="/js/one.js"></script>',
+      '  <script defer src="/js/two.js"></script>',
+      '</body>'
+    ].join('\n'),
+    'dist/solo/index.html': [
+      '<body>',
+      '  <script defer src="/js/shell.js"></script>',
+      '  <script defer src="/js/solo.js"></script>',
+      '</body>'
+    ].join('\n'),
+    'dist/shell-only/index.html': '<body><script defer src="/js/shell.js"></script></body>'
+  });
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  const stats = bundleJsInDist({
+    root: dir,
+    distDir: path.join(dir, 'dist'),
+    scripts: ['/js/shell.js']
+  });
+
+  assert.equal(stats.pageBundles, 1, 'identical script lists across mirrors must share 1 page bundle');
+  assert.equal(stats.pageBundlePages, 2, 'both mirrors must be rewritten to the shared page bundle');
+
+  const aboutHtml = fs.readFileSync(path.join(dir, 'dist/about/index.html'), 'utf8');
+  const mirrorHtml = fs.readFileSync(path.join(dir, 'dist/pages/about.html'), 'utf8');
+  const soloHtml = fs.readFileSync(path.join(dir, 'dist/solo/index.html'), 'utf8');
+  const shellOnlyHtml = fs.readFileSync(path.join(dir, 'dist/shell-only/index.html'), 'utf8');
+
+  const aboutRefs = localJsRefs(aboutHtml);
+  const mirrorRefs = localJsRefs(mirrorHtml);
+  assert.equal(aboutRefs.length, 3, 'about keeps sync theme-detection, shell bundle, and 1 page bundle');
+  assert.equal(aboutRefs[0], '/js/theme-detection.js');
+  assert.equal(aboutRefs[1], SHELL_BUNDLE_URL);
+  assert.ok(aboutRefs[2].startsWith(PAGE_BUNDLE_PREFIX), `expected page bundle under ${PAGE_BUNDLE_PREFIX}, got ${aboutRefs[2]}`);
+  assert.equal(mirrorRefs[1], aboutRefs[2], 'clean-URL mirror must reference the same deduplicated page bundle');
+  assert.ok(aboutHtml.includes('<script>window.__inline = true;</script>'), 'inline scripts stay untouched');
+  assert.ok(aboutHtml.includes('https://static.cloudflareinsights.com/beacon.min.js'), 'external scripts stay untouched');
+  assert.ok(
+    aboutHtml.indexOf(aboutRefs[2]) < aboutHtml.indexOf('https://static.cloudflareinsights.com/beacon.min.js'),
+    'page bundle replaces the first remaining script tag'
+  );
+
+  // Execute the generated page bundle and verify exact document order.
+  const bundleCode = fs.readFileSync(path.join(dir, 'dist', aboutRefs[2].replace(/^\//, '')), 'utf8');
+  const window = { __log: [] };
+  new Function('window', bundleCode)(window);
+  assert.deepEqual(window.__log, ['one', 'two']);
+
+  // Single-script and shell-only pages remain unchanged.
+  assert.deepEqual(localJsRefs(soloHtml), [SHELL_BUNDLE_URL, '/js/solo.js']);
+  assert.deepEqual(localJsRefs(shellOnlyHtml), [SHELL_BUNDLE_URL]);
 });
 
 test('js bundle: real SHELL_SCRIPTS list keeps shell-lazy.js and mount.js in dependency order and excludes lazy modules', () => {
@@ -271,29 +344,54 @@ test('js bundle: every built HTML page loads shell.bundle.js once and no bundled
     assert.ok(!refs.includes(AUDIO_BUNDLE_URL), `${rel} must not eagerly request ${AUDIO_BUNDLE_URL}`);
 
     assert.ok(!refs.includes('/js/components/featured-work.js'), `${rel} must not request featured-work.js`);
+    assert.ok(!refs.includes('/js/performance.js'), `${rel} must not request dead performance.js`);
     if (rel === 'pages/colophon.html' || rel === 'colophon/index.html') {
-      assert.ok(refs.includes('/js/components/api-status.js'), `${rel} must keep api-status.js`);
+      const pageBundleRef = refs.find((src) => src.startsWith(PAGE_BUNDLE_PREFIX));
+      assert.ok(pageBundleRef, `${rel} must load a per-page bundle under ${PAGE_BUNDLE_PREFIX}`);
+      const pageBundleBody = fs.readFileSync(path.join(dist, pageBundleRef.replace(/^\//, '')), 'utf8');
+      assert.ok(pageBundleBody.includes('api-status'), `${rel} page bundle must include api-status.js`);
     } else {
       assert.ok(!refs.includes('/js/components/api-status.js'), `${rel} must not request api-status.js`);
     }
   }
 });
 
-test('js bundle: local JS request counts match budget targets on key pages', () => {
+test('js bundle: local JS request counts match budget targets on canonical pages', () => {
+  assert.ok(!fs.existsSync(path.join(dist, 'js/performance.js')), 'dead js/performance.js must not ship in dist');
   const expected = [
-    { file: 'index.html', jsCount: 13 },
-    { file: 'projects/index.html', jsCount: 6 },
-    { file: 'about/index.html', jsCount: 7 },
-    { file: 'projects/aviz-health/index.html', jsCount: 2 }
+    { file: 'index.html', jsCount: 2 },
+    { file: 'design-system/index.html', jsCount: 2 },
+    { file: 'about/index.html', jsCount: 2 },
+    { file: 'projects/index.html', jsCount: 2 },
+    { file: 'resume/index.html', jsCount: 2 },
+    { file: 'colophon/index.html', jsCount: 2 },
+    { file: 'now/index.html', jsCount: 2 },
+    { file: 'privacy/index.html', jsCount: 2 },
+    { file: 'projects/aviz-health/index.html', jsCount: 2 },
+    { file: 'projects/genuinest/index.html', jsCount: 2 },
+    { file: 'projects/swalook/index.html', jsCount: 2 },
+    { file: 'projects/vini-tini/index.html', jsCount: 2 },
+    { file: 'ai/index.html', jsCount: 1 },
+    { file: 'book/index.html', jsCount: 2 },
+    { file: 'changelog/index.html', jsCount: 2 },
+    { file: 'contact/index.html', jsCount: 2 },
+    { file: 'uses/index.html', jsCount: 2 },
+    { file: '404.html', jsCount: 2 },
+    { file: '500.html', jsCount: 2 }
   ];
   for (const { file, jsCount } of expected) {
     const html = fs.readFileSync(path.join(dist, file), 'utf8');
     const refs = localJsRefs(html);
     assert.equal(refs.length, jsCount, `${file} expected ${jsCount} local JS scripts, got ${refs.length}: ${refs.join(', ')}`);
   }
+
+  // Verify clean-URL mirrors share the exact same deduplicated page bundle URL.
+  const aboutClean = localJsRefs(fs.readFileSync(path.join(dist, 'about/index.html'), 'utf8'));
+  const aboutMirror = localJsRefs(fs.readFileSync(path.join(dist, 'pages/about.html'), 'utf8'));
+  assert.deepEqual(aboutClean, aboutMirror, 'dist/about/index.html and dist/pages/about.html must share the same page bundle');
 });
 
-test('js bundle: PageRouter skips already-loaded shell.bundle.js and loads only missing page scripts', async () => {
+test('js bundle: PageRouter skips already-loaded shell.bundle.js and loads at most 1 missing page bundle', async () => {
   const routerSrc = fs.readFileSync(path.join(root, 'js/components/page-router.js'), 'utf8');
   const projectsHtml = fs.readFileSync(path.join(dist, 'projects/index.html'), 'utf8');
   const aboutHtml = fs.readFileSync(path.join(dist, 'about/index.html'), 'utf8');
@@ -322,8 +420,11 @@ test('js bundle: PageRouter skips already-loaded shell.bundle.js and loads only 
   await window.PageRouter.loadMissingScripts(parsedAbout);
 
   assert.ok(!appended.includes(SHELL_BUNDLE_URL), 'PageRouter must skip already-loaded shell.bundle.js');
-  assert.ok(appended.includes('/js/components/beyond-toys.js'), 'PageRouter must load missing about-only scripts');
-  assert.ok(appended.includes('/js/components/now-playing.js'), 'PageRouter must load missing about-only scripts');
-  assert.ok(appended.includes('/js/components/lab-folder.js'), 'PageRouter must load missing about-only scripts');
-  assert.ok(!appended.includes('/js/components/role-ledger.js'), 'PageRouter must skip page scripts already present on /projects');
+  assert.equal(appended.length, 1, `PageRouter must load exactly 1 missing page bundle, got: ${appended.join(', ')}`);
+  assert.ok(appended[0].startsWith(PAGE_BUNDLE_PREFIX), `expected page bundle under ${PAGE_BUNDLE_PREFIX}, got ${appended[0]}`);
+
+  const aboutBundle = fs.readFileSync(path.join(dist, appended[0].replace(/^\//, '')), 'utf8');
+  assert.ok(aboutBundle.includes('beyond-toys'), 'about page bundle must contain beyond-toys.js');
+  assert.ok(aboutBundle.includes('now-playing'), 'about page bundle must contain now-playing.js');
+  assert.ok(aboutBundle.includes('lab-folder'), 'about page bundle must contain lab-folder.js');
 });

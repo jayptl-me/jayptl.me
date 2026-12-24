@@ -94,7 +94,7 @@
 }
 
 .privacy-section h2 {
-    border-bottom: 2px solid var(--theme-primary);
+    border-bottom: 1px solid var(--theme-primary);
 }
 
 .privacy-section h3 {
@@ -180,11 +180,19 @@
 .privacy-actions-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
     gap: var(--space-3);
 }
 
 .privacy-actions-grid .pill-btn {
     width: 100%;
+}
+
+/* Keep the confirm pair in its existing grid cell. */
+.privacy-clear-group {
+    min-width: 0;
+    display: grid;
+    gap: var(--space-2);
 }
 
 /* Phones */

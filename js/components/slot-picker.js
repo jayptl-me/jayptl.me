@@ -273,8 +273,8 @@
         var cancelling = false;
         var cancelBtn = cancelView ? cancelView.querySelector('button') : null;
         if (cancelBtn) {
-            // Destructive: the button is hold-to-confirm (press-state.js), so
-            // this click only arrives after a completed 600ms hold.
+            // Destructive: the button is two-step confirm (press-state.js), so
+            // this click only arrives after a distinct second activation.
             cancelBtn.addEventListener('click', function () {
                 if (!cancelToken || cancelling) return;
                 cancelling = true;

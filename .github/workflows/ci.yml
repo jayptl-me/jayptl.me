@@ -29,6 +29,14 @@ jobs:
   lighthouse:
     runs-on: ubuntu-latest
     needs: gate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: mobile
+            config: ./.github/lighthouse/lighthouserc.json
+          - profile: desktop
+            config: ./.github/lighthouse/lighthouserc-desktop.js
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -42,6 +50,7 @@ jobs:
       - run: bun run optimize
       - uses: treosh/lighthouse-ci-action@3e7e23fb74242897f95c0ba9cabad3d0227b9b18 # v12
         with:
-          configPath: ./.github/lighthouse/lighthouserc.json
+          configPath: ${{ matrix.config }}
+          artifactName: lighthouse-${{ matrix.profile }}
           uploadArtifacts: true
           temporaryPublicStorage: true

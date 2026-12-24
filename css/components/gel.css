@@ -269,6 +269,34 @@ html[data-theme="dark"] .has-gel:is(.pill-btn--filled, .audio-toggle.is-on, .is-
     }
 }
 
+/* ---- Armed destructive pill (two-step inline confirmation) ----------------- */
+
+.has-gel.pill-btn.is-armed {
+    --g-body: linear-gradient(180deg, color-mix(in srgb, var(--danger-50) 96%, transparent) 0%, color-mix(in srgb, var(--danger-100) 94%, transparent) 100%);
+    --g-rim: inset 0 0 0 1.5px var(--sf-bad), inset 0 1.5px 0 rgba(255, 255, 255, 0.85);
+    --g-ink: var(--danger-700);
+    --g-caustic: color-mix(in srgb, var(--danger-50) 70%, transparent);
+    --g-press-inset: inset 0 3px 8px color-mix(in srgb, var(--danger-600) 25%, transparent), inset 0 0 0 999px color-mix(in srgb, var(--danger-600) 8%, transparent);
+}
+
+html[data-theme="dark"] .has-gel.pill-btn.is-armed {
+    --g-body: linear-gradient(180deg, color-mix(in srgb, var(--danger-900) 42%, var(--black)) 0%, color-mix(in srgb, var(--danger-900) 28%, var(--black)) 100%);
+    --g-rim: inset 0 0 0 1.5px var(--sf-bad), inset 0 1px 0 color-mix(in srgb, var(--sf-bad) 35%, transparent);
+    --g-ink: var(--sf-bad);
+    --g-caustic: color-mix(in srgb, var(--sf-bad) 24%, transparent);
+    --g-press-inset: inset 0 3px 9px rgba(0, 0, 0, 0.65), inset 0 0 0 999px color-mix(in srgb, var(--sf-bad) 12%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .has-gel.pill-btn.is-armed {
+        --g-body: linear-gradient(180deg, color-mix(in srgb, var(--danger-900) 42%, var(--black)) 0%, color-mix(in srgb, var(--danger-900) 28%, var(--black)) 100%);
+        --g-rim: inset 0 0 0 1.5px var(--sf-bad), inset 0 1px 0 color-mix(in srgb, var(--sf-bad) 35%, transparent);
+        --g-ink: var(--sf-bad);
+        --g-caustic: color-mix(in srgb, var(--sf-bad) 24%, transparent);
+        --g-press-inset: inset 0 3px 9px rgba(0, 0, 0, 0.65), inset 0 0 0 999px color-mix(in srgb, var(--sf-bad) 12%, transparent);
+    }
+}
+
 /* ---- Disabled: flat semantic surface at full opacity ---------------------- */
 
 .has-gel:is(:disabled, [aria-disabled="true"]) {

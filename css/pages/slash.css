@@ -400,6 +400,33 @@ html[data-theme="dark"] .book-label :is(input, textarea) {
     margin: 0;
 }
 
+.book-cancel-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.book-cancel-keep {
+    color: var(--sf-text-dim);
+    padding: 0 var(--space-3);
+}
+
+.book-cancel-keep:hover,
+.book-cancel-keep:focus-visible {
+    color: var(--sf-text);
+}
+
+.book-cancel-hint {
+    font-size: var(--text-xs, 0.8125rem);
+    color: var(--sf-text-dim);
+}
+
+.book-cancel:not(:has(.is-armed)) .book-cancel-keep,
+.book-cancel:not(:has(.is-armed)) .book-cancel-hint {
+    display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .day-pill,
     .slot-pill {

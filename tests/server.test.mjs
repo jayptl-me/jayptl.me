@@ -543,6 +543,16 @@ test('buildRedirectLocation validates host, path, and query safely', () => {
   assert.equal(buildRedirectLocation({ pathname: '/about', query: '?a=\0' }), null);
 });
 
+test('server returns image/avif for .avif assets and image/webp for .webp assets', async () => {
+  const avif = await get('/assets/case-studies/aviz-health/deck/emergency-dispatch-640.avif');
+  assert.equal(avif.status, 200);
+  assert.equal(avif.headers.get('content-type'), 'image/avif');
+
+  const webp = await get('/assets/case-studies/aviz-health/deck/emergency-dispatch-640.webp');
+  assert.equal(webp.status, 200);
+  assert.equal(webp.headers.get('content-type'), 'image/webp');
+});
+
 test('server rejects null bytes, control characters, and malformed percent-encoding with 400 and stays healthy', async () => {
   const badPaths = [
     '/%00',
@@ -599,7 +609,6 @@ test('preview server rejects null bytes, control characters, and malformed perce
     await new Promise((resolve) => previewServer.close(resolve));
   }
 });
-
 /* ------------------------ route-table drift guard ----------------------- */
 
 const ERROR_PAGE_FILES = new Set(['pages/404.html', 'pages/500.html']);

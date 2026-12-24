@@ -51,6 +51,10 @@ const ASSET_IMAGE_FILES = [
   'cover-desktop-480.jpg',
   'cover-phone.jpg'
 ];
+const ASSET_IMAGE_STEMS = ['hero', 'card-cover', 'cover-desktop', 'cover-phone'];
+const ASSET_IMAGE_DERIVATIVE = new RegExp(
+  `^(?:${ASSET_IMAGE_STEMS.join('|')})(?:-\\d+)?\\.(?:avif|webp|jpg)$`
+);
 
 function ships(relPath) {
   const parts = String(relPath).split(/[\\/]+/).filter(Boolean);
@@ -60,7 +64,12 @@ function ships(relPath) {
   if (parts.length === 1) return ASSET_FILES.includes(head);
   if (ASSET_DIRS.includes(head)) return true;
   // The home deck's shots live in <project>/deck/ (D-152, D-192).
-  if (ASSET_IMAGE_DIRS.includes(head)) return ASSET_IMAGE_FILES.includes(parts[parts.length - 1]) || parts[parts.length - 2] === 'deck';
+  if (ASSET_IMAGE_DIRS.includes(head)) {
+    const file = parts[parts.length - 1];
+    return ASSET_IMAGE_FILES.includes(file)
+      || ASSET_IMAGE_DERIVATIVE.test(file)
+      || parts[parts.length - 2] === 'deck';
+  }
   return false;
 }
 
@@ -70,5 +79,6 @@ module.exports = {
   ASSET_FILES,
   ASSET_PATHS,
   ASSET_IMAGE_DIRS,
-  ASSET_IMAGE_FILES
+  ASSET_IMAGE_FILES,
+  ASSET_IMAGE_STEMS
 };

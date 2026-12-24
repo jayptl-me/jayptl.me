@@ -15,7 +15,7 @@
 
 const fs = require('fs').promises;
 const path = require('path');
-const { HTML_FILES, MD_COMPANIONS } = require('./routes');
+const { HTML_FILES, MD_COMPANIONS, PAGES } = require('./routes');
 const { colors, log } = require('./lib/cli-log');
 const { walkFiles, walkFilesSync } = require('./lib/fs-walk');
 
@@ -728,9 +728,31 @@ function validateHtmlStructuredData(html, { loc = null, lastmod = null, label = 
       errors.push(`${label}: Article publisher must be an inline Person with @type, @id, name, and url`);
     }
     if (!primary.isPartOf || !primary.isPartOf['@id']) errors.push(`${label}: Article missing isPartOf.@id`);
-    if (typeof primary.mainEntityOfPage !== 'string' || !primary.mainEntityOfPage) {
-      errors.push(`${label}: Article missing mainEntityOfPage`);
+    const main = primary.mainEntityOfPage;
+    const entityUrl = typeof main === 'string' ? main
+      : main && main['@type'] === 'WebPage' && typeof main['@id'] === 'string' ? main['@id'] : null;
+    if (!entityUrl) {
+      errors.push(label + ': Article missing mainEntityOfPage');
+    } else if (loc && entityUrl !== loc) {
+      errors.push(label + ': Article mainEntityOfPage does not match sitemap loc "' + loc + '"');
     }
+  }
+
+  // Validate optional breadcrumbs already authored; don't fabricate new metadata.
+  for (const breadcrumb of entities.filter(node => node['@type'] === 'BreadcrumbList')) {
+    const items = breadcrumb.itemListElement;
+    if (!Array.isArray(items) || items.length < 2) {
+      errors.push(label + ': BreadcrumbList needs at least two ordered entries');
+      continue;
+    }
+    items.forEach((item, i) => {
+      if (!item || item['@type'] !== 'ListItem' || item.position !== i + 1 ||
+          typeof item.name !== 'string' || !item.name || typeof item.item !== 'string' || !item.item) {
+        errors.push(label + ': BreadcrumbList invalid entry at position ' + (i + 1));
+      }
+    });
+    if (items[0]?.item !== 'https://jayptl.me/') errors.push(label + ': BreadcrumbList must start at homepage');
+    if (loc && items.at(-1)?.item !== loc) errors.push(label + ': BreadcrumbList must end at sitemap loc "' + loc + '"');
   }
 
   if (typeof primary.dateModified === 'string' && lastmod && primary.dateModified !== lastmod) {
@@ -748,6 +770,24 @@ function validateHtmlStructuredData(html, { loc = null, lastmod = null, label = 
   return errors;
 }
 
+// PAGES represent the current canonical public indexable routes.
+// Error pages/alias files are intentionally excluded; future noindex choices
+// change the route contract explicitly, not via an inferred Git timestamp.
+function validateSitemapRouteParity(entries) {
+  const expected = new Set(PAGES.map(page => 'https://jayptl.me' + page.route));
+  const seen = new Set();
+  const errors = [];
+  for (const { loc } of entries) {
+    if (!expected.has(loc)) errors.push('Noncanonical sitemap URL: ' + loc);
+    if (seen.has(loc)) errors.push('Duplicate sitemap URL: ' + loc);
+    seen.add(loc);
+  }
+  for (const loc of expected) {
+    if (!seen.has(loc)) errors.push('Canonical route missing from sitemap.xml: ' + loc);
+  }
+  return errors;
+}
+
 function checkStructuredData(distDir) {
   const fsSync = require('fs');
   const sitemapPath = path.join(distDir, 'sitemap.xml');
@@ -760,7 +800,7 @@ function checkStructuredData(distDir) {
     return { count: 0, errors: ['sitemap.xml contains no <url> entries'] };
   }
 
-  const errors = [];
+  const errors = validateSitemapRouteParity(entries);
   for (const { loc, lastmod } of entries) {
     let pathname = '/';
     try {
@@ -796,6 +836,7 @@ module.exports = {
   validate,
   checkInlineScriptHashes,
   parseSitemapEntries,
+  validateSitemapRouteParity,
   validateHtmlStructuredData,
   checkStructuredData
 };

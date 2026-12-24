@@ -31,12 +31,18 @@ class CustomCursor {
         this.isHovering = false;
         this.isClicking = false;
         this.isTextMode = false;
+        this.statusState = null;
 
         // Loop / idle management (perf: never run rAF when nothing moves)
         this.rafId = 0;
         this.loopRunning = false;
         this._idleTimer = null;
+        this._idleCallback = null;
+        this._idleUsesRic = false;
         this._firstMoveArmed = false;
+        this._firstMoveHandler = null;
+        this._resizeHandler = null;
+        this._destroyed = false;
 
         this.init();
     }
@@ -59,7 +65,7 @@ class CustomCursor {
 
         // Defer creation out of the initial TBT window: idle or first mousemove
         const start = () => {
-            if (this.cursor) return; // already started
+            if (this._destroyed || this.cursor) return; // destroyed or already started
             this.createCursorElements();
             this.setupEventListeners();
             this.setCursorVars(window.innerWidth / 2, window.innerHeight / 2);
@@ -67,16 +73,14 @@ class CustomCursor {
             this.currentY = this.targetY = window.innerHeight / 2;
             this.followerX = this.targetX;
             this.followerY = this.targetY;
+            this.updateCursorClasses();
         };
 
         // If the user never moves a mouse (keyboard-only / Lighthouse desktop
         // without input), never start the loop at all.
         this._firstMoveArmed = true;
-        const onFirstMove = (e) => {
-            if (this._idleCallback) {
-                try { cancelIdleCallback(this._idleCallback); } catch { /* noop */ }
-                this._idleCallback = null;
-            }
+        this._firstMoveHandler = (e) => {
+            this.cancelIdleCallback();
             start();
             this.currentX = this.targetX = e.clientX;
             this.currentY = this.targetY = e.clientY;
@@ -85,25 +89,42 @@ class CustomCursor {
             this.setCursorVars(e.clientX, e.clientY);
             this.setFollowerVars(e.clientX, e.clientY);
             this.kick();
-            window.removeEventListener('mousemove', onFirstMove);
+            if (this._firstMoveHandler) {
+                window.removeEventListener('mousemove', this._firstMoveHandler);
+                this._firstMoveHandler = null;
+            }
             this._firstMoveArmed = false;
         };
-        window.addEventListener('mousemove', onFirstMove, { passive: true });
+        window.addEventListener('mousemove', this._firstMoveHandler, { passive: true });
 
         // Idle fallback: create elements (but NOT the loop) so hover states are
         // ready, without burning main-thread during load.
         const scheduleIdle = (fn) => {
-            if ('requestIdleCallback' in window) {
+            if (typeof window.requestIdleCallback === 'function') {
+                this._idleUsesRic = true;
                 return window.requestIdleCallback(fn, { timeout: 2500 });
             }
+            this._idleUsesRic = false;
             return setTimeout(() => fn({ didTimeout: true }), 1800);
         };
         this._idleCallback = scheduleIdle(() => {
             this._idleCallback = null;
-            // Only pre-create if a mouse is actually present; otherwise stay dormant.
-            if (this._firstMoveArmed) return;
+            this._idleUsesRic = false;
             start();
         });
+    }
+
+    cancelIdleCallback() {
+        if (this._idleCallback == null) return;
+        try {
+            if (this._idleUsesRic && typeof window.cancelIdleCallback === 'function') {
+                window.cancelIdleCallback(this._idleCallback);
+            } else {
+                clearTimeout(this._idleCallback);
+            }
+        } catch { /* noop */ }
+        this._idleCallback = null;
+        this._idleUsesRic = false;
     }
 
     createCursorElements() {
@@ -217,7 +238,8 @@ class CustomCursor {
         document.addEventListener('visibilitychange', this._visHandler);
         window.addEventListener('blur', this._blurHandler);
 
-        window.addEventListener('resize', this.handleResize.bind(this), { passive: true });
+        this._resizeHandler = this.handleResize.bind(this);
+        window.addEventListener('resize', this._resizeHandler, { passive: true });
     }
 
     isInteractiveElement(element) {
@@ -290,6 +312,9 @@ class CustomCursor {
             } else if (this.isHovering) {
                 this.cursor.classList.add('hover');
                 this.follower.classList.add('hover');
+            }
+            if (this.statusState) {
+                this.cursor.classList.add(this.statusState);
             }
         }
     }
@@ -395,6 +420,7 @@ class CustomCursor {
         this.isHovering = false;
         this.isClicking = false;
         this.isTextMode = false;
+        this.statusState = null;
 
         // Set new state
         switch (state) {
@@ -408,16 +434,10 @@ class CustomCursor {
                 this.isTextMode = true;
                 break;
             case 'loading':
-                this.cursor?.classList.add('loading');
-                break;
             case 'disabled':
-                this.cursor?.classList.add('disabled');
-                break;
             case 'error':
-                this.cursor?.classList.add('error');
-                break;
             case 'success':
-                this.cursor?.classList.add('success');
+                this.statusState = state;
                 break;
         }
 
@@ -425,26 +445,60 @@ class CustomCursor {
     }
 
     destroy() {
+        this._destroyed = true;
         this.stopLoop();
         clearTimeout(this._idleTimer);
+        this._idleTimer = null;
         clearTimeout(this._rippleTimer);
-        if (this._idleCallback) {
-            try {
-                if ('cancelIdleCallback' in window) cancelIdleCallback(this._idleCallback);
-                else clearTimeout(this._idleCallback);
-            } catch { /* noop */ }
-            this._idleCallback = null;
-        }
+        this._rippleTimer = null;
+        this.cancelIdleCallback();
+
         // Remove event listeners
-        if (this._moveHandler) document.removeEventListener('mousemove', this._moveHandler);
-        if (this._hoverHandler) document.removeEventListener('mouseover', this._hoverHandler);
-        if (this._downHandler) document.removeEventListener('mousedown', this._downHandler);
-        if (this._upHandler) document.removeEventListener('mouseup', this._upHandler);
-        if (this._clickHandler) document.removeEventListener('click', this._clickHandler);
-        if (this._focusInHandler) document.removeEventListener('focusin', this._focusInHandler);
-        if (this._focusOutHandler) document.removeEventListener('focusout', this._focusOutHandler);
-        if (this._visHandler) document.removeEventListener('visibilitychange', this._visHandler);
-        if (this._blurHandler) window.removeEventListener('blur', this._blurHandler);
+        if (this._firstMoveHandler) {
+            window.removeEventListener('mousemove', this._firstMoveHandler);
+            this._firstMoveHandler = null;
+        }
+        this._firstMoveArmed = false;
+        if (this._moveHandler) {
+            document.removeEventListener('mousemove', this._moveHandler);
+            this._moveHandler = null;
+        }
+        if (this._hoverHandler) {
+            document.removeEventListener('mouseover', this._hoverHandler);
+            this._hoverHandler = null;
+        }
+        if (this._downHandler) {
+            document.removeEventListener('mousedown', this._downHandler);
+            this._downHandler = null;
+        }
+        if (this._upHandler) {
+            document.removeEventListener('mouseup', this._upHandler);
+            this._upHandler = null;
+        }
+        if (this._clickHandler) {
+            document.removeEventListener('click', this._clickHandler);
+            this._clickHandler = null;
+        }
+        if (this._focusInHandler) {
+            document.removeEventListener('focusin', this._focusInHandler);
+            this._focusInHandler = null;
+        }
+        if (this._focusOutHandler) {
+            document.removeEventListener('focusout', this._focusOutHandler);
+            this._focusOutHandler = null;
+        }
+        if (this._visHandler) {
+            document.removeEventListener('visibilitychange', this._visHandler);
+            this._visHandler = null;
+        }
+        if (this._blurHandler) {
+            window.removeEventListener('blur', this._blurHandler);
+            this._blurHandler = null;
+        }
+        if (this._resizeHandler) {
+            window.removeEventListener('resize', this._resizeHandler);
+            this._resizeHandler = null;
+        }
 
         // Remove cursor elements
         if (this.cursor) {
@@ -457,8 +511,8 @@ class CustomCursor {
         }
         if (this._ripple && this._ripple.parentNode) {
             this._ripple.parentNode.removeChild(this._ripple);
-            this._ripple = null;
         }
+        this._ripple = null;
     }
 }
 

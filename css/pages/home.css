@@ -23,7 +23,7 @@
 }
 .home-section .section-title {
   font-family: var(--font-display);
-  font-size: clamp(1.75rem, 3.4vw, 2.5rem);
+  font-size: var(--text-fluid-section);
   font-weight: 600;
   letter-spacing: -0.015em;
   line-height: 1.12;
@@ -51,7 +51,7 @@
 }
 .home-intro-more {
   font-family: var(--font-sans);
-  font-size: 1.15rem;
+  font-size: var(--text-lg);
   font-weight: 600;
   color: var(--theme-text);
   max-width: 58ch;
@@ -70,7 +70,7 @@
 }
 .home-note .hand {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: var(--text-xl);
   line-height: 1.35;
 }
 /* The arrow points back at the intro text the note annotates (D-74): mirrored
@@ -110,7 +110,7 @@
   min-width: 150px;
 }
 .now-footnote {
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
   letter-spacing: 0.04em;
   color: var(--theme-text-tertiary);
   margin: 0;
@@ -125,7 +125,7 @@
   display: grid;
   place-items: center;
   font-family: var(--font-mono);
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--theme-text-tertiary);
@@ -142,7 +142,7 @@
 }
 .tag-row li {
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
+  font-size: var(--text-xs);
   letter-spacing: 0.03em;
   padding: var(--space-1) var(--space-2);
   border-radius: 999px;
@@ -257,7 +257,7 @@ a.work-all-link:hover {
   margin: 0;
 }
 .site-footer-meta {
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
   color: var(--theme-text-tertiary);
   margin: 0;
 }
@@ -334,12 +334,12 @@ a.work-all-link:hover {
   padding: 0;
   display: grid;
   gap: var(--space-2);
-  font-size: 0.875rem;
+  font-size: var(--text-sm);
 }
 .site-footer-group-label {
   margin: 0 0 var(--space-3);
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
+  font-size: var(--text-xs);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   /* 11px label: the 800 blue (#1565c0, about 5.7:1 on the light footer)
@@ -374,7 +374,7 @@ html[data-theme="dark"] .site-footer-group-label {
   margin-top: var(--space-6);
   padding-top: var(--space-4);
   border-top: 1px solid var(--theme-border);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   color: var(--theme-text-tertiary);
   text-align: left;
 }
@@ -428,7 +428,7 @@ html[data-theme="dark"] .site-footer-group-label {
 }
 .home-more {
   margin: var(--space-4) 0 0;
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
 }
 .home-more a {
   color: var(--theme-primary);

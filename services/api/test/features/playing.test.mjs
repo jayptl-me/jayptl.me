@@ -38,10 +38,10 @@ test('now playing: concurrent Steam misses coalesce into one fetch', async () =>
   let manualReads = 0;
   let allStarted;
   const started = new Promise((r) => { allStarted = r; });
-  const origCommand = t.redis.command;
-  t.redis.command = async (args) => {
-    if (args[0] === 'GET' && args[1] === 'play:manual' && ++manualReads === 5) allStarted();
-    return origCommand(args);
+  const origPipeline = t.redis.pipeline;
+  t.redis.pipeline = async (list) => {
+    if (list.some(args => args[0] === 'GET' && args[1] === 'play:manual') && ++manualReads === 5) allStarted();
+    return origPipeline(list);
   };
   const pending = Promise.all(Array.from({ length: 5 }, () => t.call('GET', '/v1/playing')));
   await started;
@@ -76,9 +76,10 @@ test('now playing: concurrent misses recover after Steam or cache errors', async
   let allStarted;
   const started = new Promise((r) => { allStarted = r; });
   const origCommand = t.redis.command;
-  t.redis.command = async (args) => {
-    if (args[0] === 'GET' && args[1] === 'play:manual' && ++manualReads === 3) allStarted();
-    return origCommand(args);
+  const origPipeline = t.redis.pipeline;
+  t.redis.pipeline = async (list) => {
+    if (list.some(args => args[0] === 'GET' && args[1] === 'play:manual') && ++manualReads === 3) allStarted();
+    return origPipeline(list);
   };
   const pending = Promise.all(Array.from({ length: 3 }, () => t.call('GET', '/v1/playing')));
   await started;
@@ -115,4 +116,29 @@ test('now playing: concurrent misses recover after Steam or cache errors', async
   assert.equal(afterErr.body.game, 'Silksong');
   assert.equal(steam.calls, 4);
   await t.close();
+});
+
+
+test('warm Steam and manual reads cost one Redis round trip with no stale cross-instance manual result', async () => {
+  const steam = fakeSteam({ game: 'Old Steam game', at: '2026-09-27T18:00:00.000Z', now: false });
+  const a = await boot({ steam, steamEnv: true });
+  const b = await boot({ steam, steamEnv: true, redis: a.redis });
+  try {
+    const before = await b.call('GET', '/v1/playing');
+    assert.equal(before.body.game, 'Old Steam game');
+    const reads = a.redis.calls;
+    assert.deepEqual((await b.call('GET', '/v1/playing')).body, before.body);
+    assert.equal(a.redis.calls - reads, 1, 'paired manual/Steam cache read in one Redis round trip');
+    const set = await a.call('POST', '/v1/admin/playing', { token: 'admin-secret', body: { game: 'New manual game', now: true } });
+    assert.equal(set.status, 200);
+    const updated = await b.call('GET', '/v1/playing');
+    assert.equal(updated.body.game, 'New manual game');
+    assert.equal(updated.body.source, 'manual');
+    assert.equal(updated.body.now, true);
+    assert.equal((await a.call('DELETE', '/v1/admin/playing', { token: 'admin-secret' })).status, 200);
+    assert.deepEqual((await b.call('GET', '/v1/playing')).body, before.body);
+    assert.equal(steam.calls, 1, 'existing shared Steam cache and coalescing preserved');
+  } finally {
+    await a.close(); await b.close();
+  }
 });

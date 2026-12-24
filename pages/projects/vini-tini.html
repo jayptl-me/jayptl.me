@@ -49,7 +49,7 @@
             "url": "https://jayptl.me/projects/vini-tini",
             "image": "https://jayptl.me/assets/share-card.png",
             "datePublished": "2026-11-10",
-            "dateModified": "2026-11-10",
+            "dateModified": "2026-12-10",
             "inLanguage": "en",
             "author": {
                 "@type": "Person",
@@ -83,7 +83,7 @@
                 So I trained two small language models from scratch: a BitNet b<span class="font-mono tabular-nums">1.58</span> edge assistant meant to run my
                 home, and a dense transformer that writes TypeScript. No fine-tuned checkpoints of someone else's
                 homework.</p>
-            <p class="ship-line case-ship"><span class="ship-pill" data-status="building">Building</span><span class="ship-role">Research, Vini is on Hugging Face</span><span class="case-reads" data-component="view-count" data-scope="page" hidden><span data-odometer></span> reads</span></p>
+            <p class="ship-line case-ship"><span class="ship-pill" data-status="archived">Retired</span><span class="ship-role">Research, Vini is on Hugging Face</span><span class="case-reads" data-component="view-count" data-scope="page" hidden><span data-odometer></span> reads</span></p>
             <div class="badge-row">
                 <span class="tag tag-status">Trained From Scratch</span>
                 <span class="tag">BitNet b1.58</span>
@@ -98,15 +98,15 @@
             <dl class="tldr-grid">
                 <div><dt>My role</dt><dd>Researcher and engineer, data pipelines, training loops, evaluation,
                         deployment design</dd></div>
-                <div><dt>Vini</dt><dd><span class="font-mono tabular-nums">~50M</span> BitNet b<span class="font-mono tabular-nums">1.58</span> edge assistant, pretrained on <span data-ink="marker"><span class="font-mono tabular-nums">~1.05B</span> tokens</span>, instruction
-                        tuning in progress. Model card and configs: <a href="https://huggingface.co/jayptl-rq/vini-pico" target="_blank" rel="noopener">jayptl-rq/vini-pico</a></dd></div>
+                <div><dt>Vini</dt><dd><span class="font-mono tabular-nums">~50M</span> BitNet b<span class="font-mono tabular-nums">1.58</span> edge assistant, pretrained on <span data-ink="marker"><span class="font-mono tabular-nums">~1.05B</span> tokens</span>, retired
+                        <span class="font-mono tabular-nums">v1</span>. Model card and configs: <a href="https://huggingface.co/jayptl-rq/vini-pico" target="_blank" rel="noopener">jayptl-rq/vini-pico</a></dd></div>
                 <div><dt>Tini</dt><dd><span class="font-mono tabular-nums">~85M</span> dense TypeScript coding model, <span class="font-mono tabular-nums">46h</span> on a T4, val loss <span class="font-mono tabular-nums">1.31</span>; weights not
-                        public yet</dd></div>
+                        public</dd></div>
                 <div><dt>The approach</dt><dd>Two bets: ternary BitNet b<span class="font-mono tabular-nums">1.58</span> weights (<span class="font-mono tabular-nums">−1</span> / <span class="font-mono tabular-nums">0</span> / <span class="font-mono tabular-nums">+1</span>) for Vini's edge
                         budget, a modern dense block for Tini's code quality</dd></div>
                 <div><dt>Ecosystem</dt><dd>Sits inside my self-hosted stack: Ollama inference, n8n + MCP automation,
                         Qdrant RAG</dd></div>
-                <div><dt>Status</dt><dd>In progress: <span class="font-mono tabular-nums">v1</span> of both trained, instruction tuning under way, and the
+                <div><dt>Status</dt><dd>Retired on purpose: <span class="font-mono tabular-nums">v1</span> of both trained, and the
                         lessons drive a multi-expert rebuild</dd></div>
             </dl>
         </section>
@@ -184,11 +184,11 @@
                 <p>Vini's model card and training configs are public at
                 <a href="https://huggingface.co/jayptl-rq/vini-pico" target="_blank" rel="noopener">jayptl-rq/vini-pico</a>
                 on my <a href="https://huggingface.co/jayptl-rq" target="_blank" rel="noopener">Hugging Face profile</a>.
-                Tini's weights are not public yet. Vini was designed to
+                Tini's weights are not public. Vini was designed to
                 plug into my self-hosted stack: Ollama-based local inference, n8n workflows with MCP connectors for
-                tool calls, and Qdrant vector storage for retrieval over my own corpora. Work on both is still
-                in progress. The <span class="font-mono tabular-nums">v1</span> postmortems, dense-first architecture, instruction-tuning gates, real
-                evals, drive the multi-expert rebuild.</p>
+                tool calls, and Qdrant vector storage for retrieval over my own corpora. Both
+                <span class="font-mono tabular-nums">v1</span> models are now retired on purpose; their postmortems (dense-first architecture, instruction-tuning gates, real
+                evals) drive the multi-expert rebuild.</p>
             </section>
 
             <section class="case-section" id="cs-06">

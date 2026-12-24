@@ -450,10 +450,11 @@ test('time rail: negative control, an off-tier width is caught', () => {
   assert.equal(offTier('@media (max-width: 64em) {}'), 1);
 });
 
-test('time rail: imported once in main.css, right after squish', () => {
-  const main = src('css/main.css');
-  assert.equal(main.split("@import 'components/time-rail.css';").length - 1, 1);
-  assert.match(main, /@import 'components\/squish\.css';\n@import 'components\/time-rail\.css';/);
+test('time rail: imported once in pages/resume.css, right after resume-sheet (and not in main.css)', () => {
+  const resume = src('css/pages/resume.css');
+  assert.equal(resume.split("@import '../components/time-rail.css';").length - 1, 1);
+  assert.match(resume, /@import '\.\.\/components\/resume-sheet\.css';\n@import '\.\.\/components\/time-rail\.css';/);
+  assert.equal(src('css/main.css').includes('time-rail.css'), false);
 });
 
 test('time rail: colours come from theme tokens only', () => {

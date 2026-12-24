@@ -1,3 +1,133 @@
+/* ==========================================================================
+   SHARED SITE FOOTER BASE
+   ========================================================================== */
+.site-footer {
+  border-top: 1px solid var(--theme-border);
+  background: var(--theme-bg-secondary);
+  padding: var(--space-10) 0;
+}
+.site-footer-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  text-align: center;
+}
+.site-footer-signoff {
+  margin: 0;
+}
+.site-footer-meta {
+  font-size: 0.8125rem;
+  color: var(--theme-text-tertiary);
+  margin: 0;
+}
+.site-footer-meta a {
+  color: var(--theme-primary);
+  text-decoration: none;
+}
+.site-footer-meta a:hover {
+  text-decoration: underline;
+}
+
+/* Shared footer (owner's pick "A, grouped columns", 2026-11-16): sign-off
+   and email, three labelled link groups, then one thin bar with the small
+   print and the reads count. Groups drop under the sign-off on tablets and
+   sit two across on phones. */
+.site-footer-rule {
+  margin-bottom: var(--space-4);
+  color: var(--doodle-line);
+}
+.site-footer-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 3fr);
+  gap: var(--space-6) var(--space-10);
+  width: 100%;
+  text-align: left;
+}
+.site-footer-brand {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.site-footer-brand p {
+  margin: 0;
+}
+.site-footer-nav {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-6);
+}
+.site-footer-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+  font-size: 0.875rem;
+}
+.site-footer-group-label {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  /* 11px label: the 800 blue (#1565c0, about 5.7:1 on the light footer)
+     passes AA where the 500 blue (about 3:1) does not. Dark keeps the
+     turquoise primary, which already passes (about 7.7:1). */
+  color: var(--primary-800);
+}
+html[data-theme="dark"] .site-footer-group-label {
+  color: var(--theme-primary);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) .site-footer-group-label {
+    color: var(--theme-primary);
+  }
+}
+.site-footer-group a {
+  color: var(--theme-text-secondary);
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+.site-footer-group a:hover,
+.site-footer-group a:focus-visible {
+  color: var(--theme-primary);
+  text-decoration: underline;
+}
+.site-footer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-6);
+  width: 100%;
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--theme-border);
+  font-size: 0.75rem;
+  color: var(--theme-text-tertiary);
+  text-align: left;
+}
+.site-footer-bar a {
+  color: var(--theme-text-secondary);
+  text-decoration: none;
+}
+.site-footer-bar a:hover,
+.site-footer-bar a:focus-visible {
+  color: var(--theme-primary);
+  text-decoration: underline;
+}
+@media (max-width: 1023.98px) {
+  .site-footer-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 599.98px) {
+  .site-footer-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .footer-landscape {
   width: 100%;
   margin: 0;

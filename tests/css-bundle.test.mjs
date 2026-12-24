@@ -57,12 +57,68 @@ test('css bundle: an unsupported import form fails instead of shipping it', () =
   assert.throws(() => bundleCss('a.css', dir), /unsupported @import/i);
 });
 
-test('css bundle: the real main.css flattens the full tree', () => {
+test('css bundle: the real main.css flattens the shared tree only', () => {
   const result = bundleCss('css/main.css', root);
   assert.equal(/@import\b/.test(result.css), false);
-  assert.ok(result.included.length > 50, 'expected the full import tree');
+  assert.ok(result.included.length > 40, 'expected the shared import tree');
   assert.ok(result.included.some((file) => file.endsWith(path.join('css', 'base', 'variables.css'))));
-  assert.ok(result.included.some((file) => file.endsWith(path.join('css', 'pages', 'privacy.css'))));
+  assert.ok(result.included.some((file) => file.endsWith(path.join('css', 'components', 'footer-landscape.css'))));
+});
+
+test('css bundle: retired and page-specific partials are excluded from main.css', () => {
+  const source = fs.readFileSync(path.join(root, 'css/main.css'), 'utf8');
+  const forbiddenImports = [
+    'components/scroll-stack.css',
+    'components/forms.css',
+    'components/hero.css',
+    'components/scroll-reveal.css',
+    'components/overlap-deck.css',
+    'components/split-text.css',
+    'components/particle-text.css',
+    'components/stretch-rail.css',
+    'components/sticker.css',
+    'components/commit-field.css',
+    'components/skill-lanes.css',
+    'components/api-status.css',
+    'components/resume-sheet.css',
+    'components/time-rail.css',
+    'pages/home.css',
+    'pages/privacy.css'
+  ];
+  for (const rel of forbiddenImports) {
+    assert.equal(source.includes(rel), false, `css/main.css must not import ${rel}`);
+  }
+
+  const distMain = fs.readFileSync(path.join(root, 'dist/css/main.css'), 'utf8');
+  assert.equal(/@import\b/.test(distMain), false, 'dist/css/main.css must be flat');
+  assert.doesNotMatch(distMain, /\.scroll-stack-card\b/, 'retired scroll-stack selectors excluded');
+  assert.doesNotMatch(distMain, /\.hero-container\b/, 'homepage-only hero selectors excluded');
+  assert.doesNotMatch(distMain, /\.work-deck-track\b/, 'homepage-only overlap-deck selectors excluded');
+  assert.doesNotMatch(distMain, /\.privacy-container\b/, 'privacy-only selectors excluded');
+  assert.doesNotMatch(distMain, /\.time-rail\b/, 'resume-only time-rail selectors excluded');
+});
+
+test('css bundle: per-page entries flatten their page-specific imports with no @import remaining', () => {
+  const pageEntries = [
+    { entry: 'css/pages/home.css', expects: ['components/hero.css', 'components/scroll-reveal.css', 'components/overlap-deck.css', 'components/split-text.css', 'components/particle-text.css', 'components/sticker.css', 'components/commit-field.css'] },
+    { entry: 'css/pages/resume.css', expects: ['components/skill-lanes.css', 'components/resume-sheet.css', 'components/time-rail.css'] },
+    { entry: 'css/pages/projects.css', expects: ['components/stretch-rail.css'] },
+    { entry: 'css/pages/design-system.css', expects: ['components/stretch-rail.css', 'components/sticker.css', 'components/commit-field.css'] },
+    { entry: 'css/pages/colophon.css', expects: ['components/commit-field.css', 'components/api-status.css'] },
+    { entry: 'css/pages/now.css', expects: ['components/commit-field.css'] },
+    { entry: 'css/pages/uses.css', expects: ['components/skill-lanes.css'] },
+    { entry: 'css/pages/privacy.css', expects: [] }
+  ];
+  for (const { entry, expects } of pageEntries) {
+    const result = bundleCss(entry, root);
+    assert.equal(/@import\b/.test(result.css), false, `${entry} left an @import`);
+    for (const rel of expects) {
+      assert.ok(
+        result.included.some((file) => file.endsWith(path.join('css', ...rel.split('/')))),
+        `${entry} must bundle ${rel}`
+      );
+    }
+  }
 });
 
 test('css bundle: entries are found from linked stylesheets only', () => {

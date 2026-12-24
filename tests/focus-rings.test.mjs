@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Window } from 'happy-dom';
+import postcss from 'postcss';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const css = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -26,16 +27,10 @@ function listCssFiles(dir) {
 
 // Extract leaf CSS rules as { selectors: string[], decls: string }.
 function parseRules(text) {
-  const cleaned = text.replace(/\/\*[\s\S]*?\*\//g, '');
   const out = [];
-  const re = /([^{}]+)\{([^{}]*)\}/g;
-  let m;
-  while ((m = re.exec(cleaned))) {
-    const rawHeader = m[1].trim();
-    if (!rawHeader || rawHeader.startsWith('@')) continue;
-    const selectors = rawHeader.split(',').map((s) => s.trim()).filter(Boolean);
-    out.push({ selectors, decls: m[2] });
-  }
+  postcss.parse(text).walkRules((rule) => {
+    out.push({ selectors: rule.selectors, decls: rule.nodes.map((node) => node.toString()).join(';') });
+  });
   return out;
 }
 
@@ -54,13 +49,13 @@ export function ringed(text, selector, offset = '3px') {
 }
 
 const OUTLINE_REMOVAL_RE = /\boutline\s*:\s*(none|0(?:px)?)\b/i;
-const SOLID_OUTLINE_RE = /\boutline\s*:\s*[2-9](?:\.\d+)?px\s+solid\b/i;
+const SOLID_OUTLINE_RE = /\boutline\s*:\s*[2-9](?:\.\d+)?px\s+solid\s+var\(--sf-accent\)\s*(?:!important\s*)?(?:;|$)/i;
 
 // True when a selector actively targets :focus or :focus-visible (and is NOT
 // merely :not(:focus) or mouse-only :focus:not(:focus-visible)).
 function targetsKeyboardFocus(selector) {
   const stripped = selector
-    .replace(/:focus:not\(:focus-visible\)/g, '')
+    .replace(/:focus:not\(:focus-visible\)|:not\(:focus-visible\):focus/g, '')
     .replace(/:not\([^)]*:focus[^)]*\)/g, '');
   return /:focus(?:-visible)?(?![-\w])/.test(stripped);
 }
@@ -126,6 +121,9 @@ const UNIFIED_2PX_CASES = [
   ['css/components/forms.css', '.form-input:focus-visible'],
   ['css/components/forms.css', '.form-textarea:focus-visible'],
   ['css/components/forms.css', '.form-select:focus-visible'],
+  ['css/components/forms.css', '.form-input-glass:focus-visible'],
+  ['css/components/forms.css', '.form-textarea-glass:focus-visible'],
+  ['css/components/forms.css', '.form-select-glass:focus-visible'],
   ['css/components/forms.css', '.checkbox input:focus-visible~.checkbox-mark'],
   ['css/components/forms.css', '.radio input:focus-visible~.radio-mark'],
   ['css/components/forms.css', '.toggle input:focus-visible~.toggle-track'],
@@ -188,6 +186,9 @@ test('focus: theme.css defines high-contrast dark-mode --theme-accent in both ma
 });
 
 test('focus, negative control: an outline:none focus rule is caught', () => {
+  assert.deepEqual(findOutlineViolations('.has-gel:is(.a, .b):focus-visible { outline: none; }', 'test.css'), ['test.css .has-gel:is(.a, .b):focus-visible']);
+  assert.deepEqual(findOutlineViolations('.x:focus { outline: none; outline: 2px solid transparent; }', 'test.css'), ['test.css .x:focus']);
+  assert.deepEqual(findOutlineViolations('.x:not(:focus-visible):focus { outline: none; }', 'test.css'), []);
   assert.equal(ringed('.x:focus-visible { transform: scale(1.08); outline: none; }', '.x:focus-visible'), false);
   assert.equal(ringed('.x:focus-visible { outline: 2px solid var(--sf-accent); outline-offset: 3px; }', '.x:focus-visible'), true);
   assert.deepEqual(

@@ -725,3 +725,47 @@ test('audio panel: fallback Escape and initial focus keep working without Dialog
   assert.equal(env.document.activeElement, env.btn);
 });
 
+test('audio panel: clamps the measured height, not an assumed 120px', (t) => {
+  const env = setup({ withDialogFocus: true });
+  t.after(() => env.window.close());
+  Object.defineProperty(env.window, 'innerWidth', { get: () => 1000 });
+  Object.defineProperty(env.window, 'innerHeight', { get: () => 350 });
+  Object.defineProperty(env.panel, 'offsetHeight', { get: () => 220 });
+  env.btn.getBoundingClientRect = () => ({ bottom: 200, right: 950 });
+  env.btn.click();
+  assert.equal(env.panel.style.top, '118px');
+  assert.ok(Number.parseInt(env.panel.style.top) + env.panel.offsetHeight <= 338);
+});
+
+test('audio panel: another popover can close without stranding focus in hidden content', (t) => {
+  const env = setup({ withDialogFocus: true });
+  t.after(() => env.window.close());
+  for (const event of ['nav:popover-open', 'page:ready']) {
+    env.btn.click();
+    assert.equal(env.document.activeElement, env.master);
+    env.window.dispatchEvent(new env.window.CustomEvent(event, { detail: { source: 'nav' } }));
+    assert.equal(env.panel.hidden, true);
+    assert.equal(env.document.activeElement, env.btn);
+  }
+});
+
+test('audio panel: remount recovers a removed panel or nav without duplicate IDs or stale dialogs', (t) => {
+  const env = setup({ withDialogFocus: true });
+  t.after(() => env.window.close());
+  env.btn.click();
+  env.panel.remove();
+  env.window.dispatchEvent(new env.window.CustomEvent('page:ready'));
+  assert.equal(env.document.querySelectorAll('#audioToggle').length, 1);
+  assert.equal(env.document.querySelectorAll('#audioPanel').length, 1);
+  assert.equal(env.window.DialogFocus.isActive(env.panel), false);
+  const b = env.document.getElementById('audioToggle');
+  const p = env.document.getElementById('audioPanel');
+  b.click();
+  assert.equal(env.window.DialogFocus.isActive(p), true);
+  env.document.getElementById('glassNav').remove();
+  env.window.dispatchEvent(new env.window.CustomEvent('page:ready'));
+  assert.equal(env.document.querySelectorAll('#audioPanel').length, 1);
+  assert.equal(env.document.querySelectorAll('#audioToggle').length, 1);
+  assert.equal(env.window.DialogFocus.isActive(p), false);
+  assert.notEqual(env.document.getElementById('audioPanel'), p);
+});

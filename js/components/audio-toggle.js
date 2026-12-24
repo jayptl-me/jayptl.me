@@ -162,8 +162,16 @@
         } catch { /* noop */ }
     }
 
+    var mounted = null;
+
     function mount() {
-        if (document.getElementById('audioToggle')) return true;
+        if (mounted && mounted.btn.isConnected && mounted.panel.isConnected) return true;
+        if (mounted) {
+            mounted.dispose();
+            mounted = null;
+        }
+        // Do not replace unrelated controls if another controller owns both.
+        if (document.getElementById('audioToggle') || document.getElementById('audioPanel')) return false;
 
         var host = null;
         try {
@@ -184,6 +192,17 @@
         var panel = buildPanel();
 
         var MOBILE_BREAKPOINT = 860;
+        var listeners = [];
+        function listen(target, event, handler) {
+            target.addEventListener(event, handler);
+            listeners.push(function () { target.removeEventListener(event, handler); });
+        }
+        function dispose() {
+            closePanel(false);
+            listeners.forEach(function (remove) { remove(); });
+            btn.remove();
+            panel.remove();
+        }
 
         function positionPanel() {
             if (panel.hidden || panel.classList.contains('audio-panel--floating')) return;
@@ -199,7 +218,7 @@
                 var vh = window.innerHeight || document.documentElement.clientHeight || 0;
                 var top = Math.max(12, Math.round(rect.bottom + 10));
                 if (vh > 0) {
-                    top = Math.min(top, Math.max(12, vh - 120));
+                    top = Math.min(top, Math.max(12, vh - panel.offsetHeight - 12));
                 }
                 var right = Math.round(vw - rect.right);
                 right = Math.max(12, Math.min(right, Math.max(12, vw - panelWidth - 12)));
@@ -210,6 +229,7 @@
 
         function closePanel(restoreFocus) {
             if (panel.hidden) return;
+            restoreFocus = restoreFocus || panel.contains(document.activeElement);
             panel.hidden = true;
             btn.setAttribute('aria-expanded', 'false');
             if (window.DialogFocus) {
@@ -279,39 +299,39 @@
             sync(btn, panel);
         });
 
-        document.addEventListener('click', function (e) {
+        listen(document, 'click', function (e) {
             if (panel.hidden) return;
             if (panel.contains(e.target) || btn.contains(e.target)) return;
             closePanel(false);
         });
 
-        document.addEventListener('keydown', function (e) {
+        listen(document, 'keydown', function (e) {
             if (window.DialogFocus) return;
             if (e.key === 'Escape' && !panel.hidden) {
                 closePanel(true);
             }
         });
 
-        window.addEventListener('soundchange', function () {
+        listen(window, 'soundchange', function () {
             sync(btn, panel);
         });
 
-        window.addEventListener('themechange', function () {
+        listen(window, 'themechange', function () {
             sync(btn, panel);
         });
 
-        window.addEventListener('resize', function () {
+        listen(window, 'resize', function () {
             if (!panel.hidden) positionPanel();
         });
 
-        window.addEventListener('nav:popover-open', function (e) {
+        listen(window, 'nav:popover-open', function (e) {
             if (panel.hidden) return;
             if (e.detail && e.detail.source === 'audio') return;
             closePanel(false);
         });
 
         // The router keeps the shell, so close the panel on page swaps.
-        window.addEventListener('page:ready', function () {
+        listen(window, 'page:ready', function () {
             if (!panel.hidden) closePanel(false);
         });
 
@@ -328,6 +348,7 @@
                 document.body.appendChild(panel);
                 if (window.Gel) window.Gel.scan(btn);
                 sync(btn, panel);
+                mounted = { btn: btn, panel: panel, dispose: dispose };
                 return true;
             } catch { /* fall through to floating */ }
         }
@@ -340,8 +361,10 @@
             document.body.appendChild(panel);
             if (window.Gel) window.Gel.scan(btn);
             sync(btn, panel);
+            mounted = { btn: btn, panel: panel, dispose: dispose };
             return true;
         } catch {
+            dispose();
             return false;
         }
     }

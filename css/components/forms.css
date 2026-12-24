@@ -164,7 +164,10 @@ html[data-theme="dark"] .form-select:focus {
 
 .form-input:focus-visible,
 .form-textarea:focus-visible,
-.form-select:focus-visible {
+.form-select:focus-visible,
+.form-input-glass:focus-visible,
+.form-textarea-glass:focus-visible,
+.form-select-glass:focus-visible {
     outline: 2px solid var(--sf-accent);
     outline-offset: 2px;
 }

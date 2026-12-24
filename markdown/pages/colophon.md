@@ -18,7 +18,7 @@ Jay Patel's site, and every line of its HTML, CSS and JavaScript is hand-written
 
 ## API uptime
 
-The API's own health, measured once a minute, shown whenever the API is reachable.
+Recorded API heartbeats, with daily history in UTC. Live status is on the HTML page; missing history is not zero uptime.
 
 ## Shipping cadence
 

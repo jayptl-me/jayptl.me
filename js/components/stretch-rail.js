@@ -42,6 +42,22 @@
         if (!rail || !thumb || !inputs.length) return null;
 
         var st = { current: -1, ghost: null, chip: null, drag: null, off: [] };
+        var watchesGeometry = typeof window.ResizeObserver === 'function';
+
+        function invalidateDragBounds() {
+            if (st.drag) st.drag.bounds = null;
+        }
+
+        function dragBounds(d) {
+            // Geometry is stable throughout a drag, unless the rail or its
+            // labels resize. Browsers without observation keep the live reads.
+            if (!d.bounds || !watchesGeometry) {
+                var first = box(0);
+                var last = box(inputs.length - 1);
+                d.bounds = { min: first.x, max: last.x + last.w - d.w };
+            }
+            return d.bounds;
+        }
 
         function on(el, type, fn, opts) {
             el.addEventListener(type, fn, opts);
@@ -122,9 +138,9 @@
             on(thumb, 'pointermove', function (e) {
                 var d = st.drag;
                 if (!d || d.released) return;
-                var min = box(0).x;
-                var last = box(inputs.length - 1);
-                var max = last.x + last.w - d.w;
+                var bounds = dragBounds(d);
+                var min = bounds.min;
+                var max = bounds.max;
                 var x = d.x + (e.clientX - d.startX);
                 if (x < min) x = min - Math.min(RUBBER_CAP, (min - x) * RUBBER);
                 if (x > max) x = max + Math.min(RUBBER_CAP, (x - max) * RUBBER);
@@ -273,16 +289,24 @@
 
         /* ---- Start ---------------------------------------------------- */
 
-        function settle() { place(checkedIndex()); }
+        function settle() {
+            invalidateDragBounds();
+            place(checkedIndex());
+        }
 
         buildChip();
         rail.classList.add('is-live');
         settle();
         enableDrag();
         if (document.fonts && document.fonts.ready) document.fonts.ready.then(settle);
-        if ('ResizeObserver' in window) {
-            var ro = new ResizeObserver(settle);
+        if (watchesGeometry) {
+            var ro = new ResizeObserver(function (entries) {
+                if (entries.some(function (entry) { return entry.target === rail; })) settle();
+                else invalidateDragBounds();
+            });
             ro.observe(rail);
+            inputs.forEach(function (input) { ro.observe(input.nextElementSibling); });
+            on(window, 'resize', invalidateDragBounds, { passive: true });
             st.off.push(function () { ro.disconnect(); });
         } else {
             on(window, 'resize', settle);

@@ -21,8 +21,7 @@ function walk(dir, ext, out = []) {
 
 const EXCLUDED_STYLESHEETS = new Set([
   'css/base/reset.css',
-  'css/base/noscript.css',
-  'css/components/scroll-stack.css'
+  'css/base/noscript.css'
 ]);
 
 const DESIGN_SYSTEM_HTML = 'pages/design-system.html';

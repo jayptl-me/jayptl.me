@@ -117,7 +117,7 @@
   "awards": [
     {
       "title": "1st Place, FinTech track, CHARUSAT-Odoo Hackathon 2025",
-      "date": "2025",
+      "date": "2025-03",
       "awarder": "CHARUSAT x Odoo",
       "summary": "Ai-Vestor: 90% accuracy with 100+ LSTM models on Yahoo Finance data, FastAPI on Oracle Cloud. 650+ applicants, 75 teams."
     },
@@ -153,7 +153,7 @@
   "projects": [
     {
       "name": "Vini",
-      "description": "~50M BitNet b1.58 edge assistant trained from scratch in PyTorch; pretrained on ~1.05B tokens, instruction tuning in progress.",
+      "description": "~50M BitNet b1.58 edge assistant trained from scratch in PyTorch; pretrained on ~1.05B tokens, retired v1.",
       "highlights": [
         "Model card and training configs on Hugging Face (jayptl-rq/vini-pico)"
       ],
@@ -172,7 +172,7 @@
       "name": "Tini",
       "description": "~85M dense TypeScript coding model trained from scratch (RoPE, SwiGLU, GQA); 46h on a T4, validation loss 1.31.",
       "highlights": [
-        "Weights not public yet; Vini's model card is public at jayptl-rq/vini-pico"
+        "Weights not public; Vini's model card is public at jayptl-rq/vini-pico (both v1 models retired on purpose)"
       ],
       "keywords": [
         "PyTorch",

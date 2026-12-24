@@ -58,6 +58,51 @@
         return n;
     }
 
+    function classifyError(err, action) {
+        var isTimeout = Boolean(err && err.name === 'AbortError');
+        var httpStatus = err && typeof err.status === 'number' ? err.status : 0;
+        var code = err && err.data && err.data.error;
+        var serverMsg = err && err.data && typeof err.data.message === 'string' ? err.data.message.trim() : '';
+
+        if (isTimeout) {
+            return action === 'cancel'
+                ? 'The cancellation request timed out. Try again, or email hello@jayptl.me.'
+                : 'The booking request timed out. Try again, or email hello@jayptl.me.';
+        }
+        if (!httpStatus) {
+            return action === 'cancel'
+                ? 'Could not reach the booking service to cancel. Check your connection and try again, or email hello@jayptl.me.'
+                : 'Could not reach the booking service. Check your connection and try again, or email hello@jayptl.me.';
+        }
+        if (httpStatus >= 500) {
+            return action === 'cancel'
+                ? 'The booking service hit a server error while cancelling. Try again shortly, or email hello@jayptl.me.'
+                : 'The booking service hit a server error. Try again shortly, or email hello@jayptl.me.';
+        }
+        if (action === 'cancel') {
+            if (httpStatus === 429) {
+                return 'Too many requests from here. Wait a moment and try again, or email hello@jayptl.me.';
+            }
+            if (httpStatus === 400 && serverMsg) {
+                return serverMsg.replace(/\.$/, '') + '.';
+            }
+            return 'That cancel link is not valid or has already been used. Email hello@jayptl.me if you still need to reschedule.';
+        }
+        if (httpStatus === 409) {
+            return 'Someone just took that slot. Pick another one.';
+        }
+        if (code === 'too_many_upcoming') {
+            return 'You already have two upcoming calls. Cancel one from its invite, or email hello@jayptl.me.';
+        }
+        if (httpStatus === 429) {
+            return 'Too many bookings from here today. Email hello@jayptl.me instead.';
+        }
+        if (httpStatus === 400 && serverMsg) {
+            return serverMsg.replace(/\.$/, '') + '.';
+        }
+        return 'That booking request could not be completed. Check your details and try again, or email hello@jayptl.me.';
+    }
+
     function cancelTokenFromHash() {
         var match = /(?:^|&)cancel=([^&]+)/.exec((window.location.hash || '').slice(1));
         if (!match) return null;
@@ -72,6 +117,9 @@
         if (!window.SiteApi || !window.SiteApi.enabled()) return null;
         var zone = localZone();
         var sameZone = zone === IST;
+        var skeleton = host.querySelector('.book-skeleton');
+        var errorBox = host.querySelector('.book-error');
+        var retryBtn = host.querySelector('.book-retry');
         var off = host.querySelector('.book-off');
         var on = host.querySelector('.book-on');
 
@@ -92,6 +140,7 @@
         var renderedAt = Date.now();
         var byDay = {};
         var chosen = null;
+        var loading = false;
         var active = true;
         var context = null;
         var savedBookView = null;
@@ -124,7 +173,13 @@
             form.hidden = true;
             var list = byDay[key] || [];
             if (!list.length) {
-                timesEl.appendChild(el('p', 'slot-empty', 'No open slots that day.'));
+                var empty = el('p', 'slot-empty');
+                empty.appendChild(document.createTextNode('No open slots remain on this day. Pick another open day, or email '));
+                var mail = el('a', '', 'hello@jayptl.me');
+                mail.href = 'mailto:hello@jayptl.me?subject=15%20minute%20call';
+                empty.appendChild(mail);
+                empty.appendChild(document.createTextNode('.'));
+                timesEl.appendChild(empty);
                 return;
             }
             list.forEach(function (iso, i) {
@@ -193,24 +248,51 @@
             }
         }
 
+        function showLoadError(keepStatus) {
+            loading = false;
+            if (skeleton) skeleton.hidden = true;
+            on.hidden = true;
+            leads(false);
+            off.hidden = false;
+            if (errorBox) {
+                errorBox.hidden = false;
+                if (!keepStatus) say('');
+            } else if (!keepStatus) {
+                say('Live calendar times could not load. Email hello@jayptl.me instead.');
+            }
+        }
+
         function load(opts) {
-            var keepStatus = Boolean(opts && opts.preserveStatus);
+            var isRetry = Boolean(opts && opts.retry);
+            if (isRetry && loading) return;
+            loading = true;
+            var keepStatus = Boolean(opts && (opts.preserveStatus || opts.keepStatus));
             var view = context;
             var serial = ++loadSerial;
             var from = new Date();
             var to = new Date(from.getTime() + DAYS * 86400000);
-            if (!keepStatus) say('Loading open times', 'loading');
+            if (skeleton) skeleton.hidden = false;
+            if (errorBox) errorBox.hidden = true;
+            off.hidden = true;
+            on.hidden = true;
+            if (!keepStatus) say(isRetry ? 'Retrying open times' : 'Loading open times', 'loading');
             window.SiteApi.get('/v1/slots?from=' + isoDate(from) + '&to=' + isoDate(to)).then(function (data) {
                 if (!isCurrent(view) || view.token || serial !== loadSerial) return;
                 if (!data || !Array.isArray(data.slots)) {
-                    if (!keepStatus) say('');
+                    showLoadError(keepStatus);
                     return;
                 }
+                loading = false;
+                if (skeleton) skeleton.hidden = true;
+                if (errorBox) errorBox.hidden = true;
                 off.hidden = true;
                 on.hidden = false;
                 leads(true);
                 if (!keepStatus) say('');
                 showDays(data.slots);
+            }, function () {
+                if (!isCurrent(view) || view.token || serial !== loadSerial) return;
+                showLoadError(keepStatus);
             });
         }
 
@@ -226,19 +308,38 @@
                 slot: chosen,
                 elapsed: Date.now() - renderedAt
             };
+            var nameInput = form.elements.name;
             var emailInput = form.elements.email;
-            if (!payload.name || !payload.email) {
+            var nameMissing = !payload.name;
+            var emailMissing = !payload.email;
+            var emailMalformed = !emailMissing && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(payload.email);
+
+            if (nameMissing) nameInput.setAttribute('aria-invalid', 'true');
+            else nameInput.removeAttribute('aria-invalid');
+
+            if (emailMissing || emailMalformed) emailInput.setAttribute('aria-invalid', 'true');
+            else emailInput.removeAttribute('aria-invalid');
+
+            if (nameMissing && emailMissing) {
                 say('Add your name and email so the invite can reach you.');
-                (payload.name ? emailInput : form.elements.name).focus();
+                nameInput.focus();
                 return;
             }
-            if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(payload.email)) {
-                emailInput.setAttribute('aria-invalid', 'true');
+            if (nameMissing) {
+                say('Add your name so the invite can reach you.');
+                nameInput.focus();
+                return;
+            }
+            if (emailMissing) {
+                say('Add your email so the invite can reach you.');
+                emailInput.focus();
+                return;
+            }
+            if (emailMalformed) {
                 say('That email does not look right. Check it and book again.');
                 emailInput.focus();
                 return;
             }
-            emailInput.removeAttribute('aria-invalid');
             if (submitting) return;
             submitting = true;
             var btn = form.querySelector('button[type="submit"]');
@@ -259,7 +360,7 @@
                     // A real booking may finish while its visitor is looking at
                     // a cancel link. Preserve its receipt for Back, without
                     // replacing the active cancellation prompt.
-                    savedBookView = { off: true, on: true, done: false, bookingLead: true, status: '' };
+                    savedBookView = { off: true, on: true, done: false, error: true, loading: false, bookingLead: true, status: '' };
                 }
                 var start = new Date(res.start);
                 done.querySelector('.book-when').textContent =
@@ -282,17 +383,10 @@
             }, function (err) {
                 submitting = false;
                 if (!isCurrent(view)) return;
-                // The API's own messages for input problems are written for
-                // visitors; anything else falls back to a plain line.
-                var status = err && err.status;
                 var code = err && err.data && err.data.error;
-                var serverMsg = err && err.data && typeof err.data.message === 'string' ? err.data.message : '';
-                var msg = status === 409 ? 'Someone just took that slot. Pick another one.'
-                    : code === 'too_many_upcoming' ? 'You already have two upcoming calls. Cancel one from its invite, or email hello@jayptl.me.'
-                    : status === 429 ? 'Too many bookings from here today. Email hello@jayptl.me instead.'
-                    : status === 400 && serverMsg ? serverMsg + '.'
-                    : 'That did not go through. Try again, or email hello@jayptl.me.';
+                var msg = classifyError(err, 'book');
                 if (code === 'email_invalid') emailInput.setAttribute('aria-invalid', 'true');
+                if (code === 'name_invalid') nameInput.setAttribute('aria-invalid', 'true');
                 say(msg);
                 if (err && err.status === 409) load({ preserveStatus: true });
             });
@@ -364,19 +458,29 @@
                     history.replaceState(history.state, '', view.path);
                     view.hash = window.location.hash || '';
                 } catch { /* noop */ }
-            }, function () {
+            }, function (err) {
                 release();
                 if (!isCurrent(view) || cancelTokenFromHash() !== token) return;
-                cancelMsg.textContent = 'That link did not work. It may already be cancelled, or email hello@jayptl.me.';
+                cancelMsg.textContent = classifyError(err, 'cancel');
             });
         }
 
         function cancelFlow(view) {
             if (!cancelView || !cancelBtn) return;
             if (!savedBookView) {
-                savedBookView = { off: off.hidden, on: on.hidden, done: done.hidden,
-                    bookingLead: off.hidden, status: status.textContent };
+                savedBookView = {
+                    off: off.hidden,
+                    on: on.hidden,
+                    done: done.hidden,
+                    error: errorBox ? errorBox.hidden : true,
+                    loading: loading,
+                    bookingLead: !on.hidden || !done.hidden,
+                    status: status ? status.textContent : ''
+                };
             }
+            loading = false;
+            if (skeleton) skeleton.hidden = true;
+            if (errorBox) errorBox.hidden = true;
             off.hidden = true;
             on.hidden = true;
             done.hidden = true;
@@ -399,8 +503,9 @@
             savedBookView = null;
             // Preserve the unsent form/draft. If the prior view was a cancelled
             // booking, or an unfinished slots request, fetch current slots.
-            if (was.done === false && !bookedToken) {
+            if ((was.done === false && !bookedToken) || was.loading) {
                 done.hidden = true;
+                if (errorBox) errorBox.hidden = true;
                 off.hidden = false;
                 on.hidden = true;
                 leads(false);
@@ -410,20 +515,32 @@
             off.hidden = was.off;
             on.hidden = was.on;
             done.hidden = was.done;
+            if (errorBox) errorBox.hidden = was.error;
+            if (skeleton) skeleton.hidden = true;
             leads(was.bookingLead);
             say(was.status);
-            if (!was.off && was.on && was.done) load();
+            if (!was.off && was.on && was.done && was.error) load();
         }
 
         if (tzEl) {
             tzEl.textContent = sameZone ? 'Times in IST (UTC+5:30)' : 'Times in your zone, ' + zone.replace(/_/g, ' ') + ', with IST alongside';
         }
         var submitting = false;
-        form.addEventListener('submit', onSubmit);
-        function onEmailInput() {
-            form.elements.email.removeAttribute('aria-invalid');
+        var nameInputEl = form && form.elements ? form.elements.name : null;
+        var emailInputEl = form && form.elements ? form.elements.email : null;
+        function onNameInput() {
+            nameInputEl.removeAttribute('aria-invalid');
         }
-        form.elements.email.addEventListener('input', onEmailInput);
+        function onEmailInput() {
+            emailInputEl.removeAttribute('aria-invalid');
+        }
+        function onRetryClick() {
+            load({ retry: true });
+        }
+        if (form) form.addEventListener('submit', onSubmit);
+        if (nameInputEl) nameInputEl.addEventListener('input', onNameInput);
+        if (emailInputEl) emailInputEl.addEventListener('input', onEmailInput);
+        if (retryBtn) retryBtn.addEventListener('click', onRetryClick);
 
         function onHashChange(e) {
             var hash = window.location.hash || '';
@@ -447,9 +564,12 @@
         return { dispose: function () {
             active = false;
             context = null;
+            loading = false;
             window.removeEventListener('hashchange', onHashChange);
-            form.removeEventListener('submit', onSubmit);
-            form.elements.email.removeEventListener('input', onEmailInput);
+            if (form) form.removeEventListener('submit', onSubmit);
+            if (nameInputEl) nameInputEl.removeEventListener('input', onNameInput);
+            if (emailInputEl) emailInputEl.removeEventListener('input', onEmailInput);
+            if (retryBtn) retryBtn.removeEventListener('click', onRetryClick);
             freshCancelButton(null);
         } };
     }

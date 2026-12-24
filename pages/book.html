@@ -79,6 +79,49 @@
         <section class="book" id="bookPage" data-component="slot-picker" aria-labelledby="bookTitle">
             <h2 class="sr-only" id="bookTitle">Pick a time</h2>
 
+            <div class="book-skeleton" hidden aria-hidden="true">
+                <div class="slot-field">
+                    <p class="hud-label">1 · Pick a day</p>
+                    <div class="slot-days">
+                        <span class="book-skel-day"></span>
+                        <span class="book-skel-day"></span>
+                        <span class="book-skel-day"></span>
+                        <span class="book-skel-day"></span>
+                        <span class="book-skel-day"></span>
+                        <span class="book-skel-day"></span>
+                        <span class="book-skel-day"></span>
+                        <span class="book-skel-day"></span>
+                        <span class="book-skel-day"></span>
+                        <span class="book-skel-day"></span>
+                        <span class="book-skel-day"></span>
+                        <span class="book-skel-day"></span>
+                        <span class="book-skel-day"></span>
+                        <span class="book-skel-day"></span>
+                    </div>
+                </div>
+                <div class="slot-field">
+                    <p class="hud-label">2 · Pick a time</p>
+                    <span class="book-skel-tz"></span>
+                    <div class="slot-times">
+                        <span class="book-skel-time"></span>
+                        <span class="book-skel-time"></span>
+                        <span class="book-skel-time"></span>
+                        <span class="book-skel-time"></span>
+                        <span class="book-skel-time"></span>
+                        <span class="book-skel-time"></span>
+                        <span class="book-skel-time"></span>
+                        <span class="book-skel-time"></span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="book-error" role="alert" hidden>
+                <p class="book-error-msg">Live calendar times could not load. Retry below, or email <a href="mailto:hello@jayptl.me?subject=15%20minute%20call">hello@jayptl.me</a>.</p>
+                <div class="book-error-actions">
+                    <button class="pill-btn pill-btn--outline book-retry" type="button">Retry</button>
+                </div>
+            </div>
+
             <div class="book-off">
                 <p class="book-off-lead">Write to
                     <a href="mailto:hello@jayptl.me?subject=15%20minute%20call">hello@jayptl.me</a> with two or three
@@ -123,7 +166,7 @@
             </div>
 
             <div class="book-cancel" hidden>
-                <p class="book-cancel-msg">Cancel your call? The invite disappears from both calendars.</p>
+                <p class="book-cancel-msg" aria-live="polite">Cancel your call? The invite disappears from both calendars.</p>
                 <div class="book-cancel-actions" data-confirm-group>
                     <button class="pill-btn pill-btn--outline" type="button" data-hold-confirm data-confirm-label="Yes, cancel call">Cancel this call</button>
                     <button class="pill-btn pill-btn--quiet book-cancel-keep" type="button" data-confirm-disarm>Keep my call</button>

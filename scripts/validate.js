@@ -123,6 +123,16 @@ async function validateHTML() {
           config.errors.push(`${file}: Missing <body> tag`);
           log.error(`${file}: Missing <body> tag`);
         }
+
+        // Accessibility validation: skip link target must exist on <main>
+        const mainTags = content.match(/<main\b[^>]*>/gi) || [];
+        if (
+          mainTags.length !== 1 ||
+          !/\bid=(?:"main-content"|'main-content'|main-content)(?=[\s>])/i.test(mainTags[0])
+        ) {
+          config.errors.push(`${file}: Missing <main id="main-content">`);
+          log.error(`${file}: Missing <main id="main-content">`);
+        }
         
         // SEO validation
         if (!content.includes('<title>')) {

@@ -2045,6 +2045,8 @@ html.no-scroll {
 }
 
 .skip-link:focus-visible {
+    color: var(--white);
+    border-radius: 9999px;
     transform: none;
     outline: 2px solid var(--primary-700);
     outline-offset: 3px;
@@ -2062,8 +2064,4 @@ html[data-theme="dark"] .skip-link {
         background: var(--accent-400);
         outline-color: var(--accent-400);
     }
-}
-
-.skip-link[hidden] {
-    display: none;
 }

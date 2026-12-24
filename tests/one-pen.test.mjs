@@ -71,75 +71,76 @@ function serve() {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
+export function singular(a, b, c, d) {
+  const s = a * a + b * b + c * c + d * d;
+  const det = a * d - b * c;
+  const t = Math.sqrt(Math.max(0, s * s - 4 * det * det));
+  return [Math.sqrt(Math.max(0, (s - t) / 2)), Math.sqrt((s + t) / 2)];
+}
+
+// On-screen length over user length for a geometry element, under linear map L.
+export function lengthRatio(el, L) {
+  if (!el || typeof el.getTotalLength !== 'function') return null;
+  const total = el.getTotalLength();
+  if (!total) return null;
+  const n = 400;
+  let user = 0;
+  let screen = 0;
+  let prev = el.getPointAtLength(0);
+  for (let i = 1; i <= n; i++) {
+    const p = el.getPointAtLength((total * i) / n);
+    const dx = p.x - prev.x;
+    const dy = p.y - prev.y;
+    const step = Math.hypot(dx, dy);
+    // A move between sub-paths is not drawn; skip the jump.
+    if (step <= (total / n) * 1.5) {
+      user += step;
+      screen += Math.hypot(L[0] * dx + L[2] * dy, L[1] * dx + L[3] * dy);
+    }
+    prev = p;
+  }
+  return user ? screen / user : null;
+}
+
+export function check(el, style, L, where, geometry) {
+  const problems = [];
+  const stroke = style.stroke || 'none';
+  const fill = style.fill || 'none';
+  if (/url\(/.test(stroke) || /url\(/.test(fill)) problems.push('gradient');
+  if (fill !== 'none' && !/^rgba\(.*,\s*0\)$/.test(fill)) problems.push('filled (' + fill + ')');
+  if (stroke === 'none') {
+    problems.push('not a stroke');
+    return { where, lo: null, hi: null, ratio: null, problems };
+  }
+  const sw = parseFloat(style.strokeWidth);
+  const nss = style.vectorEffect === 'non-scaling-stroke';
+  const [s0, s1] = nss ? [1, 1] : singular(L[0], L[1], L[2], L[3]);
+  const lo = +(sw * s0).toFixed(2);
+  const hi = +(sw * s1).toFixed(2);
+  if (lo < 1.6 || hi > 2.4) problems.push('stroke ' + lo + (lo === hi ? '' : '-' + hi) + 'px');
+  if (style.strokeLinecap !== 'round') problems.push('cap ' + style.strokeLinecap);
+  if (style.strokeLinejoin !== 'round') problems.push('join ' + style.strokeLinejoin);
+  let ratio = null;
+  if (style.strokeDasharray && style.strokeDasharray !== 'none') {
+    ratio = lengthRatio(geometry || el, L);
+    if (ratio !== null) {
+      ratio = +ratio.toFixed(3);
+      if (Math.abs(ratio - 1) > 0.02) problems.push('dash ratio ' + ratio);
+    }
+  }
+  return { where, lo, hi, ratio, problems };
+}
+
 // Runs in the page. Returns one record per drawn element of every visible doodle.
 async function probePage() {
+  const { check: checkStroke } = globalThis.__onePen;
   const records = [];
-  const singular = (a, b, c, d) => {
-    const s = a * a + b * b + c * c + d * d;
-    const det = a * d - b * c;
-    const t = Math.sqrt(Math.max(0, s * s - 4 * det * det));
-    return [Math.sqrt(Math.max(0, (s - t) / 2)), Math.sqrt((s + t) / 2)];
-  };
   const visible = (el) => {
     if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false;
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0;
   };
   const SHAPES = 'path, circle, ellipse, line, polyline, polygon, rect';
-
-  // On-screen length over user length for a geometry element, under linear map L.
-  function lengthRatio(el, L) {
-    if (typeof el.getTotalLength !== 'function') return null;
-    const total = el.getTotalLength();
-    if (!total) return null;
-    const n = 400;
-    let user = 0;
-    let screen = 0;
-    let prev = el.getPointAtLength(0);
-    for (let i = 1; i <= n; i++) {
-      const p = el.getPointAtLength((total * i) / n);
-      const dx = p.x - prev.x;
-      const dy = p.y - prev.y;
-      const step = Math.hypot(dx, dy);
-      // A move between sub-paths is not drawn; skip the jump.
-      if (step <= (total / n) * 1.5) {
-        user += step;
-        screen += Math.hypot(L[0] * dx + L[2] * dy, L[1] * dx + L[3] * dy);
-      }
-      prev = p;
-    }
-    return user ? screen / user : null;
-  }
-
-  function check(el, style, L, where, geometry) {
-    const problems = [];
-    const stroke = style.stroke || 'none';
-    const fill = style.fill || 'none';
-    if (/url\(/.test(stroke) || /url\(/.test(fill)) problems.push('gradient');
-    if (fill !== 'none' && !/^rgba\(.*,\s*0\)$/.test(fill)) problems.push('filled (' + fill + ')');
-    if (stroke === 'none') {
-      problems.push('not a stroke');
-      records.push({ where, problems });
-      return;
-    }
-    const sw = parseFloat(style.strokeWidth);
-    const nss = style.vectorEffect === 'non-scaling-stroke';
-    const [s0, s1] = nss ? [1, 1] : singular(L[0], L[1], L[2], L[3]);
-    const lo = +(sw * s0).toFixed(2);
-    const hi = +(sw * s1).toFixed(2);
-    if (lo < 1.6 || hi > 2.4) problems.push('stroke ' + lo + (lo === hi ? '' : '-' + hi) + 'px');
-    if (style.strokeLinecap !== 'round') problems.push('cap ' + style.strokeLinecap);
-    if (style.strokeLinejoin !== 'round') problems.push('join ' + style.strokeLinejoin);
-    let ratio = null;
-    if (style.strokeDasharray && style.strokeDasharray !== 'none') {
-      ratio = lengthRatio(geometry || el, L);
-      if (ratio !== null) {
-        ratio = +ratio.toFixed(3);
-        if (Math.abs(ratio - 1) > 0.02) problems.push('dash ratio ' + ratio);
-      }
-    }
-    records.push({ where, lo, hi, ratio, problems });
-  }
 
   // 1. Sprite marks: <use href="#d-..."> or href="/assets/doodle-sprite.svg#d-...".
   const external = {};
@@ -188,7 +189,7 @@ async function probePage() {
           strokeLinejoin: a('stroke-linejoin', 'miter'), strokeDasharray: a('stroke-dasharray', 'none'),
         };
       }
-      check(shape, style, L, where, null);
+      records.push(checkStroke(shape, style, L, where, null));
     }
   }
 
@@ -202,11 +203,100 @@ async function probePage() {
       if (shape.closest('defs, symbol, clipPath, mask')) continue;
       if (!shape.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
       const ctm = shape.getScreenCTM();
-      check(shape, getComputedStyle(shape), [ctm.a, ctm.b, ctm.c, ctm.d], name, null);
+      records.push(checkStroke(shape, getComputedStyle(shape), [ctm.a, ctm.b, ctm.c, ctm.d], name, null));
     }
   }
   return records;
 }
+
+const ONE_PEN_HELPERS_INIT_SCRIPT = [
+  singular.toString(),
+  lengthRatio.toString(),
+  check.toString(),
+  'globalThis.__onePen = { singular, lengthRatio, check };',
+].join('\n');
+
+test('one pen, negative control: singular(), lengthRatio(), and check() catch stroke, cap, join, fill, gradient, and dash regressions', () => {
+  const line = (len = 100) => ({
+    getTotalLength: () => len,
+    getPointAtLength: (d) => ({ x: d, y: 0 }),
+  });
+  const baseStyle = {
+    stroke: 'rgb(21, 101, 192)',
+    fill: 'none',
+    strokeWidth: '2px',
+    vectorEffect: 'none',
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    strokeDasharray: '1',
+  };
+
+  assert.deepEqual(singular(1, 0, 0, 1), [1, 1]);
+  assert.deepEqual(singular(2, 0, 0, 3), [2, 3]);
+  assert.equal(+lengthRatio(line(100), [1, 0, 0, 1]).toFixed(3), 1);
+  assert.equal(+lengthRatio(line(100), [1.25, 0, 0, 1]).toFixed(3), 1.25);
+  assert.equal(lengthRatio({}, [1, 0, 0, 1]), null);
+
+  // Valid 2px round pen with 1:1 dash passes.
+  const ok = check(line(), baseStyle, [1, 0, 0, 1], 'ok', null);
+  assert.deepEqual(ok.problems, []);
+
+  // Stroke widths below 1.6px and above 2.4px fail.
+  assert.ok(
+    check(line(), { ...baseStyle, strokeWidth: '1.4px' }, [1, 0, 0, 1], 'thin', null)
+      .problems.some((p) => p.startsWith('stroke '))
+  );
+  assert.ok(
+    check(line(), { ...baseStyle, strokeWidth: '2.6px' }, [1, 0, 0, 1], 'thick', null)
+      .problems.some((p) => p.startsWith('stroke '))
+  );
+
+  // Butt caps and miter joins fail.
+  assert.ok(
+    check(line(), { ...baseStyle, strokeLinecap: 'butt' }, [1, 0, 0, 1], 'butt-cap', null)
+      .problems.includes('cap butt')
+  );
+  assert.ok(
+    check(line(), { ...baseStyle, strokeLinejoin: 'miter' }, [1, 0, 0, 1], 'miter-join', null)
+      .problems.includes('join miter')
+  );
+
+  // Filled shapes fail; transparent rgba fill is allowed.
+  assert.ok(
+    check(line(), { ...baseStyle, fill: 'rgb(0, 0, 0)' }, [1, 0, 0, 1], 'filled', null)
+      .problems.some((p) => p.startsWith('filled'))
+  );
+  assert.deepEqual(
+    check(line(), { ...baseStyle, fill: 'rgba(0, 0, 0, 0)' }, [1, 0, 0, 1], 'transparent-fill', null).problems,
+    []
+  );
+
+  // Gradient stroke or fill fails.
+  assert.ok(
+    check(line(), { ...baseStyle, stroke: 'url(#g1)' }, [1, 0, 0, 1], 'grad-stroke', null)
+      .problems.includes('gradient')
+  );
+  assert.ok(
+    check(line(), { ...baseStyle, fill: 'url(#g2)' }, [1, 0, 0, 1], 'grad-fill', null)
+      .problems.includes('gradient')
+  );
+
+  // Missing stroke fails with "not a stroke".
+  assert.deepEqual(
+    check(line(), { ...baseStyle, stroke: 'none' }, [1, 0, 0, 1], 'no-stroke', null),
+    { where: 'no-stroke', lo: null, hi: null, ratio: null, problems: ['not a stroke'] }
+  );
+
+  // Stretched dash ratio outside 1.0 +/- 0.02 fails (even with non-scaling-stroke).
+  assert.ok(
+    check(line(), { ...baseStyle, vectorEffect: 'non-scaling-stroke' }, [1.08, 0, 0, 1], 'dash-stretch', null)
+      .problems.some((p) => p.startsWith('dash ratio '))
+  );
+  assert.ok(
+    check(line(), { ...baseStyle, vectorEffect: 'non-scaling-stroke' }, [0.95, 0, 0, 1], 'dash-shrink', null)
+      .problems.some((p) => p.startsWith('dash ratio '))
+  );
+});
 
 test('one pen: every visible doodle is a 2px round pen with a 1:1 dash', { skip: !DRIVER && 'set ONE_PEN_DRIVER to run the browser probe' }, async () => {
   assert.ok(fs.existsSync(path.join(dist, 'index.html')), 'dist/ is built');
@@ -223,6 +313,7 @@ test('one pen: every visible doodle is a 2px round pen with a 1:1 dash', { skip:
     for (const theme of ['light', 'dark']) {
       for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
         const context = await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+        await context.addInitScript(ONE_PEN_HELPERS_INIT_SCRIPT);
         await context.addInitScript((t) => {
           try { localStorage.setItem('user-theme-preference', t); } catch { /* noop */ }
         }, theme);

@@ -67,6 +67,20 @@ test('negotiate: returns null (406) when nothing satisfies the header', () => {
   assert.equal(negotiate('text/html;q=0, text/markdown;q=0', reps), null);
 });
 
+test('parseAccept and negotiate: malformed q= parameter is treated as q=0 and rejected', () => {
+  const [malformed] = parseAccept('text/markdown;q=abc');
+  assert.deepEqual(malformed, { type: 'text', subtype: 'markdown', q: 0 });
+  assert.equal(negotiate('text/markdown;q=abc', reps), null);
+
+  // Negative control: valid q=0.8 is preserved and negotiates to text/markdown
+  const [valid] = parseAccept('text/markdown;q=0.8');
+  assert.deepEqual(valid, { type: 'text', subtype: 'markdown', q: 0.8 });
+  assert.equal(negotiate('text/markdown;q=0.8', reps).contentType, 'text/markdown');
+
+  assert.equal(negotiate('text/markdown;q=abc, text/html;q=0.7', reps).contentType, 'text/html');
+  assert.equal(negotiate('text/html;q=bad, text/markdown;q=0.7', reps).contentType, 'text/markdown');
+});
+
 test('prefersJson: true only when json outranks html', () => {
   assert.equal(prefersJson('application/json'), true);
   assert.equal(prefersJson(undefined), false);

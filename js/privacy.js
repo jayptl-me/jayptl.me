@@ -1,8 +1,8 @@
 /**
  * Privacy page actions.
  *
- * - #clearDataBtn is hold-to-confirm (press-state.js): its click only
- *   arrives after a completed 600ms hold, so there is no browser dialog.
+ * - #clearDataBtn uses deliberate two-action confirmation (press-state.js):
+ *   only the second distinct activation reaches its handler; Keep/Escape disarms.
  *   It clears stored preferences and cookies, shows the Ink Status check,
  *   says so to screen readers, then reloads.
  * - #privacySettingsBtn reopens the consent settings.

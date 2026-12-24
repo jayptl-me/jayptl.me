@@ -58,10 +58,8 @@ async function fileExists(filePath) {
 async function validateRequiredFiles() {
   log.info('Validating required files...');
   
+  // Canonical HTML files are checked once by validateHTML via HTML_FILES.
   const requiredFiles = [
-    { path: 'index.html', name: 'index.html' },
-    { path: 'pages/404.html', name: '404.html' },
-    { path: 'pages/500.html', name: '500.html' },
     { path: 'robots.txt', name: 'robots.txt' },
     { path: 'sitemap.xml', name: 'sitemap.xml' },
     { path: 'site.webmanifest', name: 'site.webmanifest' },

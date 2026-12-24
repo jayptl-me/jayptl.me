@@ -146,7 +146,7 @@ export function validateOpenApiCore(spec) {
   const problems = [];
   if (!(spec?.openapi || '').startsWith('3.')) problems.push('OpenAPI version must be 3.x');
   if (spec?.info?.title !== 'jayptl.me') problems.push('info.title must be jayptl.me');
-  if (!spec?.info?.description || spec.info.description.length <= 50) {
+  if (typeof spec?.info?.description !== 'string' || spec.info.description.length <= 50) {
     problems.push('info.description must exceed 50 chars');
   }
   if (!Array.isArray(spec?.servers) || spec.servers.length < 1) {
@@ -300,7 +300,7 @@ export function validateHomepageJsonLd(html) {
     problems.push('Person node missing');
   } else {
     if (person.name !== 'Jay Patel') problems.push('Person.name must be Jay Patel');
-    if (!person.description || person.description.length <= 50) problems.push('Person.description too short');
+    if (typeof person.description !== 'string' || person.description.length <= 50) problems.push('Person.description too short');
     if (person.url !== 'https://jayptl.me/') problems.push('Person.url must be https://jayptl.me/');
     if (!Array.isArray(person.sameAs) || person.sameAs.length < 1) problems.push('Person.sameAs missing');
   }
@@ -334,6 +334,29 @@ test('homepage is meaningful without JavaScript (H1 + 500+ chars of raw text)', 
 
 test('homepage JSON-LD parses and carries Person identity fields', () => {
   assert.deepEqual(validateHomepageJsonLd(read('index.html')), []);
+});
+
+test('description validators reject nonstrings and require more than 50 characters', () => {
+  const spec = JSON.parse(read('openapi.json'));
+  const withDescription = (description) => ({
+    ...spec,
+    info: { ...spec.info, description }
+  });
+  const personHtml = (description) => '<script type="application/ld+json">' + JSON.stringify({
+    '@graph': [
+      { '@type': 'Person', name: 'Jay Patel', description, url: 'https://jayptl.me/', sameAs: ['https://example.com'] },
+      { '@type': 'WebSite' }
+    ]
+  }) + '</script>';
+
+  for (const description of [undefined, null, true, {}, 17, Array(51).fill('x'), '', 'x'.repeat(50)]) {
+    assert.deepEqual([
+      validateOpenApiCore(withDescription(description)),
+      validateHomepageJsonLd(personHtml(description))
+    ], [['info.description must exceed 50 chars'], ['Person.description too short']], `description: ${JSON.stringify(description)}`);
+  }
+  assert.deepEqual(validateOpenApiCore(withDescription('x'.repeat(51))), []);
+  assert.deepEqual(validateHomepageJsonLd(personHtml('x'.repeat(51))), []);
 });
 
 test('every content page advertises its markdown alternate and parses its JSON-LD', () => {
@@ -666,19 +689,25 @@ test('negative controls catch missing rewrites and dropped or changed redirects'
   assert.notDeepEqual(rewriteDirectives(apache.replace(/^\s*RewriteRule \^resume\$ \/pages\/resume\.html \[L\]$/m, '')), expectedApacheDirectives());
 });
 
-test('actual validator rejects a missing required HTML page', () => {
+test('actual validator rejects missing required HTML pages once per path', () => {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'portfolio-validation-'));
-  const missing = 'pages/projects/vini-tini.html';
+  const missing = ['index.html', 'pages/404.html', 'pages/500.html', 'pages/projects/vini-tini.html'];
   try {
     // Use a private dist copy so the real build is never mutated.
     const copied = path.join(scratch, 'dist');
     fs.cpSync(dist, copied, { recursive: true });
-    fs.unlinkSync(path.join(copied, missing));
+    for (const file of missing) fs.unlinkSync(path.join(copied, file));
     const check = spawnSync(process.execPath, [path.join(root, 'scripts/validate.js')], {
       cwd: scratch, encoding: 'utf8'
     });
     assert.equal(check.status, 1);
-    assert.ok(check.stdout.includes(`Missing required HTML file: ${missing}`));
+    assert.ok(check.stdout.includes('Validation Summary'));
+    // Immediate diagnostics and the final summary are distinct; each missing
+    // path must occur once in the summary, even for home and error pages.
+    const summary = check.stdout.split('Validation Summary').at(-1).replace(/\x1b\[[0-9;]*m/g, '');
+    const errors = summary.split('\n').map((line) => line.trim())
+      .filter((line) => line.startsWith('[ERROR] Missing required '));
+    assert.deepEqual(errors.sort(), missing.map((file) => `[ERROR] Missing required HTML file: ${file}`).sort());
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }

@@ -6,7 +6,8 @@
   "main": "src/core/server.js",
   "scripts": {
     "start": "node src/core/server.js",
-    "test": "node --test 'test/**/*.test.mjs'",
+    "test:booking-perf": "node --test --test-concurrency=1 test/features/booking-perf.check.mjs",
+    "test": "node --test 'test/**/*.test.mjs' && node --run test:booking-perf",
     "google-auth": "node scripts/google-auth.mjs"
   },
   "engines": {

@@ -356,8 +356,8 @@
             off.hidden = true;
             on.hidden = true;
             cancelView.hidden = false;
-            // Destructive: the button is hold-to-confirm (press-state.js), so
-            // this click only arrives after a completed 600ms hold.
+            // Destructive: the button is two-step confirm (press-state.js), so
+            // this click only arrives after a distinct second activation.
             var btn = cancelView.querySelector('button');
             btn.addEventListener('click', function () {
                 var request = window.SiteApi.post('/v1/cancel', { token: token });

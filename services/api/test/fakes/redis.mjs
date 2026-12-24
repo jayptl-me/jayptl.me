@@ -59,6 +59,7 @@ export function fakeRedis() {
         hashes.set(a[0], h);
         return 1;
       }
+      case 'HMGET': return a.slice(1).map((field) => (hashes.get(a[0]) || new Map()).get(field) ?? null);
       case 'HGETALL': return [...(hashes.get(a[0]) || new Map())].flat();
       case 'SADD': {
         const s = sets.get(a[0]) || new Set();

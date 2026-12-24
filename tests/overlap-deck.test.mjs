@@ -88,9 +88,9 @@ const PROJECTS = [
 
 function deckHtml() {
   const pills = PROJECTS.map((p, i) =>
-    `<button type="button" class="work-deck-pill${i === 0 ? ' is-active' : ''}" data-workdeck-pill role="tab" aria-selected="${i === 0}">0${i + 1}</button>`).join('');
+    `<button type="button" id="work-deck-tab-${i + 1}" class="work-deck-pill${i === 0 ? ' is-active' : ''}" data-workdeck-pill role="tab" aria-selected="${i === 0}" aria-controls="work-deck-panel-${i + 1}" tabindex="${i === 0 ? '0' : '-1'}">0${i + 1}</button>`).join('');
   const sheets = PROJECTS.map((p, i) => `
-    <article class="work-deck-sheet${i === 0 ? ' is-active' : ''}" data-workdeck-sheet data-side="${i === 0 ? 'active' : 'next'}" data-title="${p.title}" data-when="${p.when}"${i === 0 ? '' : ' inert'}>
+    <article class="work-deck-sheet${i === 0 ? ' is-active' : ''}" id="work-deck-panel-${i + 1}" role="tabpanel" aria-labelledby="work-deck-tab-${i + 1}" data-workdeck-sheet data-side="${i === 0 ? 'active' : 'next'}" data-title="${p.title}" data-when="${p.when}"${i === 0 ? '' : ' inert'}>
       <div class="work-deck-shot"><div class="work-deck-shot-move" data-workdeck-shot-move><img src="/assets/x.jpg" width="2080" height="1200" alt=""></div></div>
       <span class="work-deck-shade" data-workdeck-shade aria-hidden="true"></span>
       <span class="work-deck-spine work-deck-spine--prev" aria-hidden="true"></span>
@@ -117,6 +117,7 @@ function deckEnv(opts = {}) {
   const api = {
     ...env, window, document, track,
     viewport: document.querySelector('[data-workdeck-viewport]'),
+    tablist: document.querySelector('.work-deck-pills'),
     sheets: Array.from(document.querySelectorAll('[data-workdeck-sheet]')),
     pills: Array.from(document.querySelectorAll('[data-workdeck-pill]')),
     live: document.querySelector('[data-workdeck-live]')
@@ -124,6 +125,13 @@ function deckEnv(opts = {}) {
   api.key = (key) => {
     const e = new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
     api.viewport.dispatchEvent(e);
+    return e;
+  };
+  api.tabKey = (pillIndex, key, init = {}) => {
+    const pill = api.pills[pillIndex];
+    pill.focus();
+    const e = new window.KeyboardEvent('keydown', Object.assign({ key, bubbles: true, cancelable: true }, init));
+    pill.dispatchEvent(e);
     return e;
   };
   api.wheel = (init) => {
@@ -670,12 +678,16 @@ test('deck a11y: phone viewport clears inert on all sheets and resize syncs layo
   await new Promise((r) => setTimeout(r, 150));
   assert.deepEqual(api.sheets.map((s) => s.inert), [false, false, false, false],
     'resizing to phone clears inert on all sheets');
+  assert.equal(api.tablist.getAttribute('role'), 'group');
+  assert.ok(api.sheets.every((s) => s.style.pointerEvents !== 'none'));
 
   Object.defineProperty(api.window, 'innerWidth', { value: 1280, configurable: true });
   api.window.dispatchEvent(new api.window.Event('resize'));
   await new Promise((r) => setTimeout(r, 150));
   assert.deepEqual(api.sheets.map((s) => s.inert), [false, true, true, true],
     'resizing back to desktop re-applies inert to inactive sheets');
+  assert.equal(api.tablist.getAttribute('role'), 'tablist');
+  assert.equal(api.pills[0].getAttribute('aria-selected'), 'true');
 });
 
 test('deck a11y: reduced motion clears inert and motion preference changes sync inert', () => {
@@ -731,4 +743,150 @@ test('deck a11y: shipped index.html marks inactive sheets inert and prefixes tab
     assert.equal(visibleText.trim(), exp.num, `pill ${i + 1} keeps visible text ${exp.num}`);
     assert.equal(ariaLabel, exp.label, `pill ${i + 1} aria-label starts with visible number ${exp.num}`);
   });
+});
+
+test('deck a11y: shipped index.html wires tab IDs, aria-controls, roving tabindex, and tabpanel aria-labelledby', () => {
+  const deck = deckBlock();
+  const win = new Window({ url: 'https://jayptl.me/' });
+  win.document.body.innerHTML = deck;
+
+  const tablist = win.document.querySelector('[role="tablist"]');
+  assert.ok(tablist, 'shipped markup includes role="tablist"');
+
+  const tabs = Array.from(win.document.querySelectorAll('[data-workdeck-pill]'));
+  const panels = Array.from(win.document.querySelectorAll('[data-workdeck-sheet]'));
+  assert.equal(tabs.length, 4, 'four shipped tabs');
+  assert.equal(panels.length, 4, 'four shipped tabpanels');
+
+  tabs.forEach((tab, i) => {
+    const num = i + 1;
+    assert.equal(tab.getAttribute('role'), 'tab');
+    assert.equal(tab.getAttribute('id'), `work-deck-tab-${num}`);
+    assert.equal(tab.getAttribute('aria-controls'), `work-deck-panel-${num}`);
+    assert.equal(tab.getAttribute('aria-selected'), i === 0 ? 'true' : 'false');
+    assert.equal(tab.getAttribute('tabindex'), i === 0 ? '0' : '-1');
+  });
+
+  panels.forEach((panel, i) => {
+    const num = i + 1;
+    assert.equal(panel.getAttribute('role'), 'tabpanel');
+    assert.equal(panel.getAttribute('id'), `work-deck-panel-${num}`);
+    assert.equal(panel.getAttribute('aria-labelledby'), `work-deck-tab-${num}`);
+  });
+});
+
+test('deck a11y: setActive maintains roving tabindex on pills across transitions', () => {
+  const api = deckEnv();
+  assert.deepEqual(api.pills.map((p) => p.getAttribute('tabindex')), ['0', '-1', '-1', '-1'],
+    'only tab 1 is in the tab order initially');
+
+  api.pills[2].click();
+  api.flush(16, 60);
+  assert.equal(activeIndex(api), 2);
+  assert.deepEqual(api.pills.map((p) => p.getAttribute('tabindex')), ['-1', '-1', '0', '-1'],
+    'clicking tab 3 moves roving tabindex to tab 3');
+
+  api.key('Home');
+  api.flush(16, 60);
+  assert.equal(activeIndex(api), 0);
+  assert.deepEqual(api.pills.map((p) => p.getAttribute('tabindex')), ['0', '-1', '-1', '-1'],
+    'viewport Home returns roving tabindex to tab 1');
+});
+
+test('deck a11y: tablist ArrowRight, ArrowLeft, Home, and End move focus and sheets with wraparound', () => {
+  const api = deckEnv();
+
+  const right = api.tabKey(0, 'ArrowRight');
+  assert.equal(right.defaultPrevented, true, 'ArrowRight on tab is consumed');
+  assert.equal(api.document.activeElement, api.pills[1], 'focus moves immediately to tab 2');
+  assert.equal(api.pills[1].getAttribute('aria-selected'), 'true', 'activation precedes focus');
+  assert.deepEqual(api.pills.map((p) => p.getAttribute('tabindex')), ['-1','0','-1','-1']);
+  assert.deepEqual(api.sheets.map((p) => p.inert), [true,false,true,true]);
+  api.flush(16, 60);
+  assert.equal(activeIndex(api), 1);
+  assert.deepEqual(api.pills.map((p) => p.getAttribute('tabindex')), ['-1', '0', '-1', '-1']);
+
+  const end = api.tabKey(1, 'End');
+  assert.equal(end.defaultPrevented, true, 'End on tab is consumed');
+  assert.equal(api.document.activeElement, api.pills[3], 'focus moves to last tab');
+  api.flush(16, 80);
+  assert.equal(activeIndex(api), 3);
+  assert.deepEqual(api.pills.map((p) => p.getAttribute('tabindex')), ['-1', '-1', '-1', '0']);
+
+  const wrapRight = api.tabKey(3, 'ArrowRight');
+  assert.equal(wrapRight.defaultPrevented, true);
+  assert.equal(api.document.activeElement, api.pills[0], 'ArrowRight wraps from last tab to first');
+  api.flush(16, 80);
+  assert.equal(activeIndex(api), 0);
+  assert.deepEqual(api.pills.map((p) => p.getAttribute('tabindex')), ['0', '-1', '-1', '-1']);
+
+  const wrapLeft = api.tabKey(0, 'ArrowLeft');
+  assert.equal(wrapLeft.defaultPrevented, true);
+  assert.equal(api.document.activeElement, api.pills[3], 'ArrowLeft wraps from first tab to last');
+  api.flush(16, 80);
+  assert.equal(activeIndex(api), 3);
+  assert.deepEqual(api.pills.map((p) => p.getAttribute('tabindex')), ['-1', '-1', '-1', '0']);
+
+  const home = api.tabKey(3, 'Home');
+  assert.equal(home.defaultPrevented, true);
+  assert.equal(api.document.activeElement, api.pills[0], 'Home returns focus to first tab');
+  api.flush(16, 80);
+  assert.equal(activeIndex(api), 0);
+
+  // Rapid consecutive arrow presses before animation settles advance from focused tab
+  api.tabKey(0, 'ArrowRight');
+  assert.equal(api.document.activeElement, api.pills[1]);
+  api.tabKey(1, 'ArrowRight');
+  assert.equal(api.document.activeElement, api.pills[2]);
+  api.flush(16, 80);
+  assert.equal(activeIndex(api), 2);
+  assert.deepEqual(api.pills.map((p) => p.getAttribute('tabindex')), ['-1', '-1', '0', '-1']);
+
+  // Unrelated keys and modified arrow keys are not hijacked
+  const tabPress = api.tabKey(2, 'Tab');
+  assert.equal(tabPress.defaultPrevented, false);
+  const altArrow = api.tabKey(2, 'ArrowRight', { altKey: true });
+  assert.equal(altArrow.defaultPrevented, false);
+  assert.equal(api.document.activeElement, api.pills[2]);
+});
+
+test('deck a11y: flat layouts have ordinary buttons and all projects available', () => {
+  for (const opts of [{ reduced: true }, { width: 390 }]) {
+    const api = deckEnv(opts);
+    assert.equal(api.tablist.getAttribute('role'), 'group');
+    assert.deepEqual(api.pills.map((p) => p.getAttribute('role')), [null,null,null,null]);
+    assert.deepEqual(api.pills.map((p) => p.getAttribute('tabindex')), [null,null,null,null]);
+    assert.deepEqual(api.pills.map((p) => p.getAttribute('aria-selected')), [null,null,null,null]);
+    assert.deepEqual(api.sheets.map((p) => p.getAttribute('role')), [null,null,null,null]);
+    assert.deepEqual(api.sheets.map((p) => p.inert), [false,false,false,false]);
+    assert.ok(api.sheets.every((s) => s.style.pointerEvents !== 'none'), 'all flat projects can be clicked');
+    const right = api.tabKey(1, 'ArrowRight');
+    assert.equal(right.defaultPrevented, false, 'ordinary buttons do not hijack arrows');
+    assert.equal(api.document.activeElement, api.pills[1]);
+    assert.equal(api.key('ArrowDown').defaultPrevented, false, 'flat cards do not hijack vertical scrolling');
+    api.pills[3].click();
+    if (!opts.reduced) api.flush(16, 80);
+    assert.equal(activeIndex(api), 3, 'ordinary buttons retain their existing navigation');
+    if (opts.reduced) assert.equal(api.sheets[3].style.transform, '');
+  }
+});
+
+test('deck a11y: destroy removes the tablist keydown listener', () => {
+  const api = deckEnv();
+  api.window.overlapDeck.destroy();
+  const e = api.tabKey(0, 'ArrowRight');
+  assert.equal(e.defaultPrevented, false, 'destroyed deck no longer intercepts tablist keys');
+  assert.equal(api.document.activeElement, api.pills[0]);
+});
+
+test('deck a11y: same-root refresh keeps one handler and ordinary mobile roles', () => {
+  const api = deckEnv({ width: 390 });
+  const old = api.window.overlapDeck;
+  api.window.OverlapDeckRefresh();
+  assert.notEqual(api.window.overlapDeck, old);
+  assert.equal(api.tablist.getAttribute('role'), 'group');
+  api.pills[2].click();
+  api.flush(16, 80);
+  assert.equal(activeIndex(api), 2);
+  assert.equal(old.target, 0, 'destroyed instance receives no stale click');
 });

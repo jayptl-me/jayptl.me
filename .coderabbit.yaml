@@ -38,8 +38,9 @@ reviews:
     - "!**/*.snap"
     # pictures, sound, video, fonts
     - "!**/*.{png,jpg,jpeg,gif,webp,avif,ico,svg,pdf,mp4,mov,webm,mp3,wav,ttf,otf,woff,woff2}"
-    # documents
-    - "!**/*.{md,mdx,txt,rst}"
-    - "!**/docs/**"
+    # Repository documentation only. Published Markdown and text remain reviewable.
+    - "!README.md"
+    - "!services/api/README.md"
+    - "!docs/**"
 chat:
   art: false

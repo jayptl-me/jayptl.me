@@ -21,7 +21,6 @@ html.squish-on .pill-btn.is-pressed:not(:disabled):not([aria-disabled="true"]) {
 
 html.squish-on .case-card[data-linked]:active,
 html.squish-on .resume-track:active,
-html.squish-on .scroll-stack-pill:active,
 html.squish-on .day-pill:active,
 html.squish-on .slot-pill:active {
     transform: none;

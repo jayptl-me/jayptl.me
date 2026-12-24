@@ -182,10 +182,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const glassNav = document.getElementById('glassNav');
     if (glassNav) {
         let lastY = window.scrollY;
-        const navLinks = Array.from(glassNav.querySelectorAll('.nav-link[href^="#"]'));
-        const sections = navLinks
-            .map(a => document.querySelector(a.getAttribute('href')))
-            .filter(Boolean);
 
         const onScroll = () => {
             const y = window.scrollY;
@@ -224,62 +220,16 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         };
 
-        const setActiveLink = () => {
-            // Only when overlay released
-            const overlayReleased = document.querySelector('.text-reveal-container')?.classList.contains('released');
-            if (!overlayReleased) return;
-            const y = window.scrollY + 80; // offset for fixed nav height
-            let active = null;
-            for (const sec of sections) {
-                const rect = sec.getBoundingClientRect();
-                const top = rect.top + window.scrollY;
-                if (y >= top) active = sec;
-            }
-            navLinks.forEach(a => a.classList.toggle('active', active && a.getAttribute('href') === '#' + active.id));
-        };
-
-        // Single scroll event listener for both handlers
         let ticking = false;
         window.addEventListener('scroll', () => {
             if (!ticking) {
                 window.requestAnimationFrame(() => {
                     onScroll();
-                    setActiveLink();
                     ticking = false;
                 });
                 ticking = true;
             }
         }, { passive: true });
-
-        // Anchor click behavior: wait for overlay release, then smooth scroll
-        navLinks.forEach(link => {
-            link.addEventListener('click', (e) => {
-                const targetId = link.getAttribute('href').slice(1);
-                const target = document.getElementById(targetId);
-                if (!target) return;
-                const overlay = document.querySelector('.text-reveal-container');
-                const released = overlay?.classList.contains('released');
-                // If no overlay exists, scroll immediately
-                if (!overlay) {
-                    e.preventDefault();
-                    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    return;
-                }
-                if (!released) {
-                    e.preventDefault();
-                    const comp = window.scrollRevealComponent;
-                    if (comp && typeof comp.releaseToTarget === 'function') {
-                        comp.releaseToTarget(target);
-                    } else {
-                        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }
-                } else {
-                    // Overlay already released
-                    e.preventDefault();
-                    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }
-            });
-        });
     }
 });
 

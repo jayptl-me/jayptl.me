@@ -222,15 +222,13 @@ test('js bundle: built dist/js/shell.bundle.js and dist/js/audio.bundle.js prese
   const built = fs.readFileSync(bundlePath, 'utf8');
   assert.ok(built.length > 50000, 'shell.bundle.js should contain the core shell scripts');
 
-  // Verify Mount is defined before eager mounted components register with it (survives Terser minification).
+  // Verify Mount is defined before an eager component registers with it.
   const mountDef = built.indexOf('window.Mount=');
   const mountDefUnminified = built.indexOf('window.Mount =');
   const mountPos = mountDef !== -1 ? mountDef : mountDefUnminified;
-  const arrivePos = built.indexOf("'arrive'");
-  const arrivePosDouble = built.indexOf('"arrive"');
-  const mountedPos = arrivePos !== -1 ? arrivePos : arrivePosDouble;
+  const arrivePos = Math.max(built.indexOf("'arrive'"), built.indexOf('"arrive"'));
   assert.ok(mountPos >= 0, 'shell.bundle.js must define window.Mount');
-  assert.ok(mountedPos > mountPos, 'window.Mount must precede eager mounted components in dist/js/shell.bundle.js');
+  assert.ok(arrivePos > mountPos, 'window.Mount must precede eager mounts in dist/js/shell.bundle.js');
 
   // Regression guard: none of the six extracted lazy modules may be bundled into shell.bundle.js.
   const forbiddenSignatures = [
@@ -284,7 +282,7 @@ test('js bundle: every built HTML page loads shell.bundle.js once and no bundled
 
 test('js bundle: local JS request counts match budget targets on key pages', () => {
   const expected = [
-    { file: 'index.html', jsCount: 14 },
+    { file: 'index.html', jsCount: 13 },
     { file: 'projects/index.html', jsCount: 6 },
     { file: 'about/index.html', jsCount: 7 },
     { file: 'projects/aviz-health/index.html', jsCount: 2 }

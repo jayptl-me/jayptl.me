@@ -43,13 +43,18 @@
         try { return fn(a, b); } catch (e) { w.console?.error?.('[mount]', e); }
     };
 
-    const loadScript = (src) => {
+    const loadScript = (src, name) => {
         if (!isLocal(src)) return null;
+        if (qsa(d, `script[src="${src}"]`).length) return null;
         return pending[src] || (pending[src] = new Promise((res, rej) => {
             const s = d.createElement('script');
             s.src = src;
             s.async = false;
-            s.onload = () => res(src);
+            s.onload = () => {
+                delete pending[src];
+                if (name && !registry[name]) s.remove();
+                res(src);
+            };
             s.onerror = () => {
                 delete pending[src];
                 s.remove();
@@ -85,11 +90,13 @@
         const hosts = qsa(root, entry.q);
         if (!hosts.length) return;
         if (!w.IntersectionObserver) {
-            loadScript(entry.u);
+            loadScript(entry.u, name);
             return;
         }
         entry.o ||= new w.IntersectionObserver((entries) => {
-            if (entries.some((e) => e.isIntersecting)) loadScript(entry.u);
+            if (entries.some((e) => e.isIntersecting && entry.s.has(e.target) && e.target.isConnected)) {
+                loadScript(entry.u, name);
+            }
         }, { rootMargin: entry.m });
         for (const el of hosts) {
             if (!entry.s.has(el)) {

@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { boot, firstSlot, MON_0830_IST } from '../helpers/boot.mjs';
 
 const require = createRequire(import.meta.url);
-const { candidates, openSlots, zonedDate, DAY_MS } = require('../../src/features/booking/slots.js');
+const { candidates, openSlots, zonedDate, zonedToUtc, DAY_MS } = require('../../src/features/booking/slots.js');
 const { BUSY_TTL_MS } = require('../../src/features/booking/routes.js');
 
 test('slots respect working hours, minimum notice and busy time', async () => {
@@ -329,105 +329,136 @@ test('a lost concurrency race does not consume the global daily quota', async ()
   await t.close();
 });
 
+// These barriers prove that both effects were started before either could
+// finish. The watchdog bounds a deadlocked regression; it is not a latency
+// requirement. Wall-clock requirements remain in booking-perf.check.mjs,
+// called after this parallel suite by the package test entry points.
+function awaitObservation(promise, description) {
+  let timeout;
+  const watchdog = new Promise((_, reject) => {
+    timeout = setTimeout(() => reject(new Error(`did not observe ${description} before release`)), 5000);
+  });
+  return Promise.race([promise, watchdog]).finally(() => clearTimeout(timeout));
+}
+
 test('slots fetches calendar busy time and stored bookings concurrently', async () => {
   const t = await boot();
-  // Warm up Intl/slot formatting before timing, then advance past the freeBusy TTL so the timed call is a cache miss.
-  await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28');
-  t.setNow(MON_0830_IST + BUSY_TTL_MS + 1000);
-  const delayMs = 100;
-  let inFlight = 0;
-  let maxInFlight = 0;
-
-  const origBusy = t.google.busy;
-  t.google.busy = async (...args) => {
-    inFlight++;
-    maxInFlight = Math.max(maxInFlight, inFlight);
-    try {
-      await new Promise((r) => setTimeout(r, delayMs));
-      return await origBusy(...args);
-    } finally {
-      inFlight--;
-    }
+  const release = Promise.withResolvers();
+  const bothStarted = Promise.withResolvers();
+  const started = [];
+  const enter = async (which) => {
+    started.push(which);
+    if (started.includes('calendar') && started.includes('store')) bothStarted.resolve();
+    await release.promise;
   };
+  let request;
+  try {
+    // First warm up the real path and force the next request to miss the cache.
+    const warm = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28');
+    assert.equal(warm.status, 200);
+    t.setNow(MON_0830_IST + BUSY_TTL_MS + 1000);
+    const originalBusy = t.google.busy;
+    const originalCommand = t.redis.command;
+    t.google.busy = async (...args) => {
+      await enter('calendar');
+      return originalBusy(...args);
+    };
+    t.redis.command = async (args) => {
+      if (args[0] === 'ZRANGEBYSCORE') await enter('store');
+      return originalCommand(args);
+    };
 
-  const origCommand = t.redis.command;
-  t.redis.command = async (args) => {
-    if (args[0] === 'ZRANGEBYSCORE') {
-      inFlight++;
-      maxInFlight = Math.max(maxInFlight, inFlight);
-      try {
-        await new Promise((r) => setTimeout(r, delayMs));
-        return await origCommand(args);
-      } finally {
-        inFlight--;
-      }
-    }
-    return origCommand(args);
-  };
-
-  const started = performance.now();
-  const r = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28');
-  const elapsed = performance.now() - started;
-
-  assert.equal(r.status, 200);
-  assert.ok(r.body.slots.length > 0);
-  assert.equal(maxInFlight, 2, 'google.busy and store.bookingsBetween overlap in flight');
-  assert.ok(elapsed < delayMs * 1.85, `expected parallel latency < ${delayMs * 1.85}ms, got ${elapsed.toFixed(1)}ms`);
-  await t.close();
+    request = t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28');
+    request.catch(() => {}); // joined during cleanup even if the watchdog fails
+    await awaitObservation(bothStarted.promise, 'both calendar and store reads');
+    // Neither read can finish yet: a serial implementation cannot reach this.
+    assert.deepEqual([...started].sort(), ['calendar', 'store']);
+    release.resolve();
+    const response = await request;
+    assert.equal(response.status, 200);
+    assert.ok(response.body.slots.length > 0);
+    assert.equal(t.google.busyCalls.length, 2, 'warmup plus exactly one fresh read');
+  } finally {
+    release.resolve();
+    await t.close();
+    if (request) await Promise.allSettled([request]);
+  }
 });
 
 test('concurrent GET /v1/slots burst coalesces into a single google.busy call', async () => {
   const t = await boot();
-  const delayMs = 100;
-  const origBusy = t.google.busy;
+  const release = Promise.withResolvers();
+  const tenStoreReads = Promise.withResolvers();
+  const count = 10;
+  let busyStarts = 0;
+  let storesStarted = 0;
+  const originalBusy = t.google.busy;
+  const originalCommand = t.redis.command;
   t.google.busy = async (...args) => {
-    await new Promise((r) => setTimeout(r, delayMs));
-    return origBusy(...args);
+    busyStarts++;
+    await release.promise;
+    return originalBusy(...args);
   };
-
-  const started = performance.now();
-  const results = await Promise.all(
-    Array.from({ length: 10 }, (_, i) =>
-      t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29', { ip: `203.0.113.${i + 30}` })
-    )
+  t.redis.command = async (args) => {
+    if (args[0] === 'ZRANGEBYSCORE') {
+      storesStarted++;
+      if (storesStarted === count) tenStoreReads.resolve();
+      // Keep every real request in-flight with its calendar dependency.
+      await release.promise;
+    }
+    return originalCommand(args);
+  };
+  const requests = Array.from({ length: count }, (_, i) =>
+    t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29', { ip: `203.0.113.${i + 30}` })
   );
-  const elapsed = performance.now() - started;
-
-  assert.equal(t.google.busyCalls.length, 1, '10 concurrent requests share 1 google.busy call');
-  for (const r of results) {
-    assert.equal(r.status, 200);
-    assert.equal(r.headers.get('cache-control'), 'no-store');
-    assert.deepEqual(r.body, results[0].body);
+  const allResponses = Promise.all(requests);
+  allResponses.catch(() => {});
+  try {
+    // All ten independent HTTP requests reached their store read while Google
+    // was still unresolved. This cannot pass merely because requests arrived
+    // one at a time and used a warm cache.
+    await awaitObservation(tenStoreReads.promise, 'ten overlapping request reads');
+    assert.equal(storesStarted, count);
+    assert.equal(busyStarts, 1, 'exactly one upstream promise for ten in-flight requests');
+    release.resolve();
+    const results = await allResponses;
+    assert.equal(t.google.busyCalls.length, 1, 'only one real fake-calendar read completed');
+    for (const response of results) {
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.deepEqual(response.body, results[0].body);
+      assert.ok(response.body.slots.length > 0);
+    }
+  } finally {
+    release.resolve();
+    await t.close();
+    await Promise.allSettled(requests);
   }
-  assert.ok(elapsed < delayMs * 2.5, `expected burst latency near one upstream delay (< ${delayMs * 2.5}ms), got ${elapsed.toFixed(1)}ms`);
-  await t.close();
 });
 
 test('warm freeBusy cache serves different from/to ranges without calling google.busy again', async () => {
   const t = await boot();
-  const delayMs = 100;
-  const origBusy = t.google.busy;
-  t.google.busy = async (...args) => {
-    await new Promise((r) => setTimeout(r, delayMs));
-    return origBusy(...args);
-  };
+  try {
+    const first = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28');
+    assert.equal(first.status, 200);
+    assert.equal(t.google.busyCalls.length, 1);
+    assert.equal(t.google.busyCalls[0].fromMs, MON_0830_IST - DAY_MS);
+    assert.equal(t.google.busyCalls[0].toMs, MON_0830_IST + 15 * DAY_MS);
 
-  const first = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28');
-  assert.equal(first.status, 200);
-  assert.equal(t.google.busyCalls.length, 1);
-  assert.equal(t.google.busyCalls[0].fromMs, MON_0830_IST - DAY_MS);
-  assert.equal(t.google.busyCalls[0].toMs, MON_0830_IST + 15 * DAY_MS);
-
-  const started = performance.now();
-  const second = await t.call('GET', '/v1/slots?from=2026-09-29&to=2026-09-30');
-  const elapsed = performance.now() - started;
-
-  assert.equal(second.status, 200);
-  assert.equal(t.google.busyCalls.length, 1, 'second request within TTL makes 0 google.busy calls');
-  assert.ok(elapsed < delayMs * 0.5, `expected warm cache hit without google.busy delay (< ${delayMs * 0.5}ms), got ${elapsed.toFixed(1)}ms`);
-  assert.ok(second.body.slots.length > 0);
-  assert.notDeepEqual(second.body.slots, first.body.slots, 'response still uses caller from/to range');
-  await t.close();
+    let unexpectedCalls = 0;
+    t.google.busy = async () => {
+      unexpectedCalls++;
+      throw new Error('warm request must not touch upstream calendar');
+    };
+    const second = await t.call('GET', '/v1/slots?from=2026-09-29&to=2026-09-30');
+    assert.equal(second.status, 200);
+    assert.equal(unexpectedCalls, 0);
+    assert.equal(t.google.busyCalls.length, 1);
+    assert.ok(second.body.slots.length > 0);
+    assert.notDeepEqual(second.body.slots, first.body.slots, 'response still uses caller from/to range');
+  } finally {
+    await t.close();
+  }
 });
 
 test('freeBusy cache expires after TTL and recovers cleanly after upstream errors', async () => {
@@ -753,5 +784,208 @@ test('Intl.DateTimeFormat is constructed at most twice per cached timeZone', () 
     assert.equal(constructed, afterFirst, 'subsequent calls reuse cached formatters');
   } finally {
     Intl.DateTimeFormat = OrigDTF;
+  }
+});
+
+test('openSlots hoists daily timezone offset checks instead of calling formatToParts per slot', () => {
+  const rules = {
+    timeZone: 'Asia/Kolkata',
+    hours: ['10:00-13:00', '14:00-18:00'],
+    days: [1, 2, 3, 4, 5],
+    slotMinutes: 15,
+    bufferMinutes: 5,
+    minNoticeMinutes: 120,
+    horizonDays: 14,
+    maxPerDay: 4
+  };
+  const nowMs = Date.parse('2026-09-28T03:00:00Z');
+  const origFormatToParts = Intl.DateTimeFormat.prototype.formatToParts;
+  let calls = 0;
+  Intl.DateTimeFormat.prototype.formatToParts = function (...args) {
+    calls++;
+    return origFormatToParts.apply(this, args);
+  };
+  try {
+    const withoutTaken = openSlots(rules, {
+      nowMs,
+      fromMs: nowMs,
+      toMs: nowMs + 14 * DAY_MS
+    });
+    assert.ok(withoutTaken.length > 200, 'default 14-day window yields > 200 slots');
+    // 16 outer-loop zonedDate calls + 11 matching weekdays * 2 zoneOffset probes = 38
+    // (per-slot zoneOffset would exceed 600 calls).
+    assert.ok(calls <= 45, `expected per-day formatToParts calls (<= 45), got ${calls}`);
+
+    calls = 0;
+    const withTaken = openSlots(rules, {
+      nowMs,
+      fromMs: nowMs,
+      toMs: nowMs + 14 * DAY_MS,
+      taken: [Date.parse('2026-09-29T05:00:00Z')]
+    });
+    assert.equal(withTaken.length, withoutTaken.length);
+    // +1 formatToParts for dayKey(taken[0])
+    assert.ok(calls <= 46, `expected per-day formatToParts calls with taken (<= 46), got ${calls}`);
+  } finally {
+    Intl.DateTimeFormat.prototype.formatToParts = origFormatToParts;
+  }
+});
+
+test('candidates and openSlots maintain exact parity across DST spring-forward, fall-back, midnight DST, and non-DST windows', () => {
+  function referenceCandidates(rules, fromMs, toMs) {
+    const windows = rules.hours.map((text) => {
+      const m = /^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/.exec(text.trim());
+      return { from: Number(m[1]) * 60 + Number(m[2]), to: Number(m[3]) * 60 + Number(m[4]) };
+    });
+    const seen = new Set();
+    for (let t = fromMs - DAY_MS; t <= toMs + DAY_MS; t += DAY_MS) {
+      const { y, m, d, weekday } = zonedDate(rules.timeZone, t);
+      if (!rules.days.includes(weekday)) continue;
+      for (const w of windows) {
+        for (let min = w.from; min + rules.slotMinutes <= w.to; min += rules.slotMinutes) {
+          const start = zonedToUtc(rules.timeZone, y, m, d, Math.floor(min / 60), min % 60);
+          if (start >= fromMs && start < toMs) seen.add(start);
+        }
+      }
+    }
+    return [...seen].sort((a, b) => a - b);
+  }
+
+  function referenceOpenSlots(rules, { nowMs, fromMs, toMs, taken = [] }) {
+    const from = Math.max(fromMs, nowMs + rules.minNoticeMinutes * 60000);
+    const to = Math.min(toMs, nowMs + rules.horizonDays * DAY_MS);
+    if (to <= from || rules.maxPerDay <= 0) return [];
+    const perDay = new Map();
+    const keyOf = (ms) => {
+      const d = zonedDate(rules.timeZone, ms);
+      return `${d.y}-${d.m}-${d.d}`;
+    };
+    for (const t of taken) perDay.set(keyOf(t), (perDay.get(keyOf(t)) || 0) + 1);
+    return referenceCandidates(rules, from, to).filter(
+      (start) => (perDay.get(keyOf(start)) || 0) < rules.maxPerDay
+    );
+  }
+
+  const cases = [
+    {
+      name: 'America/New_York spring-forward',
+      rules: {
+        timeZone: 'America/New_York',
+        hours: ['00:30-04:00', '09:00-11:00'],
+        days: [0, 1, 6],
+        slotMinutes: 30,
+        bufferMinutes: 0,
+        minNoticeMinutes: 0,
+        horizonDays: 5,
+        maxPerDay: 1
+      },
+      fromMs: Date.parse('2026-03-07T00:00:00Z'),
+      toMs: Date.parse('2026-03-10T00:00:00Z'),
+      taken: [Date.parse('2026-03-08T14:00:00Z')]
+    },
+    {
+      name: 'America/New_York fall-back (25-hour day)',
+      rules: {
+        timeZone: 'America/New_York',
+        hours: ['00:30-04:00', '09:00-11:00'],
+        days: [0, 1, 6],
+        slotMinutes: 30,
+        bufferMinutes: 0,
+        minNoticeMinutes: 0,
+        horizonDays: 5,
+        maxPerDay: 1
+      },
+      fromMs: Date.parse('2026-10-31T00:00:00Z'),
+      toMs: Date.parse('2026-11-03T00:00:00Z'),
+      taken: [Date.parse('2026-11-01T15:00:00Z')]
+    },
+    {
+      name: 'America/Havana midnight spring-forward',
+      rules: {
+        timeZone: 'America/Havana',
+        hours: ['00:00-02:00', '23:00-25:00'],
+        days: [0, 6],
+        slotMinutes: 30,
+        bufferMinutes: 0,
+        minNoticeMinutes: 0,
+        horizonDays: 4,
+        maxPerDay: 1
+      },
+      fromMs: Date.parse('2026-03-07T00:00:00Z'),
+      toMs: Date.parse('2026-03-09T12:00:00Z'),
+      taken: [Date.parse('2026-03-07T12:00:00Z')]
+    },
+    {
+      name: 'Asia/Kolkata non-DST with >=24h window',
+      rules: {
+        timeZone: 'Asia/Kolkata',
+        hours: ['10:00-13:00', '23:30-25:00'],
+        days: [1, 2, 3, 4, 5],
+        slotMinutes: 15,
+        bufferMinutes: 0,
+        minNoticeMinutes: 0,
+        horizonDays: 14,
+        maxPerDay: 1
+      },
+      fromMs: Date.parse('2026-09-28T00:00:00Z'),
+      toMs: Date.parse('2026-10-12T00:00:00Z'),
+      taken: [Date.parse('2026-09-29T05:00:00Z')]
+    }
+  ];
+
+  for (const c of cases) {
+    assert.deepEqual(
+      candidates(c.rules, c.fromMs, c.toMs),
+      referenceCandidates(c.rules, c.fromMs, c.toMs),
+      `${c.name}: candidates parity`
+    );
+    assert.deepEqual(
+      openSlots(c.rules, { nowMs: c.fromMs, fromMs: c.fromMs, toMs: c.toMs, taken: c.taken }),
+      referenceOpenSlots(c.rules, { nowMs: c.fromMs, fromMs: c.fromMs, toMs: c.toMs, taken: c.taken }),
+      `${c.name}: openSlots parity`
+    );
+  }
+
+  // Empty or too-narrow windows return [] without error.
+  const emptyRules = {
+    timeZone: 'Asia/Kolkata',
+    hours: ['10:00-10:10'],
+    days: [1, 2, 3, 4, 5],
+    slotMinutes: 15,
+    bufferMinutes: 0,
+    minNoticeMinutes: 0,
+    horizonDays: 14,
+    maxPerDay: 4
+  };
+  assert.deepEqual(candidates(emptyRules, Date.parse('2026-09-28T00:00:00Z'), Date.parse('2026-10-05T00:00:00Z')), []);
+  assert.deepEqual(candidates({ ...emptyRules, hours: [] }, Date.parse('2026-09-28T00:00:00Z'), Date.parse('2026-10-05T00:00:00Z')), []);
+});
+
+
+test('a second app immediately observes shared booking and cancel without time-window cache staleness or guest fields', async () => {
+  const a = await boot();
+  const b = await boot({ redis: a.redis, google: a.google });
+  try {
+    const path = '/v1/slots?from=2026-09-28&to=2026-09-29';
+    const before = await b.call('GET', path);
+    const slot = before.body.slots[0];
+    const booked = await a.call('POST', '/v1/book', {
+      body: { name: 'Synthetic', email: 'synthetic@example.com', note: 'private', slot, company: '', elapsed: 5000 }
+    });
+    assert.equal(booked.status, 200);
+    const commands = [];
+    const pipeline = a.redis.pipeline;
+    a.redis.pipeline = async (args) => { commands.push(...args); return pipeline(args); };
+    const after = await b.call('GET', path);
+    assert.equal(after.status, 200);
+    assert.ok(!after.body.slots.includes(slot), 'second app sees shared booking with its calendar cache already warm');
+    assert.ok(commands.some(args => args[0] === 'HMGET' && args.slice(2).join(',') === 'start,end'));
+    assert.ok(!commands.some(args => args[0] === 'HGETALL'), 'availability read never fetches guest fields');
+    const cancel = await a.call('POST', '/v1/cancel', { body: { token: booked.body.cancelToken } });
+    assert.equal(cancel.status, 200);
+    assert.deepEqual((await b.call('GET', path)).body, before.body, 'second app sees cancellation and same untouched slot output');
+  } finally {
+    await a.close();
+    await b.close();
   }
 });

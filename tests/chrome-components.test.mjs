@@ -88,12 +88,12 @@ test('mount: global chrome mounts once and refreshes on page:ready', () => {
   assert.equal(refreshes, 2);
 });
 
-test('mount: registerLazy makes zero requests before intersection, loads once on intersection, and mounts on register', () => {
+function footerLoaderFixture({ existing = false, noObserver = false } = {}) {
   const { window, document } = makeWindow();
   document.body.innerHTML = '<footer><figure data-component="footer-landscape"></figure></footer>';
-
+  if (existing) document.head.innerHTML = '<script defer src="/js/components/footer-landscape.js"></script>';
   const observers = [];
-  window.IntersectionObserver = class {
+  window.IntersectionObserver = noObserver ? undefined : class {
     constructor(callback, options) {
       this.callback = callback;
       this.options = options;
@@ -106,89 +106,98 @@ test('mount: registerLazy makes zero requests before intersection, loads once on
     unobserve(el) { this.unobserved.push(el); }
     disconnect() { this.disconnected = true; }
   };
-
   const injected = [];
-  const origAppend = document.head.appendChild.bind(document.head);
-  document.head.appendChild = (node) => {
-    if (node && node.tagName === 'SCRIPT') {
-      injected.push(node);
-      return node;
-    }
-    return origAppend(node);
+  const append = document.head.appendChild.bind(document.head);
+  document.head.appendChild = (el) => {
+    if (el.tagName === 'SCRIPT') { injected.push(el); return el; }
+    return append(el);
   };
-
   run(window, 'js/components/mount.js');
+  // Real deferred shells execute before DOMContentLoaded, sometimes with
+  // readyState=interactive. Dispatch the initial event explicitly.
+  document.dispatchEvent(new window.Event('DOMContentLoaded'));
+  return { window, document, observers, injected };
+}
 
-  assert.equal(injected.length, 0, 'zero script requests before intersection');
-  assert.equal(observers.length, 1, 'one IntersectionObserver created for footer-landscape');
-  assert.equal(observers[0].options.rootMargin, '300px 0px', 'default rootMargin is 300px 0px');
-  const host = document.querySelector('[data-component="footer-landscape"]');
+test('mount: footer requests only on intersection and registers exactly once', () => {
+  const { window, document, observers, injected } = footerLoaderFixture();
+  const host = document.querySelector('figure');
+  assert.equal(observers.length, 1);
   assert.deepEqual(observers[0].observed, [host]);
-
-  // Non-intersecting entry does not trigger load.
-  observers[0].callback([{ isIntersecting: false, target: host }]);
-  assert.equal(injected.length, 0, 'non-intersecting entry must not inject script');
-
-  // Repeated intersections while in flight deduplicate to one script tag.
-  observers[0].callback([{ isIntersecting: true, target: host }]);
-  observers[0].callback([{ isIntersecting: true, target: host }]);
-  assert.equal(injected.length, 1, 'concurrent intersections must inject script once');
+  assert.equal(observers[0].options.rootMargin, '300px 0px');
+  assert.equal(injected.length, 0);
+  observers[0].callback([{ target: host, isIntersecting: false }]);
+  assert.equal(injected.length, 0);
+  observers[0].callback([{ target: host, isIntersecting: true }]);
+  observers[0].callback([{ target: host, isIntersecting: true }]);
+  assert.equal(injected.length, 1);
   assert.equal(injected[0].getAttribute('src'), '/js/components/footer-landscape.js');
-
-  // When the script registers, lazy entry clears, observer disconnects, and host mounts immediately.
-  let mountedEl = null;
-  window.Mount.register('footer-landscape', { mount: (el) => { mountedEl = el; } });
-  assert.equal(observers[0].disconnected, true, 'observer disconnects after register');
-  assert.equal(mountedEl, host, 'host mounts immediately when lazy script registers');
+  assert.equal(injected[0].async, false);
+  let mounts = 0, unmounts = 0;
+  window.Mount.register('footer-landscape', {
+    mount(el) { assert.ok(el.isConnected); mounts++; return 'state'; },
+    unmount(_el, state) { assert.equal(state, 'state'); unmounts++; }
+  });
+  injected[0].onload();
+  assert.ok(observers[0].disconnected);
+  window.Mount.scan(document);
+  assert.equal(mounts, 1);
+  document.body.innerHTML = '<footer><figure data-component="footer-landscape"></figure></footer>';
+  window.dispatchEvent(new window.Event('page:ready'));
+  assert.equal(mounts, 2);
+  assert.equal(unmounts, 1);
+  assert.equal(injected.length, 1);
 });
 
-test('mount: registerLazy unobserves disconnected hosts and observes new hosts across page:ready', () => {
-  const { window, document } = makeWindow();
-  document.body.innerHTML = '<footer><figure id="f1" data-component="footer-landscape"></figure></footer>';
-
-  const observers = [];
-  window.IntersectionObserver = class {
-    constructor(callback, options) {
-      this.callback = callback;
-      this.options = options;
-      this.observed = [];
-      this.unobserved = [];
-      this.disconnected = false;
-      observers.push(this);
-    }
-    observe(el) { this.observed.push(el); }
-    unobserve(el) { this.unobserved.push(el); }
-    disconnect() { this.disconnected = true; }
-  };
-
-  const injected = [];
-  const origAppend = document.head.appendChild.bind(document.head);
-  document.head.appendChild = (node) => {
-    if (node && node.tagName === 'SCRIPT') {
-      injected.push(node);
-      return node;
-    }
-    return origAppend(node);
-  };
-
-  run(window, 'js/components/mount.js');
-  const f1 = document.getElementById('f1');
-  assert.deepEqual(observers[0].observed, [f1]);
-
-  // Swap footer on page:ready before any intersection.
-  document.body.innerHTML = '<footer><figure id="f2" data-component="footer-landscape"></figure></footer>';
-  const f2 = document.getElementById('f2');
-  window.dispatchEvent(new window.CustomEvent('page:ready'));
-
-  assert.deepEqual(observers[0].unobserved, [f1], 'disconnected host is unobserved in sweep()');
-  assert.deepEqual(observers[0].observed, [f1, f2], 'newly inserted host is observed in scan()');
-  assert.equal(injected.length, 0, 'still zero requests before intersection');
-
-  observers[0].callback([{ isIntersecting: true, target: f2 }]);
-  assert.equal(injected.length, 1, 'script loads once when new footer intersects');
+test('mount: a stale pre-swap footer callback cannot initiate a request', () => {
+  const { document, window, observers, injected } = footerLoaderFixture();
+  const old = document.querySelector('figure');
+  document.body.innerHTML = '<footer><figure data-component="footer-landscape"></figure></footer>';
+  window.dispatchEvent(new window.Event('page:ready'));
+  const current = document.querySelector('figure');
+  assert.deepEqual(observers[0].unobserved, [old]);
+  assert.deepEqual(observers[0].observed, [old, current]);
+  observers[0].callback([{ target: old, isIntersecting: true }]);
+  assert.equal(injected.length, 0);
+  observers[0].callback([{ target: current, isIntersecting: true }]);
+  assert.equal(injected.length, 1);
+  // Swap during the in-flight load: only the newly connected host mounts.
+  document.body.innerHTML = '<footer><figure data-component="footer-landscape"></figure></footer>';
+  window.dispatchEvent(new window.Event('page:ready'));
+  const latest = document.querySelector('figure');
+  observers[0].callback([{ target: latest, isIntersecting: true }]);
+  assert.equal(injected.length, 1);
+  const mounted = [];
+  window.Mount.register('footer-landscape', { mount(el) { mounted.push(el); } });
+  assert.deepEqual(mounted, [latest]);
 });
 
-test('mount: registerLazy skips injection when already registered, validates same-origin src, retries on error, and falls back without IntersectionObserver', () => {
+test('mount: failed footer request keeps fallback and can be retried', () => {
+  const { document, observers, injected } = footerLoaderFixture();
+  const host = document.querySelector('figure');
+  observers[0].callback([{ target: host, isIntersecting: true }]);
+  injected[0].onerror();
+  assert.equal(injected.length, 1);
+  observers[0].callback([{ target: host, isIntersecting: false }]);
+  observers[0].callback([{ target: host, isIntersecting: true }]);
+  assert.equal(injected.length, 2);
+  // A load event without registration is also treated as a failed module.
+  injected[1].onload();
+  observers[0].callback([{ target: host, isIntersecting: true }]);
+  assert.equal(injected.length, 3);
+});
+
+test('mount: existing source tag is not injected twice; no observer falls back eagerly', () => {
+  const withSource = footerLoaderFixture({ existing: true });
+  const sourceHost = withSource.document.querySelector('figure');
+  withSource.observers[0].callback([{ target: sourceHost, isIntersecting: true }]);
+  assert.equal(withSource.injected.length, 0);
+  const fallback = footerLoaderFixture({ noObserver: true });
+  assert.equal(fallback.injected.length, 1);
+  assert.equal(fallback.injected[0].getAttribute('src'), '/js/components/footer-landscape.js');
+});
+
+test('mount: registerLazy skips injection when already registered, validates same-origin src, retries on error, and supports custom rootMargin', () => {
   const { window, document } = makeWindow();
   document.body.innerHTML = '<div data-component="already"></div><div data-component="retryable"></div>';
 
@@ -230,7 +239,7 @@ test('mount: registerLazy skips injection when already registered, validates sam
   window.Mount.registerLazy('evil-rel', 'js/components/x.js');
   assert.equal(observers.length, 0, 'non-same-origin paths must be rejected');
 
-  // Network error cleans up pending promise so a later intersection retries.
+  // Custom rootMargin and network error retry cleanup.
   window.Mount.registerLazy('retryable', '/js/components/retryable.js', { rootMargin: '120px 0px' });
   assert.equal(observers.length, 1);
   assert.equal(observers[0].options.rootMargin, '120px 0px');
@@ -240,22 +249,6 @@ test('mount: registerLazy skips injection when already registered, validates sam
   injected[0].onerror();
   observers[0].callback([{ isIntersecting: true, target: retryHost }]);
   assert.equal(injected.length, 2, 'subsequent intersection must retry after network error');
-
-  // Fallback when IntersectionObserver is unavailable loads immediately for present hosts.
-  const noIo = makeWindow();
-  noIo.document.body.innerHTML = '<footer><figure data-component="footer-landscape"></figure></footer>';
-  noIo.window.IntersectionObserver = undefined;
-  const fallbackInjected = [];
-  const origNoIoAppend = noIo.document.head.appendChild.bind(noIo.document.head);
-  noIo.document.head.appendChild = (node) => {
-    if (node && node.tagName === 'SCRIPT') {
-      fallbackInjected.push(node.getAttribute('src'));
-      return node;
-    }
-    return origNoIoAppend(node);
-  };
-  run(noIo.window, 'js/components/mount.js');
-  assert.deepEqual(fallbackInjected, ['/js/components/footer-landscape.js']);
 });
 
 /* ---- Ink Mark --------------------------------------------------------- */
@@ -844,4 +837,32 @@ test('dialog focus: all 19 HTML pages load dialog-focus.js with defer before con
     assert.ok(dfIdx < cbIdx, `${file} must load dialog-focus.js before consent-banner.js`);
     assert.ok(dfIdx < cdIdx, `${file} must load dialog-focus.js before command-deck.js`);
   }
+});
+
+
+test('command deck: opening over audio closes its popover before capturing opener focus', (t) => {
+  const { window, document } = makeWindow({ reduced: true });
+  Object.defineProperty(document, 'readyState', { get: () => 'complete', configurable: true });
+  document.body.innerHTML = '<nav id="glassNav"><div class="nav-controls"><button class="theme-toggle">Theme</button></div></nav><main><h1>About</h1></main>';
+  run(window, 'js/components/dialog-focus.js');
+  run(window, 'js/components/audio-toggle.js');
+  run(window, 'js/components/command-deck.js');
+  const audio = document.getElementById('audioPanel'), opener = document.getElementById('audioToggle');
+  t.after(() => {
+    window.CommandDeck.close(false);
+    window.DialogFocus.deactivate(false, audio);
+    window.close();
+  });
+  opener.focus();
+  opener.click();
+  assert.equal(audio.hidden, false);
+  assert.equal(document.activeElement.id, 'audioMasterSwitch');
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
+  const deck = document.querySelector('#commandDeck');
+  assert.equal(deck.hidden, false);
+  assert.equal(audio.hidden, true, 'the old portal cannot cover the new modal');
+  assert.equal(opener.getAttribute('aria-expanded'), 'false');
+  assert.equal(document.activeElement.id, 'deckInput');
+  window.CommandDeck.close(false);
+  assert.equal(document.activeElement, opener, 'closing deck returns focus to the sound trigger, not hidden content');
 });

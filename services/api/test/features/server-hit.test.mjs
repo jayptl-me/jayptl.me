@@ -104,8 +104,32 @@ test('a site holds at most HIT_SITE_MAX_PATHS distinct paths, so a leaked key ca
   const full = await t.call('POST', '/v1/hit/server', { token: KEY, body: { site: 'notes', path: '/d' } });
   assert.equal(full.status, 507);
   assert.equal(t.redis.hashes.get('v:site:notes').size, 3);
+  assert.equal(t.redis.kv.get('v:total:notes'), '3');
   // Negative control: a path already counted keeps counting.
   const again = await t.call('POST', '/v1/hit/server', { token: KEY, body: { site: 'notes', path: '/a' } });
-  assert.deepEqual([again.status, again.body.views], [200, 2]);
+  assert.deepEqual([again.status, again.body.views, again.body.total], [200, 2, 4]);
+  await t.close();
+});
+
+test('each server hit uses exactly one Redis round trip for new, known, and capped paths', async () => {
+  const t = await boot({ env: { ...env, HIT_SITE_MAX_PATHS: '1' } });
+  const beforeNew = t.redis.calls;
+  const fresh = await t.call('POST', '/v1/hit/server', { token: KEY, body: { site: 'notes', path: '/first' } });
+  assert.equal(fresh.status, 200);
+  assert.deepEqual(fresh.body, { key: 'notes:/first', views: 1, total: 1 });
+  assert.equal(t.redis.calls - beforeNew, 1, 'new path hit uses one Redis round trip');
+
+  const beforeKnown = t.redis.calls;
+  const known = await t.call('POST', '/v1/hit/server', { token: KEY, body: { site: 'notes', path: '/first' } });
+  assert.equal(known.status, 200);
+  assert.deepEqual(known.body, { key: 'notes:/first', views: 2, total: 2 });
+  assert.equal(t.redis.calls - beforeKnown, 1, 'known path hit uses one Redis round trip');
+
+  const beforeCapped = t.redis.calls;
+  const capped = await t.call('POST', '/v1/hit/server', { token: KEY, body: { site: 'notes', path: '/second' } });
+  assert.equal(capped.status, 507);
+  assert.equal(t.redis.calls - beforeCapped, 1, 'capped 507 hit uses one Redis round trip');
+  assert.deepEqual([...t.redis.hashes.get('v:site:notes').entries()], [['/first', '2']]);
+  assert.equal(t.redis.kv.get('v:total:notes'), '2');
   await t.close();
 });

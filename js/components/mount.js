@@ -27,6 +27,58 @@
     var live = [];          // { el, name, state }
     var mounted = new WeakMap(); // el -> { name: true }
 
+    // The built shell defers the heavy landscape renderer only. Source HTML
+    // still declares its script, and the ordinary Mount contract is unchanged.
+    var footerName = 'footer-landscape';
+    var footerSrc = '/js/components/footer-landscape.js';
+    var footerHost = null;
+    var footerObserver = null;
+    var footerRequest = null;
+
+    function stopFooterWatch() {
+        if (footerObserver) footerObserver.disconnect();
+        footerObserver = null;
+        footerHost = null;
+    }
+
+    function loadFooter() {
+        if (registry[footerName] || footerRequest || !footerHost || !footerHost.isConnected) return;
+        // Unbundled development already has a real deferred script tag.
+        if (document.querySelector('script[src="' + footerSrc + '"]')) return;
+        var script = document.createElement('script');
+        script.src = footerSrc;
+        script.async = false;
+        footerRequest = script;
+        script.onload = script.onerror = function () {
+            footerRequest = null;
+            // On failure keep the static fallback; leaving/re-entering the
+            // observed margin (or a route swap) allows a retry.
+            if (!registry[footerName]) script.remove();
+        };
+        document.head.appendChild(script);
+    }
+
+    function watchFooter() {
+        if (registry[footerName]) return;
+        var host = document.querySelector('[data-component~="' + footerName + '"]');
+        if (host === footerHost) return;
+        if (footerObserver && footerHost) footerObserver.unobserve(footerHost);
+        footerHost = host;
+        if (!host) return;
+        if (!window.IntersectionObserver) {
+            loadFooter();
+            return;
+        }
+        if (!footerObserver) {
+            footerObserver = new window.IntersectionObserver(function (entries) {
+                if (entries.some(function (entry) {
+                    return entry.target === footerHost && entry.isIntersecting;
+                })) loadFooter();
+            }, { rootMargin: '300px 0px' });
+        }
+        footerObserver.observe(host);
+    }
+
     function isReady() {
         return document.readyState !== 'loading';
     }
@@ -92,11 +144,13 @@
         Object.keys(registry).forEach(function (name) {
             mountOne(name, root || document);
         });
+        watchFooter();
     }
 
     function register(name, def) {
         if (!name || !def || registry[name]) return;
         registry[name] = def;
+        if (name === footerName) stopFooterWatch();
         if (isReady()) mountOne(name, document);
     }
 
@@ -109,4 +163,9 @@
         register: register,
         scan: scan
     };
+
+    // A deferred shell normally executes during 'interactive', so the existing
+    // mount registry may not have scheduled its loading-state scan.
+    if (document.readyState === 'complete') watchFooter();
+    else document.addEventListener('DOMContentLoaded', watchFooter, { once: true });
 })();

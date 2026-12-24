@@ -55,7 +55,6 @@ const ADMIN_JS = `(function () {
   var $ = function (id) { return document.getElementById(id); };
   var busy = false;
   var loadSeq = 0;
-
   try { $('secret').value = sessionStorage.getItem(KEY) || ''; } catch (e) {}
 
   function el(tag, className, text) {
@@ -69,13 +68,6 @@ const ADMIN_JS = `(function () {
     while (node.firstChild) node.removeChild(node.firstChild);
   }
 
-  function parseBody(r) {
-    return r.text().then(function (text) {
-      if (!text) return null;
-      try { return JSON.parse(text); } catch (e) { return null; }
-    });
-  }
-
   function say(text, tone) {
     var msg = $('msg');
     msg.textContent = text;
@@ -85,19 +77,47 @@ const ADMIN_JS = `(function () {
 
   function setBusy(flag, statusText) {
     busy = flag;
-    var save = $('save');
-    var clear = $('clear');
+    ['save', 'clear'].forEach(function (id) {
+      var btn = $(id);
+      if (btn) {
+        btn.disabled = flag;
+        btn.setAttribute('aria-busy', String(flag));
+      }
+    });
     var form = $('playForm');
-    if (save) {
-      save.disabled = flag;
-      save.setAttribute('aria-busy', flag ? 'true' : 'false');
-    }
-    if (clear) {
-      clear.disabled = flag;
-      clear.setAttribute('aria-busy', flag ? 'true' : 'false');
-    }
-    if (form) form.setAttribute('aria-busy', flag ? 'true' : 'false');
+    if (form) form.setAttribute('aria-busy', String(flag));
+    var retry = $('current-retry');
+    if (retry) retry.disabled = flag;
     if (statusText) say(statusText, 'busy');
+  }
+
+  function record(d) {
+    return d !== null && typeof d === 'object' && !Array.isArray(d);
+  }
+
+  function iso(value) {
+    if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) return false;
+    return new Date(value).toISOString() === value;
+  }
+
+  async function readJson(r) {
+    var type = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (type !== 'application/json') throw new Error('Unexpected response type');
+    return JSON.parse(await r.text());
+  }
+
+  function currentEntry(d) {
+    return record(d) && typeof d.game === 'string' && d.game.trim() !== ''
+      && typeof d.platform === 'string' && typeof d.now === 'boolean'
+      && iso(d.at) && (d.source === 'manual' || d.source === 'steam');
+  }
+
+  function receiptMatches(method, body, d) {
+    if (!record(d)) return false;
+    if (method === 'DELETE') return Object.keys(d).length === 1 && d.ok === true;
+    return Object.keys(d).sort().join(',') === 'at,game,now,platform'
+      && d.game === body.game && d.platform === body.platform && d.now === body.now
+      && iso(d.at) && (!body.at || d.at === body.at);
   }
 
   function renderLoading() {
@@ -130,7 +150,7 @@ const ADMIN_JS = `(function () {
       meta.appendChild(el('span', '', d.platform));
     }
     if (meta.childNodes.length) meta.appendChild(document.createTextNode(' \u00b7 '));
-    meta.appendChild(el('span', '', 'from ' + (d.source || 'unknown')));
+    meta.appendChild(el('span', '', 'from ' + d.source));
     cur.appendChild(meta);
   }
 
@@ -143,7 +163,8 @@ const ADMIN_JS = `(function () {
     cur.appendChild(el('p', 'current-copy', 'Neither Steam nor a manual entry is active right now. Use the form below to set one.'));
   }
 
-  function renderError(message) {
+  function renderError(seq, message) {
+    if (seq !== loadSeq) return;
     var cur = $('current');
     cur.setAttribute('aria-busy', 'false');
     cur.setAttribute('data-state', 'error');
@@ -155,7 +176,11 @@ const ADMIN_JS = `(function () {
     wrap.appendChild(copy);
     var retry = el('button', 'retry-btn', 'Retry');
     retry.type = 'button';
-    retry.addEventListener('click', load);
+    retry.id = 'current-retry';
+    retry.disabled = busy;
+    retry.addEventListener('click', function () {
+      if (!busy && seq === loadSeq && retry.isConnected) load();
+    });
     wrap.appendChild(retry);
     cur.appendChild(wrap);
   }
@@ -167,70 +192,96 @@ const ADMIN_JS = `(function () {
     return 'Request failed (HTTP ' + status + '). Wait a moment and retry.';
   }
 
-  function formatActionError(err) {
-    if (!err || err.network) return 'Could not reach the server. Check your connection and retry.';
-    if (err.status === 401) return 'Unauthorized (401). Check the Admin secret field and try again.';
-    if (err.status === 429) return 'Too many requests (429). Wait a moment and retry.';
-    if (err.status === 503) return 'Service unavailable (503). Check server environment configuration and retry.';
-    if (err.status === 400) return (err.message ? err.message + '. ' : '') + 'Check the form fields and try again.';
-    return 'Request failed (HTTP ' + err.status + '). Wait a moment and retry.';
-  }
-
-  function load() {
+  async function load() {
     var seq = ++loadSeq;
     renderLoading();
-    return fetch('/v1/playing').then(function (r) {
-      return parseBody(r).then(function (d) {
-        if (seq !== loadSeq) return;
-        if (!r.ok) {
-          renderError(formatLoadError(r.status));
-          return;
-        }
-        if (d && d.game) renderCurrent(d);
-        else renderEmpty();
-      });
-    }, function () {
+    try {
+      var r = await fetch('/v1/playing', { cache: 'no-store', redirect: 'error' });
       if (seq !== loadSeq) return;
-      renderError(formatLoadError(0));
-    });
+      if (!r.ok) {
+        renderError(seq, formatLoadError(r.status));
+        return;
+      }
+      if (r.status !== 200) throw new Error('Unexpected status');
+      var d = await readJson(r);
+      if (seq !== loadSeq) return;
+      if (record(d) && Object.keys(d).length === 0) {
+        renderEmpty();
+      } else if (currentEntry(d)) {
+        renderCurrent(d);
+      } else {
+        renderError(seq, 'Could not load current entry. Unexpected server response.');
+      }
+    } catch (e) {
+      renderError(seq, formatLoadError(0));
+    }
   }
 
-  function call(method, body) {
+  function uncertain(method) {
+    return (method === 'POST' ? 'Save' : 'Clear')
+      + ' was not confirmed. It may have been applied. Check Current before trying again.';
+  }
+
+  function rejected(status, method) {
+    if (status === 401) return 'Unauthorized (401). Check the Admin secret field and try again.';
+    if (status === 400) return 'The server rejected the form (400). Check the form fields and try again.';
+    if (status === 429) return 'Too many requests (429). Wait a moment and retry.';
+    if (status === 503) return 'Service unavailable (503). Check server environment configuration. ' + uncertain(method);
+    return 'Request failed (HTTP ' + status + '). ' + uncertain(method);
+  }
+
+  async function mutate(method, body) {
+    if (busy) return;
     var secret = $('secret').value;
-    try { sessionStorage.setItem(KEY, secret); } catch (e) {}
-    return fetch('/v1/admin/playing', {
-      method: method,
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + secret },
-      body: body ? JSON.stringify(body) : undefined
-    }).then(function (r) {
-      return parseBody(r).then(function (d) {
-        if (!r.ok) throw { status: r.status, message: d && d.message ? String(d.message) : '' };
-        return d;
+    if (!secret) { say('Enter the Admin secret.', 'error'); return; }
+    setBusy(true, method === 'POST' ? 'Saving manual entry...' : 'Clearing manual entry...');
+    try {
+      try { sessionStorage.setItem(KEY, secret); } catch (e) {}
+      var r = await fetch('/v1/admin/playing', {
+        method: method,
+        // A 307/308 must not automatically replay a mutation.
+        redirect: 'error',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + secret },
+        body: body ? JSON.stringify(body) : undefined
       });
-    }, function (err) {
-      if (err && typeof err.status === 'number') throw err;
-      throw { network: true };
-    });
+      if (!r.ok) {
+        say(rejected(r.status, method), 'error');
+        if (r.status >= 500) load();
+        return;
+      }
+      if (r.status !== 200 || !receiptMatches(method, body, await readJson(r))) {
+        say(uncertain(method), 'error');
+        load();
+        return;
+      }
+      say(method === 'POST' ? 'Saved.' : 'Cleared.', 'success');
+      load();
+    } catch (e) {
+      // A lost or malformed receipt does not prove the server did not write.
+      // Refresh the read-only current view; never replay the mutation.
+      say(uncertain(method), 'error');
+      load();
+    } finally {
+      setBusy(false);
+    }
   }
 
   $('playForm').addEventListener('submit', function (e) {
     e.preventDefault();
     if (busy) return;
-    setBusy(true, 'Saving manual entry...');
-    var at = $('at').value ? new Date($('at').value).toISOString() : undefined;
-    call('POST', { game: $('game').value, platform: $('platform').value, now: $('now').checked, at: $('now').checked ? undefined : at })
-      .then(function () { say('Manual entry saved.', 'success'); load(); }, function (err) { say(formatActionError(err), 'error'); })
-      .finally(function () { setBusy(false); });
+    var game = $('game').value.trim().slice(0, 80);
+    if (!game) { say('Enter a game.', 'error'); return; }
+    var now = $('now').checked;
+    var at;
+    if (!now && $('at').value) {
+      var date = new Date($('at').value);
+      if (!Number.isFinite(date.getTime())) { say('Check the last played date.', 'error'); return; }
+      at = date.toISOString();
+    }
+    mutate('POST', { game: game, platform: $('platform').value.trim().slice(0, 40), now: now, at: at });
   });
 
-  $('clear').addEventListener('click', function () {
-    if (busy) return;
-    setBusy(true, 'Clearing manual entry...');
-    call('DELETE')
-      .then(function () { say('Manual entry cleared.', 'success'); load(); }, function (err) { say(formatActionError(err), 'error'); })
-      .finally(function () { setBusy(false); });
-  });
-
+  $('clear').addEventListener('click', function () { mutate('DELETE'); });
   load();
 })();
 `;

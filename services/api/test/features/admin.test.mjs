@@ -16,6 +16,7 @@ function createAdminHarness(fetchImpl) {
       value: '',
       checked: false,
       disabled: false,
+      isConnected: true,
       childNodes: [],
       _text: '',
       get firstChild() { return this.childNodes[0] || null; },
@@ -24,16 +25,19 @@ function createAdminHarness(fetchImpl) {
         return this._text;
       },
       set textContent(v) {
+        for (const child of this.childNodes) child.isConnected = false;
         this.childNodes = [];
         this._text = String(v);
       },
       appendChild(child) {
         this.childNodes.push(child);
+        child.isConnected = this.isConnected;
         return child;
       },
       removeChild(child) {
         const i = this.childNodes.indexOf(child);
         if (i >= 0) this.childNodes.splice(i, 1);
+        child.isConnected = false;
         return child;
       },
       setAttribute(k, v) { attrs[k] = String(v); },
@@ -102,6 +106,8 @@ function createAdminHarness(fetchImpl) {
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
+const jsonResponse = (value, status = 200) =>
+  new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
 
 test('export needs the admin secret, not the scheduler key, and returns views and bookings', async () => {
   const t = await boot();
@@ -219,7 +225,13 @@ test('admin load() renders skeleton while busy, distinct empty state on 200 {}, 
   let resolveFetch;
   const responses = [
     new Promise((resolve) => { resolveFetch = resolve; }),
-    Promise.resolve({ ok: true, status: 200, text: async () => JSON.stringify({ game: 'Hades II', platform: 'Steam', now: true, source: 'steam' }) })
+    Promise.resolve(jsonResponse({
+      game: 'Hades II',
+      platform: 'Steam',
+      now: true,
+      at: '2026-12-01T10:20:30.000Z',
+      source: 'steam'
+    }))
   ];
   let callIndex = 0;
   const h = createAdminHarness(() => responses[callIndex++]);
@@ -229,7 +241,7 @@ test('admin load() renders skeleton while busy, distinct empty state on 200 {}, 
   assert.equal(h.elements.current.getAttribute('data-state'), 'loading');
   assert.ok(h.elements.current.find((n) => n.className === 'skeleton'));
 
-  resolveFetch({ ok: true, status: 200, text: async () => '{}' });
+  resolveFetch(jsonResponse({}));
   await flush();
 
   assert.equal(h.elements.current.getAttribute('aria-busy'), 'false');
@@ -256,11 +268,17 @@ test('admin load() shows retryable error for 429, 503, non-JSON 502, and network
   const js = (await t.call('GET', '/admin.js')).body;
 
   const queue = [
-    () => Promise.resolve({ ok: false, status: 429, text: async () => '{"error":"rate_limited","message":"Too many requests"}' }),
-    () => Promise.resolve({ ok: false, status: 503, text: async () => '{"error":"storage_unavailable","message":"Storage is not configured"}' }),
-    () => Promise.resolve({ ok: false, status: 502, text: async () => '<html><body>502 Bad Gateway</body></html>' }),
+    () => Promise.resolve(jsonResponse({ error: 'rate_limited', message: 'Too many requests' }, 429)),
+    () => Promise.resolve(jsonResponse({ error: 'storage_unavailable', message: 'Storage is not configured' }, 503)),
+    () => Promise.resolve(new Response('<html><body>502 Bad Gateway</body></html>', { status: 502, headers: { 'Content-Type': 'text/html' } })),
     () => Promise.reject(new TypeError('network down')),
-    () => Promise.resolve({ ok: true, status: 200, text: async () => JSON.stringify({ game: 'Balatro', platform: 'Switch', now: true, source: 'manual' }) })
+    () => Promise.resolve(jsonResponse({
+      game: 'Balatro',
+      platform: 'Switch',
+      now: true,
+      at: '2026-12-01T10:20:30.000Z',
+      source: 'manual'
+    }))
   ];
   let fetchCount = 0;
   const h = createAdminHarness(() => queue[fetchCount++]());
@@ -315,22 +333,22 @@ test('admin form actions lock out duplicates, toggle aria-busy, re-enable in fin
   let pendingResolve;
   const adminResponses = [
     () => new Promise((resolve) => { pendingResolve = resolve; }),
-    () => Promise.resolve({ ok: false, status: 429, text: async () => '{"message":"Slow down"}' }),
-    () => Promise.resolve({ ok: false, status: 503, text: async () => '{"message":"Admin is not configured"}' }),
-    () => Promise.resolve({ ok: false, status: 502, text: async () => '<html>502 Bad Gateway</html>' }),
+    () => Promise.resolve(jsonResponse({ message: 'Slow down' }, 429)),
+    () => Promise.resolve(jsonResponse({ message: 'Admin is not configured' }, 503)),
+    () => Promise.resolve(new Response('<html>502 Bad Gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html' } })),
     () => Promise.reject(new TypeError('offline'))
   ];
   let adminCalls = 0;
 
   const h = createAdminHarness((url) => {
     if (url === '/v1/playing') {
-      return Promise.resolve({ ok: true, status: 200, text: async () => '{}' });
+      return Promise.resolve(jsonResponse({}));
     }
     return adminResponses[adminCalls++]();
   });
+  h.run(js);
   h.elements.secret.value = 'wrong-secret';
   h.elements.game.value = 'Hollow Knight';
-  h.run(js);
   await flush();
 
   // Trigger submit and verify in-flight lockout
@@ -349,7 +367,7 @@ test('admin form actions lock out duplicates, toggle aria-busy, re-enable in fin
   assert.equal(adminCalls, 1, 'duplicate requests are blocked while in-flight');
 
   // Resolve with 401 -> Admin secret guidance and buttons re-enabled
-  pendingResolve({ ok: false, status: 401, text: async () => '{"message":"Unauthorized"}' });
+  pendingResolve(jsonResponse({ message: 'Unauthorized' }, 401));
   await flush();
   assert.equal(h.elements.save.disabled, false);
   assert.equal(h.elements.clear.disabled, false);
@@ -381,12 +399,12 @@ test('admin form actions lock out duplicates, toggle aria-busy, re-enable in fin
   assert.match(h.elements.msg.textContent, /502/);
   assert.ok(!h.elements.msg.textContent.includes('!'));
 
-  // Network failure -> connection and retry, buttons still re-enabled
+  // Network failure -> uncertain receipt guidance, buttons still re-enabled
   h.elements.clear.dispatch('click');
   await flush();
   assert.equal(h.elements.save.disabled, false);
   assert.equal(h.elements.clear.disabled, false);
-  assert.match(h.elements.msg.textContent, /connection.*retry/i);
+  assert.match(h.elements.msg.textContent, /not confirmed.*may have been applied/i);
   assert.ok(!h.elements.msg.textContent.includes('!'));
   await t.close();
 });

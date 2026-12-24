@@ -12,7 +12,6 @@
     <link rel="alternate" type="text/markdown" href="/privacy.md" title="Markdown version of the privacy policy">
     <link rel="manifest" href="/site.webmanifest">
     <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
-    <meta name="title" content="Privacy Policy - Jay Patel | Software Developer & Designer">
     <meta name="description"
         content="Privacy policy for jayptl.me - Learn how we protect your privacy and handle data on this portfolio website.">
     <meta name="author" content="Jay Patel">
@@ -21,7 +20,7 @@
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://jayptl.me/privacy">
-    <meta property="og:site_name" content="Jay Patel Portfolio">
+    <meta property="og:site_name" content="Jay Patel">
     <meta property="og:title" content="Privacy Policy - Jay Patel">
     <meta property="og:description"
         content="Privacy policy for jayptl.me - Learn how we protect your privacy and handle data.">
@@ -397,9 +396,12 @@
                         <span>Privacy Settings</span>
                     </button>
 
-                    <button id="clearDataBtn" class="pill-btn pill-btn--outline" type="button" data-hold-confirm>
-                        <span>Hold to clear all data</span>
-                    </button>
+                    <div class="privacy-clear-group" data-confirm-group>
+                        <button id="clearDataBtn" class="pill-btn pill-btn--outline" type="button" data-hold-confirm data-confirm-label="Yes, clear data">
+                            <span>Clear all data</span>
+                        </button>
+                        <button class="pill-btn pill-btn--quiet" type="button" data-confirm-disarm>Keep my data</button>
+                    </div>
 
                     <a href="/" class="pill-btn pill-btn--outline">
                         <span>Back to Portfolio</span>

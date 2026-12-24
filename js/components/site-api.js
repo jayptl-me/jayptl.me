@@ -20,43 +20,97 @@
     var API_BASE = 'https://api.jayptl.me';
     var TIMEOUT_MS = 8000;
 
-    function request(method, path, body) {
-        if (!API_BASE) return Promise.resolve(null);
+    function fail(reason, status, error, data) {
+        return {
+            ok: false,
+            status: status,
+            reason: reason,
+            error: error,
+            data: data
+        };
+    }
+
+    // The deadline includes body parsing, not only the response headers. Even if an older
+    // browser cannot abort a fetch, callers receive a bounded result rather than hanging.
+    function requestResult(method, path, body) {
+        if (!API_BASE) return Promise.resolve(fail('disabled', null, 'API is disabled', null));
         var controller = null;
         try { controller = new AbortController(); } catch { controller = null; }
-        var timer = controller ? setTimeout(function () { controller.abort(); }, TIMEOUT_MS) : null;
         var opts = {
             method: method,
             mode: 'cors',
             credentials: 'omit',
             headers: { Accept: 'application/json' }
         };
-        if (body !== undefined) {
-            opts.headers['Content-Type'] = 'application/json';
-            opts.body = JSON.stringify(body);
+        try {
+            if (body !== undefined) {
+                opts.headers['Content-Type'] = 'application/json';
+                opts.body = JSON.stringify(body);
+            }
+        } catch (err) {
+            return Promise.resolve(fail('request_error', null, (err && err.message) || 'Invalid request', null));
         }
         if (controller) opts.signal = controller.signal;
-        return fetch(API_BASE + path, opts).then(function (res) {
-            if (timer) clearTimeout(timer);
-            return res.json().catch(function () { return {}; }).then(function (data) {
-                if (!res.ok) {
-                    var err = new Error((data && data.error) || ('HTTP ' + res.status));
-                    err.status = res.status;
-                    err.data = data;
-                    throw err;
-                }
-                return data;
+        var timer = null;
+        var timedOut = false;
+        var deadline = new Promise(function (resolve) {
+            timer = setTimeout(function () {
+                timedOut = true;
+                if (controller) controller.abort();
+                resolve(fail('timeout', null, 'Request timed out', null));
+            }, TIMEOUT_MS);
+        });
+        var request = Promise.resolve().then(function () {
+            return fetch(API_BASE + path, opts);
+        }).then(function (res) {
+            return Promise.resolve().then(function () { return res.json(); }).then(function (data) {
+                if (!res.ok) return fail('http_error', res.status, (data && data.error) || ('HTTP ' + res.status), data);
+                return { ok: true, status: res.status, reason: null, error: null, data: data };
+            }, function (err) {
+                if (timedOut) return fail('timeout', null, 'Request timed out', null);
+                if (!res.ok) return fail('http_error', res.status, 'HTTP ' + res.status, {});
+                return fail('parse_error', res.status, (err && err.message) || 'Invalid JSON response', null);
             });
         }, function (err) {
-            if (timer) clearTimeout(timer);
-            throw err;
+            return timedOut ? fail('timeout', null, 'Request timed out', null)
+                : fail('offline', null, (err && err.message) || 'Network error', null);
         });
+        return Promise.race([request, deadline]).finally(function () {
+            if (timer !== null) clearTimeout(timer);
+        });
+    }
+
+    function getResult(path) {
+        return requestResult('GET', path);
+    }
+
+    function postResult(path, body) {
+        return requestResult('POST', path, body);
     }
 
     window.SiteApi = {
         base: API_BASE,
         enabled: function () { return Boolean(API_BASE); },
-        get: function (path) { return request('GET', path).catch(function () { return null; }); },
-        post: function (path, body) { return request('POST', path, body); }
+        getResult: getResult,
+        postResult: postResult,
+        get: function (path) {
+            return getResult(path).then(function (result) {
+                return result.ok ? result.data : (result.reason === "parse_error" ? {} : null);
+            });
+        },
+        post: function (path, body) {
+            return postResult(path, body).then(function (result) {
+                if (result.ok) return result.data;
+                // Preserve pre-existing wrappers for successful HTTP with malformed JSON. New callers can
+                // use postResult to distinguish an ambiguous successful HTTP response from an offline request.
+                if (result.reason === 'parse_error') return {};
+                if (result.reason === 'disabled') return null;
+                var err = new Error(result.error || 'Request failed');
+                err.status = result.status;
+                err.data = result.data;
+                err.reason = result.reason;
+                throw err;
+            });
+        }
     };
 })();

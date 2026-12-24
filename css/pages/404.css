@@ -59,6 +59,23 @@ body {
     margin-bottom: var(--space-8);
 }
 
+.error-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    margin-bottom: var(--space-8);
+}
+
+.error-actions .pill-btn {
+    margin-bottom: 0;
+}
+
+.error-page .error-actions .error-deck {
+    margin-left: 0;
+}
+
 .error-footnote {
     font-size: var(--text-sm);
     color: var(--theme-text-tertiary);

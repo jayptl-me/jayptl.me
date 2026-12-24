@@ -273,8 +273,6 @@ test('glow follow never overrides a host that positions itself (scroll-stack car
   const css = src('css/components/pointer-play.css');
   assert.match(css, /:where\(\.glow-follow\)\s*\{[^}]*position: relative/, 'glow host rule has zero specificity');
   assert.doesNotMatch(css, /^\.glow-follow\s*\{/m);
-  const home = src('index.html');
-  assert.doesNotMatch(home, /class="scroll-stack-card[^"]*"[^>]*data-glow/, 'stack cards carry no glow');
 });
 
 test('pill links keep their text color on hover (global a:hover would hide it)', () => {

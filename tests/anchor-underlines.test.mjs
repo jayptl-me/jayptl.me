@@ -52,7 +52,6 @@ test('links: non-prose UI chrome components keep explicit text-decoration: none 
     ['css/pages/home.css', '.links-row a'],
     ['css/pages/home.css', '.site-footer-group a'],
     ['css/pages/home.css', '.site-footer-bar a'],
-    ['css/components/scroll-stack.css', '.scroll-stack-card-title a'],
     ['css/components/overlap-deck.css', '.work-deck-sheet a'],
     ['css/pages/case-study.css', '.case-body .case-rail a'],
   ];

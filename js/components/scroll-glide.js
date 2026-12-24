@@ -143,13 +143,6 @@
         return false;
     }
 
-    function insideScrollStack() {
-        var stack = document.getElementById('scrollStackContainer');
-        if (!stack || window.innerWidth <= 860) return false;
-        var r = stack.getBoundingClientRect();
-        return r.top <= 1 && r.bottom >= window.innerHeight - 1;
-    }
-
     function nestedScroller(node, dy) {
         var el = node && node.nodeType === 1 ? node : node && node.parentElement;
         while (el && el !== document.body && el !== document.documentElement) {
@@ -196,7 +189,7 @@
             return;
         }
         var dy = e.deltaY * (e.deltaMode === 1 ? LINE_PX : e.deltaMode === 2 ? window.innerHeight : 1);
-        if (stepperHolds() || pageLocked() || insideScrollStack() || nestedScroller(e.target, dy)) {
+        if (stepperHolds() || pageLocked() || nestedScroller(e.target, dy)) {
             if (gliding) stop();
             return;
         }

@@ -69,7 +69,21 @@
                 "url": "https://jayptl.me/"
             },
             "isPartOf": { "@id": "https://jayptl.me/#website" },
-            "mainEntityOfPage": "https://jayptl.me/projects/swalook"
+            "mainEntityOfPage": {
+                "@type": "WebPage",
+                "@id": "https://jayptl.me/projects/swalook"
+            }
+        }
+    </script>
+    <script type="application/ld+json">
+        {
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+                { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://jayptl.me/" },
+                { "@type": "ListItem", "position": 2, "name": "Projects", "item": "https://jayptl.me/projects" },
+                { "@type": "ListItem", "position": 3, "name": "Swalook CRM", "item": "https://jayptl.me/projects/swalook" }
+            ]
         }
     </script>
 </head>

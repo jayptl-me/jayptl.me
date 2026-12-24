@@ -21,7 +21,17 @@
 
     /* Owned handles so seamless revisits can re-scan without leaking. */
     var drawObserver = null;
-    var caseRailHandler = null;
+    var caseRailScrollHandler = null;
+    var caseRailResizeHandler = null;
+    var caseRailLoadHandler = null;
+    var caseRailFontSet = null;
+    var caseRailFontHandler = null;
+    var caseRailMotionHandler = null;
+    var caseRailMotionEvents = ['transitionrun', 'transitionend', 'transitioncancel', 'animationstart', 'animationend', 'animationcancel'];
+    var caseRailResizeObserver = null;
+    var caseRailRafId = null;
+    var caseRailAttached = false;
+    var caseRailAttachToken = 0;
     var caseRailMql = null;
     var caseRailMqlHandler = null;
 
@@ -72,9 +82,47 @@
 
     /* ---- Case-study numbered side-rail scrollspy ------------------------- */
     function detachCaseRailScroll() {
-        if (caseRailHandler) {
-            try { window.removeEventListener('scroll', caseRailHandler); } catch { /* noop */ }
-            caseRailHandler = null;
+        caseRailAttached = false;
+        caseRailAttachToken += 1;
+        if (caseRailRafId !== null) {
+            try {
+                if (typeof cancelAnimationFrame === 'function') {
+                    cancelAnimationFrame(caseRailRafId);
+                } else if (window && typeof window.cancelAnimationFrame === 'function') {
+                    window.cancelAnimationFrame(caseRailRafId);
+                }
+            } catch { /* noop */ }
+            caseRailRafId = null;
+        }
+        if (caseRailScrollHandler) {
+            try { window.removeEventListener('scroll', caseRailScrollHandler); } catch { /* noop */ }
+            caseRailScrollHandler = null;
+        }
+        if (caseRailResizeHandler) {
+            try { window.removeEventListener('resize', caseRailResizeHandler); } catch { /* noop */ }
+            caseRailResizeHandler = null;
+        }
+        if (caseRailLoadHandler) {
+            try { window.removeEventListener('load', caseRailLoadHandler, true); } catch { /* noop */ }
+            caseRailLoadHandler = null;
+        }
+        if (caseRailMotionHandler) {
+            caseRailMotionEvents.forEach(function (type) {
+                window.removeEventListener(type, caseRailMotionHandler, true);
+            });
+            caseRailMotionHandler = null;
+        }
+        if (caseRailFontSet && caseRailFontHandler) {
+            try {
+                caseRailFontSet.removeEventListener('loadingdone', caseRailFontHandler);
+                caseRailFontSet.removeEventListener('loadingerror', caseRailFontHandler);
+            } catch { /* noop */ }
+        }
+        caseRailFontSet = null;
+        caseRailFontHandler = null;
+        if (caseRailResizeObserver) {
+            try { caseRailResizeObserver.disconnect(); } catch { /* noop */ }
+            caseRailResizeObserver = null;
         }
     }
 
@@ -106,33 +154,223 @@
             .filter(Boolean);
         if (targets.length < 2) return;
 
-        var onScroll = function () {
-            var pos = window.scrollY + 140; // offset for fixed nav
-            var current = targets[0];
-            for (var i = 0; i < targets.length; i++) {
-                if (pos >= targets[i].el.getBoundingClientRect().top + window.scrollY) {
-                    current = targets[i];
+        var body = (typeof rail.closest === 'function' ? rail.closest('.case-body') : null)
+            || document.querySelector('.case-body');
+        var offsets = [];
+        var activeIndex = -1;
+        var lastRead = '';
+        var ticking = false;
+        var needMeasure = false;
+        var moving = new Map();
+        var activeAtAttach = new Set();
+
+        // Layout reads only. Runs when flow geometry or resource/font loading changes.
+        var measureOffsets = function () {
+            needMeasure = false;
+            var scrollY = window.scrollY || 0;
+            var tops = targets.map(function (t) {
+                return t.el.getBoundingClientRect().top + scrollY;
+            });
+            offsets = targets.map(function (t, i) {
+                var top = tops[i];
+                var end = i + 1 < targets.length
+                    ? tops[i + 1]
+                    : top + (t.el.offsetHeight || 0);
+                return { top: top, end: end };
+            });
+        };
+
+        // Scroll path: reads only window.scrollY and skips redundant DOM writes.
+        var update = function () {
+            if (!offsets.length) return;
+            var pos = (window.scrollY || 0) + 140; // offset for fixed nav
+            var nextIndex = 0;
+            for (var i = 0; i < offsets.length; i++) {
+                if (pos >= offsets[i].top) {
+                    nextIndex = i;
                 }
             }
-            targets.forEach(function (t) {
-                t.link.classList.toggle('active', t === current);
-            });
+            if (nextIndex !== activeIndex) {
+                for (var j = 0; j < targets.length; j++) {
+                    targets[j].link.classList.toggle('active', j === nextIndex);
+                }
+                activeIndex = nextIndex;
+                lastRead = '';
+            }
             // Reading progress through the active section, as a readout
             // (no easing of its own; it follows the scroll).
-            var i = targets.indexOf(current);
-            var top = current.el.getBoundingClientRect().top + window.scrollY;
-            var end = targets[i + 1]
-                ? targets[i + 1].el.getBoundingClientRect().top + window.scrollY
-                : top + current.el.offsetHeight;
-            var read = Math.max(0, Math.min(1, (pos - top) / Math.max(1, end - top)));
-            current.link.style.setProperty('--read', read.toFixed(3));
+            var current = offsets[nextIndex];
+            var read = Math.max(0, Math.min(1, (pos - current.top) / Math.max(1, current.end - current.top)));
+            var formatted = read.toFixed(3);
+            if (formatted !== lastRead) {
+                targets[nextIndex].link.style.setProperty('--read', formatted);
+                lastRead = formatted;
+            }
+        };
+
+        var frame = function (token) {
+            if (!caseRailAttached || token !== caseRailAttachToken) return;
+            ticking = false;
+            caseRailRafId = null;
+            if (needMeasure) measureOffsets();
+            update();
+        };
+
+        var queue = function () {
+            if (ticking || !caseRailAttached) return;
+            ticking = true;
+            var token = caseRailAttachToken;
+            var callback = function () { frame(token); };
+            var raf = typeof requestAnimationFrame === 'function'
+                ? requestAnimationFrame
+                : (window && typeof window.requestAnimationFrame === 'function' ? window.requestAnimationFrame : null);
+            if (raf) {
+                var id = raf(callback);
+                if (ticking) {
+                    caseRailRafId = id;
+                }
+            } else {
+                callback();
+            }
+        };
+
+        var remeasure = function () {
+            if (!caseRailAttached) return;
+            needMeasure = true;
+            queue();
+        };
+
+        var onScroll = function () {
+            // With no reliable ResizeObserver, prioritize correct geometry over caching.
+            if (!caseRailResizeObserver || moving.size || activeAtAttach.size) needMeasure = true;
+            queue();
+        };
+
+        // CSS transforms move client rects without changing layout box size.
+        // Track relevant ancestor/section motion only; a rail-link or decorative
+        // child animation cannot alter the document-relative section positions.
+        var movesGeometry = function (property) {
+            return /^(transform|translate|scale|rotate)$/.test(property || '');
+        };
+        var affectsSection = function (el) {
+            return !!el && typeof el.contains === 'function' && targets.some(function (target) {
+                return el === target.el || el.contains(target.el);
+            });
+        };
+        var onMotion = function (event) {
+            if (!caseRailAttached || !affectsSection(event.target) || event.pseudoElement) return;
+            var transition = event.type.indexOf('transition') === 0;
+            if (transition && !movesGeometry(event.propertyName)) return;
+            var key = transition ? 't:' + event.propertyName : 'a:' + event.animationName;
+            var keys = moving.get(event.target);
+            if (event.type === 'transitionrun' || event.type === 'animationstart') {
+                if (!keys) moving.set(event.target, keys = new Set());
+                keys.add(key);
+            } else if (keys) {
+                keys.delete(key);
+                if (!keys.size) moving.delete(event.target);
+            }
+            // One remeasure on settle/cancel also covers a completed motion
+            // first discovered while it was already running.
+            remeasure();
         };
 
         var attach = function () {
-            if (caseRailHandler) return;
+            if (caseRailAttached) return;
+            caseRailAttached = true;
+            var token = ++caseRailAttachToken;
+            ticking = false;
+            needMeasure = false;
+            moving.clear();
+            activeAtAttach.clear();
+            activeIndex = -1;
+            lastRead = '';
+
+            measureOffsets();
+            update();
+
             window.addEventListener('scroll', onScroll, { passive: true });
-            caseRailHandler = onScroll;
-            onScroll();
+            window.addEventListener('resize', remeasure, { passive: true });
+            window.addEventListener('load', remeasure, true);
+            caseRailScrollHandler = onScroll;
+            caseRailResizeHandler = remeasure;
+            caseRailLoadHandler = remeasure;
+            caseRailMotionHandler = onMotion;
+            caseRailMotionEvents.forEach(function (type) {
+                window.addEventListener(type, onMotion, true);
+            });
+            // A responsive re-attach can happen after transitionrun. Snapshot
+            // only already-running geometry animations at this cold boundary.
+            if (typeof document.getAnimations === 'function') {
+                try {
+                    document.getAnimations().forEach(function (animation) {
+                        var effect = animation.effect;
+                        if (!effect || !affectsSection(effect.target) ||
+                            (animation.playState !== 'running' && !animation.pending)) return;
+                        var relevant = movesGeometry(animation.transitionProperty);
+                        if (!relevant && !animation.transitionProperty && typeof effect.getKeyframes === 'function') {
+                            relevant = effect.getKeyframes().some(function (frame) {
+                                return Object.keys(frame).some(movesGeometry);
+                            });
+                        }
+                        // Only motions that can alter section geometry should
+                        // activate scroll-time measurement.
+                        if (!relevant || !animation.finished) return;
+                        activeAtAttach.add(animation);
+                        var settled = function () {
+                            if (!caseRailAttached || token !== caseRailAttachToken) return;
+                            activeAtAttach.delete(animation);
+                            remeasure();
+                        };
+                        animation.finished.then(settled, settled);
+                    });
+                } catch { /* optional Web Animations API */ }
+            }
+
+            var RO = typeof window.ResizeObserver === 'function'
+                ? window.ResizeObserver
+                : (typeof ResizeObserver === 'function' ? ResizeObserver : null);
+            if (RO && body) {
+                try {
+                    // Body size can remain unchanged while a hero or summary above it
+                    // expands, or while section heights trade off. Observe those flow
+                    // boxes as well, so cached document-relative tops stay accurate.
+                    caseRailResizeObserver = new RO(function () {
+                        if (caseRailAttached && token === caseRailAttachToken) remeasure();
+                    });
+                    // Border-box matters: padding or border growth moves later
+                    // document-relative offsets without resizing the content box.
+                    var observeFlow = function (el) {
+                        caseRailResizeObserver.observe(el, { box: 'border-box' });
+                    };
+                    observeFlow(body);
+                    targets.forEach(function (target) {
+                        observeFlow(target.el);
+                    });
+                    for (var sibling = body.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
+                        observeFlow(sibling);
+                    }
+                } catch {
+                    if (caseRailResizeObserver) caseRailResizeObserver.disconnect();
+                    caseRailResizeObserver = null;
+                }
+            }
+
+            try {
+                var fonts = document.fonts;
+                var onFontsChanged = function () {
+                    if (caseRailAttached && token === caseRailAttachToken) remeasure();
+                };
+                if (fonts && typeof fonts.addEventListener === 'function' && typeof fonts.removeEventListener === 'function') {
+                    caseRailFontSet = fonts;
+                    caseRailFontHandler = onFontsChanged;
+                    fonts.addEventListener('loadingdone', onFontsChanged);
+                    fonts.addEventListener('loadingerror', onFontsChanged);
+                }
+                if (fonts && fonts.ready && typeof fonts.ready.then === 'function') {
+                    fonts.ready.then(onFontsChanged);
+                }
+            } catch { /* noop */ }
         };
 
         if (typeof window.matchMedia === 'function') {

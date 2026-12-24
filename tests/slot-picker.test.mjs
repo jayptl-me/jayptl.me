@@ -623,3 +623,159 @@ test('error mapping for too_many_upcoming, 429, 400 (with server message and ema
     );
   }
 });
+
+// Cancellation permission and response are bound to the exact view, not a
+// reusable button or token string (A -> B -> A is a different view).
+function moveHash(env, hash) {
+  env.window.location.hash = hash;
+  env.window.dispatchEvent(new env.window.Event('hashchange'));
+}
+const neutralPrompt = 'Cancel your call? The invite disappears from both calendars.';
+function cancelButton(env) { return env.document.querySelector('.book-cancel button'); }
+function cancelMessage(env) { return env.document.querySelector('.book-cancel-msg').textContent; }
+
+for (const [title, route, reject] of [
+  ['late success A to B', ['#cancel=synthetic-B'], false],
+  ['late success A to B to A', ['#cancel=synthetic-B','#cancel=synthetic-A'], false],
+  ['late rejection A to B', ['#cancel=synthetic-B'], true]
+]) {
+  test('exact cancellation: '+title+' cannot change current prompt or URL', async () => {
+    const envRequest = deferred();
+    const calls = [];
+    const env = setup({url:'https://jayptl.me/book?fixture=1#cancel=synthetic-A',
+      post: (endpoint,body) => { calls.push({endpoint,body}); return envRequest.promise; }});
+    const state=env.mount();
+    try {
+      cancelButton(env).click();
+      await flush();
+      for (const hash of route) moveHash(env,hash);
+      if (reject) envRequest.reject(new Error('synthetic failure'));
+      else envRequest.resolve({ok:true});
+      await flush();
+      assert.deepEqual(calls,[{endpoint:'/v1/cancel',body:{token:'synthetic-A'}}]);
+      assert.equal(env.window.location.hash,route.at(-1));
+      assert.equal(env.window.location.search,'?fixture=1');
+      assert.equal(cancelMessage(env),neutralPrompt);
+      assert.equal(cancelButton(env).hidden,false);
+      assert.equal(cancelButton(env).disabled,false);
+    } finally { env.unmount(state); env.window.happyDOM.abort(); }
+  });
+}
+
+test('exact cancellation: the current view needs a fresh confirmation button, and detached button cannot post', async () => {
+  const calls=[];
+  const env=setup({url:'https://jayptl.me/book#cancel=synthetic-A',
+    post:(endpoint,body)=>{calls.push({endpoint,body});return Promise.resolve({ok:true})}});
+  const state=env.mount();
+  try {
+    const original=cancelButton(env);
+    moveHash(env,'#cancel=synthetic-B');
+    assert.notEqual(cancelButton(env),original);
+    original.click();
+    await flush();
+    assert.equal(calls.length,0);
+    cancelButton(env).click();
+    await flush();
+    assert.deepEqual(calls,[{endpoint:'/v1/cancel',body:{token:'synthetic-B'}}]);
+    assert.match(cancelMessage(env),/^Cancelled/);
+  } finally {env.unmount(state);env.window.happyDOM.abort();}
+});
+
+test('exact cancellation: malformed HTTP-success wrapper is not a receipt; retry with ok true can clear only current hash', async () => {
+  let calls=0;
+  const env=setup({url:'https://jayptl.me/book?fixture=1#cancel=synthetic-A',post:()=>Promise.resolve(++calls===1?{}:{ok:true})});
+  const state=env.mount();
+  try {
+    cancelButton(env).click();await flush();
+    assert.doesNotMatch(cancelMessage(env),/^Cancelled/);
+    assert.equal(env.window.location.hash,'#cancel=synthetic-A');
+    assert.equal(cancelButton(env).hidden,false);
+    cancelButton(env).click();await flush();
+    assert.match(cancelMessage(env),/^Cancelled/);
+    assert.equal(env.window.location.hash,'');
+    assert.equal(env.window.location.search,'?fixture=1');
+  } finally {env.unmount(state);env.window.happyDOM.abort();}
+});
+
+test('exact cancellation: A to B to A remains single in-flight for A', async () => {
+  const req=deferred();let calls=0;
+  const env=setup({url:'https://jayptl.me/book#cancel=synthetic-A',post:()=>{calls++;return req.promise}});
+  const state=env.mount();
+  try {
+    cancelButton(env).click();await flush();
+    moveHash(env,'#cancel=synthetic-B');moveHash(env,'#cancel=synthetic-A');
+    assert.equal(cancelButton(env).disabled,true);
+    cancelButton(env).click();await flush();
+    assert.equal(calls,1);
+    req.resolve({ok:true});await flush();
+    assert.equal(cancelButton(env).disabled,false);
+    assert.equal(cancelMessage(env),neutralPrompt);
+  }finally{env.unmount(state);env.window.happyDOM.abort();}
+});
+
+test('exact cancellation: old slot load cannot reopen slot picker over cancel view', async () => {
+  const req=deferred();
+  const env=setup({get:()=>req.promise});
+  const state=env.mount();
+  try {
+    moveHash(env,'#cancel=synthetic-B');
+    req.resolve({slots:[futureIso(2)]});await flush();
+    assert.equal(env.document.querySelector('.book-on').hidden,true);
+    assert.equal(env.document.querySelector('.book-cancel').hidden,false);
+  }finally{env.unmount(state);env.window.happyDOM.abort();}
+});
+
+test('exact cancellation: leave the prompt and restore the unsent booking draft',async()=>{
+  const env=setup({get:()=>Promise.resolve({slots:[futureIso(2)]})});
+  const state=env.mount();
+  try {
+    await flush();const selected=await pickFirstSlot(env.document);
+    const form=env.document.querySelector('.book-form');
+    form.elements.name.value='Synthetic guest';
+    form.elements.email.value='guest@example.invalid';
+    form.elements.note.value='Test draft';
+    moveHash(env,'#cancel=synthetic-B');moveHash(env,'');
+    assert.equal(env.document.querySelector('.book-cancel').hidden,true);
+    assert.equal(env.document.querySelector('.book-on').hidden,false);
+    assert.equal(form.hidden,false);
+    assert.equal(form.elements.name.value,'Synthetic guest');
+    assert.equal(form.elements.email.value,'guest@example.invalid');
+    assert.equal(form.elements.note.value,'Test draft');
+    assert.equal(env.document.querySelector('.slot-times input:checked').value,selected);
+  }finally{env.unmount(state);env.window.happyDOM.abort();}
+});
+
+test('exact cancellation: detached view cannot apply success to a remount, but unlocks its new button',async()=>{
+  const req=deferred();let calls=0;
+  const env=setup({url:'https://jayptl.me/book#cancel=synthetic-A',post:()=>{calls++;return req.promise}});
+  const first=env.mount();
+  cancelButton(env).click();await flush();env.unmount(first);
+  const second=env.mount();
+  try {
+    assert.equal(cancelButton(env).disabled,true);
+    req.resolve({ok:true});await flush();
+    assert.equal(calls,1);
+    assert.equal(cancelButton(env).disabled,false);
+    assert.equal(cancelButton(env).hidden,false);
+    assert.equal(cancelMessage(env),neutralPrompt);
+    assert.equal(env.window.location.hash,'#cancel=synthetic-A');
+  }finally{env.unmount(second);env.window.happyDOM.abort();}
+});
+
+test('exact cancellation: a booked receipt arriving during cancellation is retained for Back without replacing that prompt',async()=>{
+  const req=deferred(),slot=futureIso(2);
+  const env=setup({get:()=>Promise.resolve({slots:[slot]}),post:()=>req.promise});
+  const state=env.mount();
+  try{
+    await flush();await pickFirstSlot(env.document);fillAndSubmit(env.document);
+    moveHash(env,'#cancel=other-synthetic');
+    req.resolve({start:slot,end:slot,cancelToken:'new-synthetic'});await flush();
+    assert.equal(env.document.querySelector('.book-cancel').hidden,false);
+    assert.equal(env.document.querySelector('.book-done').hidden,true);
+    assert.equal(cancelMessage(env),neutralPrompt);
+    moveHash(env,'');
+    assert.equal(env.document.querySelector('.book-cancel').hidden,true);
+    assert.equal(env.document.querySelector('.book-done').hidden,false);
+    assert.equal(env.document.querySelector('.book-cancel-link').getAttribute('href'),'/book#cancel=new-synthetic');
+  }finally{env.unmount(state);env.window.happyDOM.abort();}
+});

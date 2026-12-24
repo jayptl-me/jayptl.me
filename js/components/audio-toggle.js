@@ -227,9 +227,11 @@
             } catch { /* noop */ }
         }
 
-        function closePanel(restoreFocus) {
+        function closePanel(restoreFocus, navigating) {
             if (panel.hidden) return;
-            restoreFocus = restoreFocus || panel.contains(document.activeElement);
+            // A router transition owns the next focus target; ordinary dialog
+            // dismissal still restores its trigger when focus was inside.
+            restoreFocus = !navigating && (restoreFocus || panel.contains(document.activeElement));
             panel.hidden = true;
             btn.setAttribute('aria-expanded', 'false');
             if (window.DialogFocus) {
@@ -255,6 +257,7 @@
             if (window.DialogFocus) {
                 window.DialogFocus.activate(panel, {
                     opener: btn,
+                    modal: true,
                     onClose: function () { closePanel(true); },
                     initialFocus: '#audioMasterSwitch'
                 });
@@ -302,7 +305,10 @@
         listen(document, 'click', function (e) {
             if (panel.hidden) return;
             if (panel.contains(e.target) || btn.contains(e.target)) return;
-            closePanel(false);
+            // An inert background pointer press can blur the active switch
+            // before this click. A genuine modal still returns to its opener;
+            // a nonmodal fallback or suspended lower dialog keeps its old rule.
+            closePanel(panel.getAttribute('aria-modal') === 'true');
         });
 
         listen(document, 'keydown', function (e) {
@@ -330,7 +336,12 @@
             closePanel(false);
         });
 
-        // The router keeps the shell, so close the panel on page swaps.
+        // Release the body portal and its inert scope before the SPA replaces
+        // main and focuses the destination heading (including browser Back).
+        listen(window, 'page:transition-start', function () {
+            if (!panel.hidden) closePanel(false, true);
+        });
+        // Retain the late fallback for non-router page-ready notifications.
         listen(window, 'page:ready', function () {
             if (!panel.hidden) closePanel(false);
         });

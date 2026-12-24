@@ -41,6 +41,7 @@
         canvas.width = Math.max(1, Math.round(rect.width * dpr));
         canvas.height = Math.max(1, Math.round(rect.height * dpr));
         var ctx = canvas.getContext('2d');
+        if (!ctx) return null;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         return { ctx: ctx, w: rect.width, h: rect.height };
     }
@@ -77,6 +78,7 @@
         var FLOOR_FRICTION = 0.9;
         var R = 11;
         var view = sizeCanvas(canvas);
+        if (!view) return null;
         var b = { x: view.w * 0.3, y: view.h - R - 6, vx: 0, vy: 0 };
         var raf = 0;
         var last = 0;
@@ -170,7 +172,9 @@
 
         function onDown(e) {
             var p = point(e);
-            canvas.setPointerCapture(e.pointerId);
+            if (typeof canvas.setPointerCapture === 'function' && e.pointerId != null) {
+                try { canvas.setPointerCapture(e.pointerId); } catch { /* noop */ }
+            }
             drag = { id: e.pointerId, x: p.x, y: p.y, t: performance.now(), hx: [] };
             b.vx = b.vy = 0;
             run();
@@ -214,7 +218,9 @@
         }
 
         function onResize() {
-            view = sizeCanvas(canvas);
+            var next = sizeCanvas(canvas);
+            if (!next) return;
+            view = next;
             b.x = Math.min(b.x, view.w - R);
             b.y = Math.min(b.y, view.h - R - 5);
             draw();
@@ -233,8 +239,19 @@
         draw();
         return {
             destroy: function () {
-                if (raf) cancelAnimationFrame(raf);
-                if (io) io.disconnect();
+                if (raf) {
+                    cancelAnimationFrame(raf);
+                    raf = 0;
+                }
+                if (io) {
+                    io.disconnect();
+                    io = null;
+                }
+                canvas.removeEventListener('pointerdown', onDown);
+                canvas.removeEventListener('pointermove', onMove);
+                canvas.removeEventListener('pointerup', onUp);
+                canvas.removeEventListener('pointercancel', onUp);
+                canvas.removeEventListener('keydown', onKey);
                 window.removeEventListener('resize', onResize);
             }
         };
@@ -262,6 +279,7 @@
         var ROWS = 8;
         var STEP_MS = 150;
         var view = sizeCanvas(canvas);
+        if (!view) return null;
         var body = [];
         var dir = { x: 1, y: 0 };
         var queued = [];
@@ -407,7 +425,9 @@
         }
 
         function onResize() {
-            view = sizeCanvas(canvas);
+            var next = sizeCanvas(canvas);
+            if (!next) return;
+            view = next;
             draw();
         }
 
@@ -426,7 +446,16 @@
         return {
             destroy: function () {
                 clearInterval(timer);
-                if (io) io.disconnect();
+                timer = 0;
+                running = false;
+                if (io) {
+                    io.disconnect();
+                    io = null;
+                }
+                canvas.removeEventListener('keydown', onKey);
+                canvas.removeEventListener('pointerdown', onDown);
+                canvas.removeEventListener('pointerup', onUp);
+                if (playBtn) playBtn.removeEventListener('click', start);
                 window.removeEventListener('resize', onResize);
             }
         };
@@ -435,7 +464,8 @@
     /* ---- Saber listen button --------------------------------------------- */
 
     function saber(btn) {
-        var note = btn.parentNode.querySelector('.toy-note');
+        var note = btn.parentNode ? btn.parentNode.querySelector('.toy-note') : null;
+        var timer = 0;
         function onClick() {
             var s = sm();
             if (!s) return;
@@ -450,7 +480,11 @@
                     s.setMasterEnabled(true);
                     btn.removeAttribute('data-armed');
                     if (note) note.textContent = 'sound on';
-                    setTimeout(function () { try { s.playLightsaberIgnite(); } catch { /* noop */ } }, 120);
+                    clearTimeout(timer);
+                    timer = setTimeout(function () {
+                        timer = 0;
+                        try { s.playLightsaberIgnite(); } catch { /* noop */ }
+                    }, 120);
                 } else {
                     btn.setAttribute('data-armed', 'true');
                 }
@@ -460,7 +494,15 @@
             try { s.playLightsaberIgnite(); } catch { /* noop */ }
         }
         btn.addEventListener('click', onClick);
-        return { destroy: function () { btn.removeEventListener('click', onClick); } };
+        return {
+            destroy: function () {
+                if (timer) {
+                    clearTimeout(timer);
+                    timer = 0;
+                }
+                btn.removeEventListener('click', onClick);
+            }
+        };
     }
 
     if (window.Mount) {

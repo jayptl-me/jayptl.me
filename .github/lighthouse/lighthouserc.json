@@ -2,8 +2,13 @@
   "ci": {
     "collect": {
       "staticDistDir": "./dist",
-      "numberOfRuns": 3,
-      "settings": { "preset": "desktop" }
+      "url": [
+        "http://localhost/index.html",
+        "http://localhost/projects/index.html",
+        "http://localhost/projects/aviz-health/index.html",
+        "http://localhost/about/index.html"
+      ],
+      "numberOfRuns": 3
     },
     "assert": {
       "assertions": {

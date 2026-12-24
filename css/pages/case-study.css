@@ -276,7 +276,7 @@
 .case-body code {
     font-family: var(--font-mono);
     font-size: 0.9em;
-    background: var(--theme-surface-tertiary);
+    background: var(--theme-bg-secondary);
     border: var(--theme-surface-border);
     border-radius: var(--rounded-sm);
     padding: 0.1em 0.4em;

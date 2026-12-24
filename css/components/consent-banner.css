@@ -96,7 +96,15 @@
 .consent-settings-dialog-close:focus {
     background: var(--theme-surface-secondary);
     color: var(--theme-text);
+}
+
+.consent-settings-dialog-close:focus:not(:focus-visible) {
     outline: none;
+}
+
+.consent-settings-dialog-close:focus-visible {
+    outline: 2px solid var(--sf-accent);
+    outline-offset: 3px;
 }
 
 .consent-settings-dialog-close svg,

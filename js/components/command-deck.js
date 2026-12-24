@@ -66,6 +66,7 @@
     var closeTimer = null;
     var projects = null;
     var projectsLoading = null;
+    var projectsState = 'idle';
     var lastTick = 0;
 
     function reduced() {
@@ -134,24 +135,52 @@
     }
 
     function loadProjects() {
-        if (projects) return Promise.resolve(projects);
+        if (projects) {
+            projectsState = 'ready';
+            return Promise.resolve(projects);
+        }
         if (currentPath() === '/projects') {
             projects = readProjects(document);
+            projectsState = 'ready';
             return Promise.resolve(projects);
         }
         if (projectsLoading) return projectsLoading;
+        projectsState = 'loading';
         projectsLoading = fetch('/projects', { credentials: 'same-origin', headers: { Accept: 'text/html' } })
-            .then(function (res) { return res.ok ? res.text() : ''; })
+            .then(function (res) {
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return res.text();
+            })
             .then(function (text) {
                 var doc = new DOMParser().parseFromString(text || '', 'text/html');
                 projects = readProjects(doc);
+                projectsState = 'ready';
+                projectsLoading = null;
                 return projects;
             })
             .catch(function () {
-                projects = [];
-                return projects;
+                projects = null;
+                projectsState = 'error';
+                projectsLoading = null;
+                return null;
             });
         return projectsLoading;
+    }
+
+    function retryProjects() {
+        if (projectsState === 'loading' && projectsLoading) return projectsLoading;
+        projectsLoading = null;
+        var req = loadProjects();
+        if (isOpen) {
+            render();
+            if (input && typeof input.focus === 'function') {
+                input.focus({ preventScroll: true });
+            }
+        }
+        req.then(function () {
+            if (isOpen) render();
+        });
+        return req;
     }
 
     function sectionItems() {
@@ -327,7 +356,80 @@
                 row++;
             });
         });
-        if (!items.length) {
+        var hasQuery = Boolean(input.value.trim());
+        if (projectsState === 'loading' && (hasQuery || !items.length)) {
+            var loadHead = document.createElement('li');
+            loadHead.className = 'deck-group';
+            loadHead.setAttribute('role', 'presentation');
+            loadHead.textContent = 'Projects';
+            list.appendChild(loadHead);
+
+            var status = document.createElement('li');
+            status.className = 'deck-status';
+            status.setAttribute('role', 'presentation');
+            status.textContent = 'Loading projects';
+            list.appendChild(status);
+
+            for (var s = 0; s < 3; s++) {
+                var sk = document.createElement('li');
+                sk.className = 'deck-skeleton';
+                sk.setAttribute('aria-hidden', 'true');
+                var skLabel = document.createElement('span');
+                skLabel.className = 'deck-skeleton-bar deck-skeleton-label';
+                var skHint = document.createElement('span');
+                skHint.className = 'deck-skeleton-bar deck-skeleton-hint';
+                sk.appendChild(skLabel);
+                sk.appendChild(skHint);
+                list.appendChild(sk);
+            }
+        } else if (projectsState === 'error') {
+            var errHead = document.createElement('li');
+            errHead.className = 'deck-group';
+            errHead.setAttribute('role', 'presentation');
+            errHead.textContent = 'Projects';
+            list.appendChild(errHead);
+
+            var err = document.createElement('li');
+            err.className = 'deck-error';
+            err.setAttribute('role', 'presentation');
+
+            var errCopy = document.createElement('span');
+            errCopy.className = 'deck-error-copy';
+            errCopy.textContent = 'Project index did not load.';
+            err.appendChild(errCopy);
+
+            var errActions = document.createElement('span');
+            errActions.className = 'deck-error-actions';
+
+            var retryBtn = document.createElement('button');
+            retryBtn.className = 'deck-error-btn';
+            retryBtn.type = 'button';
+            retryBtn.textContent = 'Retry';
+            retryBtn.addEventListener('click', function () {
+                sound('select');
+                retryProjects();
+            });
+            errActions.appendChild(retryBtn);
+
+            var projectsLink = document.createElement('a');
+            projectsLink.className = 'deck-error-link';
+            projectsLink.href = '/projects';
+            projectsLink.textContent = 'Open /projects';
+            projectsLink.addEventListener('click', function (e) {
+                e.preventDefault();
+                sound('select');
+                close(true);
+                setTimeout(function () {
+                    go('/projects');
+                }, reduced() ? 0 : CLOSE_MS);
+            });
+            errActions.appendChild(projectsLink);
+
+            err.appendChild(errActions);
+            list.appendChild(err);
+        }
+
+        if (!items.length && projectsState !== 'loading' && projectsState !== 'error') {
             var empty = document.createElement('li');
             empty.className = 'deck-empty';
             empty.setAttribute('role', 'presentation');
@@ -335,7 +437,17 @@
             list.appendChild(empty);
         }
         setActive(0, false);
-        announce(items.length ? items.length + ' results' : 'No results');
+        if (!items.length) {
+            if (projectsState === 'loading') announce('Loading projects');
+            else if (projectsState === 'error') announce('Project index unavailable');
+            else announce('No results');
+        } else if (projectsState === 'loading' && hasQuery) {
+            announce(items.length + ' results, loading projects');
+        } else if (projectsState === 'error') {
+            announce(items.length + ' results, project index unavailable');
+        } else {
+            announce(items.length + ' results');
+        }
     }
 
     function setActive(i, withSound) {
@@ -510,6 +622,8 @@
             if (window.ScrollGlide) window.ScrollGlide.stop();
         } catch { /* noop */ }
         input.value = typeof query === 'string' ? query : '';
+        var wasReady = projectsState === 'ready';
+        var projectReq = loadProjects();
         render();
         root.hidden = false;
         document.documentElement.classList.add('deck-open');
@@ -521,9 +635,11 @@
         });
         input.focus({ preventScroll: true });
         sound('tick');
-        loadProjects().then(function () {
-            if (isOpen && input.value.trim()) render();
-        });
+        if (!wasReady && projectsState !== 'ready') {
+            projectReq.then(function () {
+                if (isOpen) render();
+            });
+        }
         document.querySelectorAll('[data-deck-open]').forEach(function (b) { b.setAttribute('aria-expanded', 'true'); });
     }
 

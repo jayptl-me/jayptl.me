@@ -15,6 +15,7 @@
 
 const fs = require('fs').promises;
 const path = require('path');
+const { HTML_FILES, MD_COMPANIONS } = require('./routes');
 
 // ANSI color codes
 const colors = {
@@ -143,77 +144,76 @@ async function validateHTML() {
   log.info('Validating HTML files...');
   
   const discovered = discoverHtmlFiles(config.distDir);
-  if (discovered.length === 0) {
-    config.errors.push('No HTML files discovered in dist/');
-    log.error('No HTML files discovered in dist/');
-    return;
-  }
+  const htmlFiles = [...new Set([...HTML_FILES, ...discovered])];
 
-  for (const relPath of discovered) {
-    const filePath = path.join(config.distDir, relPath);
-    const name = relPath;
-
+  for (const file of htmlFiles) {
+    const filePath = path.join(config.distDir, file);
+    
     if (await fileExists(filePath)) {
       try {
         const content = await fs.readFile(filePath, 'utf8');
         
         // Basic HTML validation
         if (!content.includes('<!DOCTYPE html>') && !content.includes('<!doctype html>')) {
-          config.warnings.push(`${name}: Missing DOCTYPE declaration`);
-          log.warn(`${name}: Missing DOCTYPE`);
+          config.warnings.push(`${file}: Missing DOCTYPE declaration`);
+          log.warn(`${file}: Missing DOCTYPE`);
         }
         
         if (!content.includes('<html')) {
-          config.errors.push(`${name}: Missing <html> tag`);
-          log.error(`${name}: Missing <html> tag`);
+          config.errors.push(`${file}: Missing <html> tag`);
+          log.error(`${file}: Missing <html> tag`);
         }
         
         if (!/<head\b/i.test(content)) {
-          config.errors.push(`${name}: Missing <head> tag`);
-          log.error(`${name}: Missing <head> tag`);
+          config.errors.push(`${file}: Missing <head> tag`);
+          log.error(`${file}: Missing <head> tag`);
         }
         
         if (!content.includes('<body')) {
-          config.errors.push(`${name}: Missing <body> tag`);
-          log.error(`${name}: Missing <body> tag`);
+          config.errors.push(`${file}: Missing <body> tag`);
+          log.error(`${file}: Missing <body> tag`);
         }
         
         // SEO validation
         if (!content.includes('<title>')) {
-          config.warnings.push(`${name}: Missing <title> tag`);
-          log.warn(`${name}: Missing <title> tag`);
+          config.warnings.push(`${file}: Missing <title> tag`);
+          log.warn(`${file}: Missing <title> tag`);
         }
         
         if (!/name\s*=\s*["']?description["']?/i.test(content)) {
-          config.warnings.push(`${name}: Missing meta description`);
-          log.warn(`${name}: Missing meta description`);
+          config.warnings.push(`${file}: Missing meta description`);
+          log.warn(`${file}: Missing meta description`);
         }
         
         if (!content.includes('og:')) {
-          config.warnings.push(`${name}: Missing Open Graph tags`);
-          log.warn(`${name}: Missing Open Graph tags`);
+          config.warnings.push(`${file}: Missing Open Graph tags`);
+          log.warn(`${file}: Missing Open Graph tags`);
         }
         
         if (content.includes('<html') && !content.includes('lang=')) {
-          config.warnings.push(`${name}: Missing lang attribute on <html>`);
-          log.warn(`${name}: Missing lang attribute`);
+          config.warnings.push(`${file}: Missing lang attribute on <html>`);
+          log.warn(`${file}: Missing lang attribute`);
         }
 
         // Shared head metadata parity checks
-        const headErrors = validateHeadMetadata(content, name);
+        const headErrors = validateHeadMetadata(content, file);
         for (const err of headErrors) {
           config.errors.push(err);
           log.error(err);
         }
         
         if (headErrors.length === 0) {
-          log.success(`Validated ${name}`);
+          log.success(`Validated ${file}`);
         }
         
       } catch {
-        config.errors.push(`${name}: Failed to read file`);
-        log.error(`Failed to read ${name}`);
+        config.errors.push(`${file}: Failed to read file`);
+        log.error(`Failed to read ${file}`);
       }
+    } else {
+      const problem = `Missing required HTML file: ${file}`;
+      config.errors.push(problem);
+      log.error(problem);
     }
   }
 }
@@ -394,24 +394,7 @@ async function validateAgentReadiness() {
   }
 
   // Markdown companions for negotiable pages
-  const mdCompanions = [
-    'index.md',
-    'pages/about.md',
-    'pages/privacy.md',
-    'pages/projects/index.md',
-    'pages/projects/aviz-health.md',
-    'pages/projects/swalook.md',
-    'pages/projects/genuinest.md',
-    'pages/projects/vini-tini.md',
-    'pages/contact.md',
-    'pages/book.md',
-    'pages/now.md',
-    'pages/uses.md',
-    'pages/colophon.md',
-    'pages/changelog.md',
-    'pages/ai.md'
-  ];
-  for (const md of mdCompanions) {
+  for (const md of MD_COMPANIONS) {
     if (await fileExists(path.join(config.distDir, md))) {
       log.success(`markdown companion: ${md}`);
     } else {

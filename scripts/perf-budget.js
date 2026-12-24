@@ -12,6 +12,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { walkFilesSync } = require('./lib/fs-walk');
 const {
   HOME_STYLE_PRELOAD,
   PRIMARY_FONT_STACKS,
@@ -90,48 +91,34 @@ function localRefs(html) {
 // Every audio file in the built output, whether a page names it or a script
 // fetches it after an opt in. The bytes themselves come from mediaBytesIn.
 function audioFiles() {
-  if (!fs.existsSync(audioDir)) return [];
-  return walkFiles(audioDir, []).filter((file) => MEDIA.test(file));
+  return walkFilesSync(audioDir, {
+    ignoreMissing: true,
+    filter: (file) => MEDIA.test(file)
+  });
 }
 
 // Sum every audio or video byte under a directory, at any depth. A viewer
 // downloads the pond from script, never from a page's HTML, so the reference
 // scan alone would never see it.
 function mediaBytesIn(dir) {
-  if (!fs.existsSync(dir)) return 0;
-  return walkFiles(dir, [])
-    .filter((file) => MEDIA.test(file))
-    .reduce((sum, file) => sum + fs.statSync(file).size, 0);
+  return walkFilesSync(dir, {
+    ignoreMissing: true,
+    includeStats: true,
+    filter: (file) => MEDIA.test(file)
+  }).reduce((sum, entry) => sum + entry.stat.size, 0);
 }
 
 function fontsFromCss() {
   const fonts = new Set();
   const dir = path.join(dist, 'css');
-  const walk = (current) => {
-    for (const name of fs.readdirSync(current)) {
-      const full = path.join(current, name);
-      if (fs.statSync(full).isDirectory()) {
-        walk(full);
-        continue;
-      }
-      if (!name.endsWith('.css')) continue;
-      const css = fs.readFileSync(full, 'utf8');
-      const re = /url\(['"]?(\/assets\/fonts\/[^'")]+)['"]?\)/g;
-      let match;
-      while ((match = re.exec(css))) fonts.add(match[1]);
-    }
-  };
-  walk(dir);
-  return Array.from(fonts);
-}
-
-function walkFiles(dir, out) {
-  for (const name of fs.readdirSync(dir)) {
-    const full = path.join(dir, name);
-    if (fs.statSync(full).isDirectory()) walkFiles(full, out);
-    else out.push(full);
+  const cssFiles = walkFilesSync(dir, { extensions: ['.css'] });
+  for (const full of cssFiles) {
+    const css = fs.readFileSync(full, 'utf8');
+    const re = /url\(['"]?(\/assets\/fonts\/[^'")]+)['"]?\)/g;
+    let match;
+    while ((match = re.exec(css))) fonts.add(match[1]);
   }
-  return out;
+  return Array.from(fonts);
 }
 
 function sha256(file) {
@@ -140,10 +127,13 @@ function sha256(file) {
 
 function duplicateFontGroups() {
   const dir = path.join(dist, 'assets', 'fonts');
-  if (!fs.existsSync(dir)) return [];
+  const files = walkFilesSync(dir, {
+    ignoreMissing: true,
+    filter: (file) => /\.(woff2?|ttf|otf)$/i.test(file)
+  });
+  if (!files.length) return [];
   const byHash = new Map();
   // Font files only; other assets are not hashed by this check yet.
-  const files = walkFiles(dir, []).filter((file) => /\.(woff2?|ttf|otf)$/i.test(file));
   for (const file of files) {
     const hash = sha256(file);
     const group = byHash.get(hash);
@@ -218,7 +208,7 @@ function fallbackMetricViolations(css) {
 function fontPreloadViolations(distDir, mainCss) {
   const violations = [];
   const declaredFonts = fontsInCssText(mainCss);
-  const htmlFiles = walkFiles(distDir, []).filter((file) => file.endsWith('.html'));
+  const htmlFiles = walkFilesSync(distDir, { extensions: ['.html'] });
 
   for (const file of htmlFiles) {
     const html = fs.readFileSync(file, 'utf8');
@@ -322,7 +312,9 @@ function main() {
     }
   }
 
-  const apple = walkFiles(dist, []).filter((file) => path.basename(file).startsWith('._'));
+  const apple = walkFilesSync(dist, {
+    filter: (file) => path.basename(file).startsWith('._')
+  });
   if (apple.length) fail(`${apple.length} AppleDouble files in dist`);
 
   // Media a script fetches never appears in a page's HTML, so weigh every

@@ -11,6 +11,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { walkFilesSync } = require('./lib/fs-walk');
 
 const SHELL_BUNDLE_URL = '/js/shell.bundle.js';
 const AUDIO_BUNDLE_URL = '/js/audio.bundle.js';
@@ -70,19 +71,6 @@ const SCRIPT_TAG_PATTERN = /([ \t]*)<script\b([^>]*)><\/script>([ \t]*\r?\n)?/gi
 
 function fail(message) {
   throw new Error(`JS bundle: ${message}`);
-}
-
-function walkHtml(dir, out) {
-  for (const name of fs.readdirSync(dir)) {
-    const full = path.join(dir, name);
-    const stat = fs.statSync(full);
-    if (stat.isDirectory()) {
-      walkHtml(full, out);
-    } else if (name.endsWith('.html')) {
-      out.push(full);
-    }
-  }
-  return out;
 }
 
 function bundleShellJs(root, scripts = SHELL_SCRIPTS) {
@@ -166,7 +154,7 @@ function bundleJsInDist(options) {
     audioIncluded = audio.included;
   }
 
-  const htmlFiles = walkHtml(distDir, []);
+  const htmlFiles = walkFilesSync(distDir, { extensions: ['.html'] });
   let pages = 0;
   let removedTags = 0;
 

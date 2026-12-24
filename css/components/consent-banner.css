@@ -1,3 +1,4 @@
+/* ========================================================================== */
 /* DIALOG STYLES */
 /* ========================================================================== */
 .consent-settings-dialog {
@@ -243,7 +244,6 @@ html[data-theme="dark"] .consent-status-value.declined {
 /* RESPONSIVE DESIGN */
 /* ========================================================================== */
 @media (max-width: 768px) {
-
     .consent-settings-dialog {
         padding: var(--space-3);
     }
@@ -267,30 +267,12 @@ html[data-theme="dark"] .consent-status-value.declined {
 }
 
 /* ========================================================================== */
-/* ACCESSIBILITY & PRINT STYLES */
+/* ACCESSIBILITY STYLES */
 /* ========================================================================== */
-
-.consent-settings-sr-text {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: 0;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    clip-path: inset(50%);
-    white-space: nowrap;
-    border-width: 0;
-}
-
 @media (prefers-reduced-motion: reduce) {
-
     .consent-settings-dialog-content {
         animation: none;
     }
-}
-
-@media (prefers-reduced-motion: reduce) {
 
     .consent-switch,
     .consent-switch .switch-handle {

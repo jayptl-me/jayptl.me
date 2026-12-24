@@ -163,6 +163,78 @@ test('filter: a section with nothing to show hides, counts follow the filter', (
   assert.equal(live.querySelector('.work-count').textContent, '9 projects');
 });
 
+test('projects: #projectsEmpty has polite live region, declarative copy, and reset button', () => {
+  const emptyMatch = html.match(/<div\b[^>]*id="projectsEmpty"[^>]*>[\s\S]*?<\/div>/);
+  assert.ok(emptyMatch, '#projectsEmpty must be a div container');
+  const emptyHtml = emptyMatch[0];
+  assert.match(emptyHtml, /\bclass="projects-empty"/);
+  assert.match(emptyHtml, /\baria-live="polite"/);
+  assert.match(emptyHtml, /\bhidden\b/);
+  assert.match(emptyHtml, /No projects match this filter\./);
+  assert.doesNotMatch(emptyHtml, /No suits match/i);
+  assert.match(emptyHtml, /<button\b[^>]*class="pill-btn pill-btn--outline"[^>]*type="button"[^>]*data-projects-reset[^>]*>Show all projects<\/button>/);
+});
+
+test('filter: empty state reset checks #pf-all, bubbles change, restores focus, and cleans up on stop', () => {
+  const window = page();
+  const doc = window.document;
+  const host = doc.querySelector('.project-filter');
+  const rail = host.querySelector('.stretch-rail');
+  const empty = doc.getElementById('projectsEmpty');
+  const resetBtn = empty.querySelector('[data-projects-reset]');
+  const allRadio = doc.getElementById('pf-all');
+  const aimlRadio = doc.getElementById('pf-aiml');
+
+  // Trigger an empty filter state.
+  aimlRadio.value = '__none__';
+  aimlRadio.checked = true;
+  aimlRadio.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.equal(empty.hidden, false);
+  assert.equal(doc.getElementById('filterReadout').textContent, 'Showing 0 of 31');
+
+  // Observe bubbling change event on .stretch-rail (where stretch-rail.js listens).
+  let bubbledTarget = null;
+  rail.addEventListener('change', (e) => { bubbledTarget = e.target; });
+
+  resetBtn.click();
+  assert.equal(allRadio.checked, true);
+  assert.equal(bubbledTarget, allRadio, 'change event must bubble through .stretch-rail');
+  assert.equal(empty.hidden, true);
+  assert.equal(doc.getElementById('filterReadout').textContent, 'Showing 31 of 31');
+  assert.equal(doc.activeElement, allRadio, 'desktop reset focuses #pf-all');
+
+  // When a hidden mobile chip exists (desktop with StretchRail mounted), focus stays on #pf-all.
+  const chip = doc.createElement('div');
+  chip.className = 'rail-chip';
+  chip.style.display = 'none';
+  const chipBtn = doc.createElement('button');
+  chipBtn.type = 'button';
+  chipBtn.className = 'pill-btn pill-btn--outline rail-chip-btn';
+  chip.appendChild(chipBtn);
+  host.insertBefore(chip, rail);
+
+  aimlRadio.checked = true;
+  aimlRadio.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.equal(empty.hidden, false);
+  resetBtn.click();
+  assert.equal(doc.activeElement, allRadio, 'hidden mobile chip falls back to #pf-all');
+
+  // When the mobile chip is visible (<600px), focus moves to .rail-chip-btn.
+  chip.style.display = 'block';
+  aimlRadio.checked = true;
+  aimlRadio.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.equal(empty.hidden, false);
+  resetBtn.click();
+  assert.equal(doc.activeElement, chipBtn, 'mobile reset focuses visible .rail-chip-btn');
+
+  // Unmounting (when host disconnects and Mount sweeps) removes the reset listener.
+  host.remove();
+  window.Mount.scan(doc);
+  aimlRadio.checked = true;
+  resetBtn.click();
+  assert.equal(allRadio.checked, false, 'stop() removes reset click listener');
+});
+
 test('archive: a link to a row opens it', () => {
   const window = new Window({ url: 'https://jayptl.me/projects#project-niti-health' });
   window.matchMedia = () => ({ matches: false });

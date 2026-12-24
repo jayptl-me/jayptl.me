@@ -155,6 +155,7 @@ test('site-api: aborts requests after the 8000ms timeout and clears timers on co
   run(window, 'js/components/site-api.js');
 
   const req = window.SiteApi.post('/v1/hit', { path: '/' });
+  await Promise.resolve();
   assert.equal(timers.length, 1);
   assert.equal(timers[0].ms, 8000);
   assert.equal(capturedSignal.aborted, false);
@@ -162,21 +163,41 @@ test('site-api: aborts requests after the 8000ms timeout and clears timers on co
   timers[0].fn();
   assert.equal(capturedSignal.aborted, true);
 
-  await assert.rejects(() => req, /Aborted/);
+  await assert.rejects(() => req, (err) => {
+    assert.equal(err.reason, 'timeout');
+    assert.match(err.message, /timed out/i);
+    return true;
+  });
   assert.deepEqual(cleared, [1]);
 });
 
 /* ---- API Status ------------------------------------------------------- */
 
-test('api-status: retries /v1/status after a failed fetch resolves to null', async () => {
+function dayKeyUtc(offsetDays = 0) {
+  return new Date(Date.now() + offsetDays * 86400000).toISOString().slice(0, 10);
+}
+
+function validStatus(overrides = {}) {
+  return {
+    ok: true,
+    redis: true,
+    lastTick: new Date().toISOString(),
+    uptime30d: 0.998,
+    uptime24h: 1,
+    days: [{ date: dayKeyUtc(0), uptime: 1 }],
+    ...overrides
+  };
+}
+
+test('api-status: retries /v1/status after a failed fetch', async () => {
   const { window, document } = makeWindow();
   let calls = 0;
   window.SiteApi = {
     enabled: () => true,
-    get: async () => {
+    getResult: async () => {
       calls += 1;
-      if (calls === 1) return null;
-      return { ok: true, redis: true, uptime30d: 0.998, uptime24h: 1, days: [] };
+      if (calls === 1) return { ok: false, status: null, reason: 'offline', error: 'Network error', data: null };
+      return { ok: true, status: 200, reason: null, error: null, data: validStatus() };
     }
   };
   run(window, 'js/components/mount.js');
@@ -185,17 +206,20 @@ test('api-status: retries /v1/status after a failed fetch resolves to null', asy
   await tick(10);
 
   assert.equal(calls, 1);
-  assert.equal(document.getElementById('dot1').hidden, true);
+  const dot1 = document.getElementById('dot1');
+  assert.equal(dot1.hidden, false);
+  assert.equal(dot1.classList.contains('is-up'), false);
+  assert.match(dot1.textContent, /unavailable/i);
 
   document.body.innerHTML = '<span id="dot2" data-component="api-dot" hidden></span>';
   window.Mount.scan(document);
   await tick(10);
 
-  assert.equal(calls, 2, 'retries after failed null status');
+  assert.equal(calls, 2, 'retries after failed status');
   const dot2 = document.getElementById('dot2');
   assert.equal(dot2.hidden, false);
   assert.ok(dot2.classList.contains('is-up'));
-  assert.match(dot2.textContent, /99\.8% this month/);
+  assert.match(dot2.textContent, /API reachable/);
 });
 
 test('api-status: caches successful status across concurrent and subsequent mounts', async () => {
@@ -204,7 +228,7 @@ test('api-status: caches successful status across concurrent and subsequent moun
   const gate = deferred();
   window.SiteApi = {
     enabled: () => true,
-    get: () => {
+    getResult: () => {
       calls += 1;
       return gate.promise;
     }
@@ -214,15 +238,16 @@ test('api-status: caches successful status across concurrent and subsequent moun
     '<span id="dot1" data-component="api-dot" hidden></span>' +
     '<div id="strip1" data-component="uptime-strip" hidden></div>';
   run(window, 'js/components/api-status.js');
+  await Promise.resolve();
 
   assert.equal(calls, 1, 'concurrent dot and strip share one in-flight request');
 
   gate.resolve({
     ok: true,
-    redis: true,
-    uptime30d: 0.995,
-    uptime24h: 1,
-    days: [{ date: '2026-10-01', uptime: 1 }]
+    status: 200,
+    reason: null,
+    error: null,
+    data: validStatus({ uptime30d: 0.995 })
   });
   await tick(10);
 
@@ -233,25 +258,30 @@ test('api-status: caches successful status across concurrent and subsequent moun
   window.Mount.scan(document);
   await tick(10);
 
-  assert.equal(calls, 1, 'successful cached status does not refetch');
+  assert.equal(calls, 1, 'successful cached status does not refetch within cache window');
   assert.equal(document.getElementById('dot2').hidden, false);
+  assert.match(document.getElementById('dot2').textContent, /API reachable/);
 });
 
-test('api-status: guards non-finite uptime values instead of writing NaN', async () => {
+test('api-status: fails closed on non-finite uptime values instead of writing NaN', async () => {
   const { window, document } = makeWindow();
   window.SiteApi = {
     enabled: () => true,
-    get: async () => ({
+    getResult: async () => ({
       ok: true,
-      redis: true,
-      uptime30d: 'bad',
-      uptime24h: Number.POSITIVE_INFINITY,
-      days: [
-        { date: '2026-10-01', uptime: 'bad' },
-        { date: '2026-10-02', uptime: undefined },
-        { date: '2026-10-03', uptime: Number.NaN },
-        { date: '2026-10-04', uptime: Number.POSITIVE_INFINITY }
-      ]
+      status: 200,
+      reason: null,
+      error: null,
+      data: validStatus({
+        uptime30d: 'bad',
+        uptime24h: Number.POSITIVE_INFINITY,
+        days: [
+          { date: dayKeyUtc(-3), uptime: 'bad' },
+          { date: dayKeyUtc(-2), uptime: undefined },
+          { date: dayKeyUtc(-1), uptime: Number.NaN },
+          { date: dayKeyUtc(0), uptime: Number.POSITIVE_INFINITY }
+        ]
+      })
     })
   };
   run(window, 'js/components/mount.js');
@@ -261,35 +291,34 @@ test('api-status: guards non-finite uptime values instead of writing NaN', async
 
   const strip = document.getElementById('strip');
   assert.equal(strip.hidden, false);
-  assert.equal(
-    strip.querySelector('.uptime-head').textContent,
-    '0.0% uptime, last 30 days · 0.0% last 24 hours'
-  );
-  const bars = [...strip.querySelectorAll('.uptime-bar')];
-  assert.equal(bars.length, 4);
-  for (const bar of bars) {
-    assert.ok(bar.classList.contains('is-down'), 'non-finite uptime is classified is-down');
-    assert.equal(bar.style.getPropertyValue('--u'), '0.08');
-    assert.match(bar.title, /: 0\.0%$/);
-    assert.match(bar.querySelector('.sr-only').textContent, /, 0\.0%$/);
-  }
+  assert.match(strip.textContent, /Daily uptime history unavailable/);
+  assert.equal(strip.querySelectorAll('.uptime-bar').length, 0);
+  assert.doesNotMatch(strip.innerHTML, /NaN|Infinity/);
 });
 
 test('api-status: preserves exact classes and --u values for valid uptime rows', async () => {
   const { window, document } = makeWindow();
+  const d0 = dayKeyUtc(-3);
+  const d1 = dayKeyUtc(-2);
+  const d2 = dayKeyUtc(-1);
+  const d3 = dayKeyUtc(0);
   window.SiteApi = {
     enabled: () => true,
-    get: async () => ({
-      ok: false,
-      redis: true,
-      uptime30d: 0.95,
-      uptime24h: 0.5,
-      days: [
-        { date: '2026-10-01', uptime: 1 },
-        { date: '2026-10-02', uptime: 0.95 },
-        { date: '2026-10-03', uptime: 0.5 },
-        { date: '2026-10-04', uptime: 0 }
-      ]
+    getResult: async () => ({
+      ok: true,
+      status: 200,
+      reason: null,
+      error: null,
+      data: validStatus({
+        uptime30d: 0.95,
+        uptime24h: 0.5,
+        days: [
+          { date: d0, uptime: 1 },
+          { date: d1, uptime: 0.95 },
+          { date: d2, uptime: 0.5 },
+          { date: d3, uptime: 0 }
+        ]
+      })
     })
   };
   run(window, 'js/components/mount.js');
@@ -301,17 +330,19 @@ test('api-status: preserves exact classes and --u values for valid uptime rows',
 
   const dot = document.getElementById('dot');
   assert.equal(dot.hidden, false);
-  assert.ok(dot.classList.contains('is-down'));
-  assert.equal(dot.querySelector('a').textContent, 'API having a moment');
+  assert.ok(dot.classList.contains('is-up'));
+  assert.match(dot.textContent, /API reachable/);
 
   const bars = [...document.querySelectorAll('#strip .uptime-bar')];
+  assert.equal(bars.length, 30);
+  const measured = bars.slice(-4);
   assert.deepEqual(
-    bars.map((b) => [b.className, b.style.getPropertyValue('--u'), b.title]),
+    measured.map((b) => [b.className.replace(/\bis-active\b/g, '').trim(), b.style.getPropertyValue('--u'), b.title]),
     [
-      ['uptime-bar is-full', '1', '2026-10-01: 100.0%'],
-      ['uptime-bar is-dip', '0.95', '2026-10-02: 95.0%'],
-      ['uptime-bar is-down', '0.5', '2026-10-03: 50.0%'],
-      ['uptime-bar is-down', '0.08', '2026-10-04: 0.0%']
+      ['uptime-bar is-full', '1', `${d0}: 100.0% uptime`],
+      ['uptime-bar is-dip', '0.95', `${d1}: 95.0% uptime`],
+      ['uptime-bar is-down', '0.5', `${d2}: 50.0% uptime`],
+      ['uptime-bar is-down is-zero', '0', `${d3}: 0.0% uptime`]
     ]
   );
 });
@@ -319,7 +350,7 @@ test('api-status: preserves exact classes and --u values for valid uptime rows',
 test('api-status: leaves disconnected hosts untouched when async status settles', async () => {
   const { window, document } = makeWindow();
   const gate = deferred();
-  window.SiteApi = { enabled: () => true, get: () => gate.promise };
+  window.SiteApi = { enabled: () => true, getResult: () => gate.promise };
   run(window, 'js/components/mount.js');
   document.body.innerHTML =
     '<span id="dot" data-component="api-dot" hidden></span>' +
@@ -330,7 +361,7 @@ test('api-status: leaves disconnected hosts untouched when async status settles'
 
   dot.remove();
   strip.remove();
-  gate.resolve({ ok: true, redis: true, uptime30d: 1, uptime24h: 1, days: [{ date: '2026-10-01', uptime: 1 }] });
+  gate.resolve({ ok: true, status: 200, reason: null, error: null, data: validStatus() });
   await tick(10);
 
   assert.equal(dot.hidden, true);

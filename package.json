@@ -15,8 +15,9 @@
     "deploy:preview": "bun run deploy:prepare && bun scripts/preview.js",
     "deploy": "bun run deploy:prepare && bun scripts/deploy.js",
     "serve:dist": "node scripts/server.js",
-    "test": "rm -rf dist && node scripts/build.js && node --test tests/*.test.mjs 'services/api/test/**/*.test.mjs'",
-    "test:deploy": "bun run deploy:build && node --test tests/*.test.mjs 'services/api/test/**/*.test.mjs'",
+    "test:booking-perf": "node --test --test-concurrency=1 services/api/test/features/booking-perf.check.mjs",
+    "test": "rm -rf dist && node scripts/build.js && node --test tests/*.test.mjs 'services/api/test/**/*.test.mjs' && node --run test:booking-perf",
+    "test:deploy": "bun run deploy:build && node --test tests/*.test.mjs 'services/api/test/**/*.test.mjs' && node --run test:booking-perf",
     "commits:refresh": "node scripts/fetch-commits.js"
   },
   "devDependencies": {

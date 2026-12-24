@@ -6,6 +6,25 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const {
+  PAGES,
+  ROUTES,
+  MD_ROUTES,
+  PERMANENT_REDIRECTS,
+  STATIC_PERMANENT_REDIRECTS,
+  NODE_ONLY_PERMANENT_REDIRECTS,
+  HTML_FILES,
+  MD_COMPANIONS,
+  LLMS_FULL_DOCUMENTS,
+  STATIC_CLEAN_ROUTES
+} = require('../scripts/routes.js');
+const { ROUTES: SERVER_ROUTES, MD_ROUTES: SERVER_MD_ROUTES, PERMANENT_REDIRECTS: SERVER_PERMANENT_REDIRECTS } = require('../scripts/server.js');
+
+
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist');
@@ -31,24 +50,10 @@ function withTempDir(prefix, fn) {
 
 const LLMS_ROUTE_TO_FILE = {
   '/': 'index.md',
-  '/index.md': 'index.md',
-  '/about.md': 'pages/about.md',
-  '/resume.md': 'pages/resume.md',
-  '/privacy.md': 'pages/privacy.md',
-  '/projects.md': 'pages/projects/index.md',
-  '/projects/aviz-health.md': 'pages/projects/aviz-health.md',
-  '/projects/swalook.md': 'pages/projects/swalook.md',
-  '/projects/genuinest.md': 'pages/projects/genuinest.md',
-  '/projects/vini-tini.md': 'pages/projects/vini-tini.md',
+  ...Object.fromEntries(Object.entries(MD_ROUTES).map(([route, file]) => [route, file.slice(1)]))
 };
 
-const LLMS_FULL_DOCS = [
-  'pages/about.md', 'pages/projects/index.md', 'pages/projects/aviz-health.md',
-  'pages/projects/swalook.md', 'pages/projects/genuinest.md',
-  'pages/projects/vini-tini.md', 'pages/privacy.md',
-  'pages/contact.md', 'pages/book.md', 'pages/now.md', 'pages/uses.md',
-  'pages/colophon.md', 'pages/changelog.md', 'pages/ai.md',
-];
+const LLMS_FULL_DOCS = LLMS_FULL_DOCUMENTS;
 
 export function validateLlmsFormat(content) {
   const problems = [];
@@ -233,24 +238,7 @@ test('robots.txt does not disallow anything', () => {
 
 /* -------------------------- markdown companions ------------------------- */
 
-const ROUTES = {
-  '/': 'index.md',
-  '/about': 'pages/about.md',
-  '/resume': 'pages/resume.md',
-  '/privacy': 'pages/privacy.md',
-  '/projects': 'pages/projects/index.md',
-  '/projects/aviz-health': 'pages/projects/aviz-health.md',
-  '/projects/swalook': 'pages/projects/swalook.md',
-  '/projects/genuinest': 'pages/projects/genuinest.md',
-  '/projects/vini-tini': 'pages/projects/vini-tini.md',
-  '/contact': 'pages/contact.md',
-  '/book': 'pages/book.md',
-  '/now': 'pages/now.md',
-  '/uses': 'pages/uses.md',
-  '/colophon': 'pages/colophon.md',
-  '/changelog': 'pages/changelog.md',
-  '/ai': 'pages/ai.md',
-};
+const MARKDOWN_ROUTES = Object.fromEntries(PAGES.filter((page) => page.md).map((page) => [page.route, page.md]));
 
 export function validateMarkdownCompanion(md, label = 'markdown') {
   const problems = [];
@@ -261,7 +249,7 @@ export function validateMarkdownCompanion(md, label = 'markdown') {
 }
 
 test('every content page has a substantive markdown companion', () => {
-  for (const [route, file] of Object.entries(ROUTES)) {
+  for (const [route, file] of Object.entries(MARKDOWN_ROUTES)) {
     const md = read(file);
     assert.ok(md.startsWith('# '), `${route}: markdown starts with an H1`);
     assert.ok(md.length > 500, `${route}: markdown is substantive (${md.length} chars)`);
@@ -269,7 +257,7 @@ test('every content page has a substantive markdown companion', () => {
 });
 
 test('markdown companions mention the brand', () => {
-  for (const [route, file] of Object.entries(ROUTES)) {
+  for (const [route, file] of Object.entries(MARKDOWN_ROUTES)) {
     assert.deepEqual(validateMarkdownCompanion(read(file), route), []);
   }
 });
@@ -349,24 +337,7 @@ test('homepage JSON-LD parses and carries Person identity fields', () => {
 });
 
 test('every content page advertises its markdown alternate and parses its JSON-LD', () => {
-  const pages = {
-    'index.html': '/index.md',
-    'pages/about.html': '/about.md',
-    'pages/resume.html': '/resume.md',
-    'pages/privacy.html': '/privacy.md',
-    'pages/projects/index.html': '/projects.md',
-    'pages/projects/aviz-health.html': '/projects/aviz-health.md',
-    'pages/projects/swalook.html': '/projects/swalook.md',
-    'pages/projects/genuinest.html': '/projects/genuinest.md',
-    'pages/projects/vini-tini.html': '/projects/vini-tini.md',
-    'pages/contact.html': '/contact.md',
-    'pages/book.html': '/book.md',
-    'pages/now.html': '/now.md',
-    'pages/uses.html': '/uses.md',
-    'pages/colophon.html': '/colophon.md',
-    'pages/changelog.html': '/changelog.md',
-    'pages/ai.html': '/ai.md',
-  };
+  const pages = Object.fromEntries(PAGES.filter((page) => page.md).map((page) => [page.html, page.mdRoute]));
   for (const [page, mdHref] of Object.entries(pages)) {
     assert.deepEqual(validatePageAlternateAndJsonLd(read(page), mdHref), [], page);
   }
@@ -548,13 +519,7 @@ test('wave 2 remainder: manifest description is the pinned line, name and short_
 });
 
 test('page titles carry the brand token for name-based search', () => {
-  for (const page of [
-    'index.html', 'pages/about.html', 'pages/resume.html', 'pages/projects/index.html',
-    'pages/privacy.html', 'pages/projects/aviz-health.html', 'pages/projects/swalook.html',
-    'pages/projects/genuinest.html', 'pages/projects/vini-tini.html',
-    'pages/contact.html', 'pages/book.html', 'pages/now.html', 'pages/uses.html',
-    'pages/colophon.html', 'pages/changelog.html', 'pages/ai.html',
-  ]) {
+  for (const { html: page } of PAGES) {
     assert.deepEqual(validatePageTitleBrand(read(page)), [], page);
   }
 });
@@ -588,47 +553,135 @@ export function validateCleanMarkdownCompanions(distDir, mdCompanions) {
 }
 
 test('every content page exists as a directory index.html for static clean URL hosting', () => {
-  const staticRoutes = [
-    'about/index.html',
-    'resume/index.html',
-    'privacy/index.html',
-    'design-system/index.html',
-    'projects/index.html',
-    'projects/aviz-health/index.html',
-    'projects/swalook/index.html',
-    'projects/genuinest/index.html',
-    'projects/vini-tini/index.html',
-    'contact/index.html',
-    'book/index.html',
-    'now/index.html',
-    'uses/index.html',
-    'colophon/index.html',
-    'changelog/index.html',
-    'ai/index.html',
-  ];
+  const staticRoutes = STATIC_CLEAN_ROUTES;
   assert.deepEqual(validateStaticRoutes(dist, staticRoutes), []);
 });
 
 test('clean markdown companions exist in dist for direct static access', () => {
-  const mdCompanions = [
-    'index.md',
-    'about.md',
-    'resume.md',
-    'privacy.md',
-    'projects.md',
-    'projects/aviz-health.md',
-    'projects/swalook.md',
-    'projects/genuinest.md',
-    'projects/vini-tini.md',
-    'contact.md',
-    'book.md',
-    'now.md',
-    'uses.md',
-    'colophon.md',
-    'changelog.md',
-    'ai.md',
-  ];
+  const mdCompanions = Object.keys(MD_ROUTES).map((route) => route.slice(1));
   assert.deepEqual(validateCleanMarkdownCompanions(dist, mdCompanions), []);
+});
+
+/* ------------------- shared route manifest parity ---------------------- */
+
+// The deployed hosts differ intentionally. These checks compare the entire
+// explicit static rule volumes, not simply the common subset of Node aliases.
+const resumeTracks = ['fde', 'fullstack', 'frontend', 'backend', 'mobile', 'ai', 'web3'];
+const resumeRules = resumeTracks.map((track) => [`/resumes/${track}.pdf`, `/assets/resumes/${track}.pdf`]);
+
+function renderRules(yaml) {
+  const rules = yaml.split(/\r?\n/).filter((line) => !line.trim().startsWith('#')).join('\n');
+  return [...rules.matchAll(/- type: (rewrite|redirect)\s+source: (\S+)\s+destination: (\S+)/g)]
+    .map((m) => [m[1], m[2], m[3]]);
+}
+function redirectRules(content) {
+  return content.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith('#'))
+    .map((line) => {
+      const [source, destination, status] = line.split(/\s+/);
+      return [status, source, destination];
+    });
+}
+function expectedRenderRules() {
+  return [
+    ...Object.keys(ROUTES).map((route) => ['rewrite', route, `${route}/index.html`]),
+    ...resumeRules.map(([source, target]) => ['rewrite', source, target]),
+    ...Object.entries(STATIC_PERMANENT_REDIRECTS).map(([source, target]) => ['redirect', source, target])
+  ];
+}
+function expectedRedirectRules() {
+  return [
+    ...Object.entries(ROUTES).map(([source, target]) => ['200', source, target]),
+    ...resumeRules.map(([source, target]) => ['200', source, target]),
+    ...Object.entries(STATIC_PERMANENT_REDIRECTS).map(([source, target]) => ['301!', source, target]),
+    ['404', '/*', '/pages/404.html']
+  ];
+}
+function sortedRules(rules) {
+  // Exact multiset equality catches missing, duplicate and changed rules.
+  return rules.map((rule) => JSON.stringify(rule)).sort();
+}
+function rewriteDirectives(content) {
+  return content.split(/\r?\n/).map((line) => line.trim()).filter((line) => /^Rewrite(?:Cond|Rule)\s/.test(line));
+}
+function expectedApacheDirectives() {
+  return [
+    'RewriteCond %{HTTPS} off',
+    'RewriteRule ^(.*)$ https://jayptl.me%{REQUEST_URI} [L,R=301]',
+    ...PAGES.filter((page) => page.md).flatMap((page) => [
+      'RewriteCond %{HTTP:Accept} text/markdown',
+      `RewriteRule ^${page.route.slice(1)}$ ${page.md} [T=text/markdown; charset=utf-8,L]`
+    ]),
+    ...Object.entries(ROUTES).map(([route, target]) => `RewriteRule ^${route.slice(1)}$ ${target} [L]`),
+    'RewriteRule ^about\\.html$ /pages/about.html [R=301,L]',
+    'RewriteRule ^privacy\\.html$ /pages/privacy.html [R=301,L]',
+    'RewriteRule ^projects\\.html$ /pages/projects/index.html [R=301,L]'
+  ];
+}
+
+test('scripts/routes.js exports complete, consistent route manifests and server.js re-exports them', () => {
+  assert.equal(HTML_FILES.length, 19, 'all 19 HTML files (17 canonical pages + 2 error pages)');
+  assert.equal(MD_COMPANIONS.length, 16, 'all 16 markdown companions');
+  assert.equal(LLMS_FULL_DOCUMENTS.length, 16, 'all 16 llms-full.txt documents');
+  assert.equal(STATIC_CLEAN_ROUTES.length, 16, 'all 16 static clean URL routes');
+  assert.equal(Object.keys(ROUTES).length, 16, 'all 16 clean subpage routes');
+  assert.equal(Object.keys(MD_ROUTES).length, 16, 'all 16 direct markdown routes');
+  assert.equal(Object.keys(PERMANENT_REDIRECTS).length, 62, 'all 62 Node permanent redirects');
+  assert.equal(Object.keys(STATIC_PERMANENT_REDIRECTS).length, 28, 'all 28 published static redirects');
+  assert.equal(Object.keys(NODE_ONLY_PERMANENT_REDIRECTS).length, 34, '34 Node-only aliases are intentional');
+  assert.deepEqual({...STATIC_PERMANENT_REDIRECTS, ...NODE_ONLY_PERMANENT_REDIRECTS}, PERMANENT_REDIRECTS);
+  assert.deepEqual(SERVER_ROUTES, ROUTES, 'server.js exports ROUTES from scripts/routes.js');
+  assert.deepEqual(SERVER_MD_ROUTES, MD_ROUTES, 'server.js exports MD_ROUTES from scripts/routes.js');
+  assert.deepEqual(SERVER_PERMANENT_REDIRECTS, PERMANENT_REDIRECTS, 'server.js exports manifest aliases for route guards');
+});
+
+test('render.yaml explicitly covers all 16 static rewrites, seven PDFs, and 28 static aliases', () => {
+  const yaml = fs.readFileSync(path.join(root, 'render.yaml'), 'utf8');
+  assert.deepEqual(sortedRules(renderRules(yaml)), sortedRules(expectedRenderRules()));
+});
+
+test('_redirects explicitly covers all 16 static rewrites, seven PDFs, 28 static aliases, and one fallback', () => {
+  const redirects = fs.readFileSync(path.join(root, '_redirects'), 'utf8');
+  assert.deepEqual(sortedRules(redirectRules(redirects)), sortedRules(expectedRedirectRules()));
+  assert.deepEqual(redirectRules(redirects).at(-1), ['404', '/*', '/pages/404.html'], 'fallback must stay last');
+});
+
+test('generated and source .htaccess preserve every ordered HTTPS, markdown, clean URL, and legacy rule', () => {
+  const expected = expectedApacheDirectives();
+  assert.deepEqual(rewriteDirectives(read('.htaccess')), expected);
+  assert.deepEqual(rewriteDirectives(fs.readFileSync(path.join(root, '.htaccess'), 'utf8')), expected);
+});
+
+test('negative controls catch missing rewrites and dropped or changed redirects', () => {
+  const yaml = fs.readFileSync(path.join(root, 'render.yaml'), 'utf8');
+  const droppedRewrite = yaml.replace(/\s*- type: rewrite\s+source: \/resume\s+destination: \/resume\/index\.html/, '');
+  const droppedAlias = yaml.replace(/\s*- type: redirect\s+source: \/resume\.html\s+destination: \/resume/, '');
+  assert.notDeepEqual(sortedRules(renderRules(droppedRewrite)), sortedRules(expectedRenderRules()));
+  assert.notDeepEqual(sortedRules(renderRules(droppedAlias)), sortedRules(expectedRenderRules()));
+  const redirects = fs.readFileSync(path.join(root, '_redirects'), 'utf8');
+  const wrongTarget = redirects.replace(/^(\/resume\.html\s+)\/resume(\s+301!)$/m, '$1/about$2');
+  const missingDirect = redirects.replace(/^\/pages\/resume\.html\s+\/resume\s+301!$/m, '');
+  assert.notDeepEqual(sortedRules(redirectRules(wrongTarget)), sortedRules(expectedRedirectRules()));
+  assert.notDeepEqual(sortedRules(redirectRules(missingDirect)), sortedRules(expectedRedirectRules()));
+  const apache = read('.htaccess');
+  assert.notDeepEqual(rewriteDirectives(apache.replace(/^\s*RewriteRule \^resume\$ \/pages\/resume\.html \[L\]$/m, '')), expectedApacheDirectives());
+});
+
+test('actual validator rejects a missing required HTML page', () => {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'portfolio-validation-'));
+  const missing = 'pages/projects/vini-tini.html';
+  try {
+    // Use a private dist copy so the real build is never mutated.
+    const copied = path.join(scratch, 'dist');
+    fs.cpSync(dist, copied, { recursive: true });
+    fs.unlinkSync(path.join(copied, missing));
+    const check = spawnSync(process.execPath, [path.join(root, 'scripts/validate.js')], {
+      cwd: scratch, encoding: 'utf8'
+    });
+    assert.equal(check.status, 1);
+    assert.ok(check.stdout.includes(`Missing required HTML file: ${missing}`));
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
 });
 
 /* --------------------------- resume downloads --------------------------- */

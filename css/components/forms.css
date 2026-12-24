@@ -128,9 +128,8 @@ html[data-theme="light"] .form-select:hover:not(:focus):not(:disabled) {
 html[data-theme="light"] .form-input:focus,
 html[data-theme="light"] .form-textarea:focus,
 html[data-theme="light"] .form-select:focus {
-    outline: none;
     border-color: var(--primary-500);
-    box-shadow: var(--skeu-shadow-pressed), 0 0 0 3px rgba(var(--primary-500-rgb), 0.15);
+    box-shadow: var(--skeu-shadow-pressed);
 }
 
 /* Dark Mode - Glass */
@@ -153,9 +152,21 @@ html[data-theme="dark"] .form-select:hover:not(:focus):not(:disabled) {
 html[data-theme="dark"] .form-input:focus,
 html[data-theme="dark"] .form-textarea:focus,
 html[data-theme="dark"] .form-select:focus {
-    outline: none;
     border-color: var(--accent-400);
-    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.2), 0 0 0 3px rgba(var(--accent-400-rgb), 0.15);
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.form-input:focus:not(:focus-visible),
+.form-textarea:focus:not(:focus-visible),
+.form-select:focus:not(:focus-visible) {
+    outline: none;
+}
+
+.form-input:focus-visible,
+.form-textarea:focus-visible,
+.form-select:focus-visible {
+    outline: 2px solid var(--sf-accent);
+    outline-offset: 2px;
 }
 
 /* Disabled State */
@@ -199,7 +210,7 @@ html[data-theme="light"] .form-select-glass {
 html[data-theme="light"] .form-input-glass:focus,
 html[data-theme="light"] .form-textarea-glass:focus,
 html[data-theme="light"] .form-select-glass:focus {
-    box-shadow: var(--skeu-shadow-raised), var(--skeu-highlight), 0 0 0 3px rgba(var(--primary-500-rgb), 0.15);
+    box-shadow: var(--skeu-shadow-raised), var(--skeu-highlight);
 }
 
 html[data-theme="dark"] .form-input-glass,
@@ -214,7 +225,7 @@ html[data-theme="dark"] .form-input-glass:focus,
 html[data-theme="dark"] .form-textarea-glass:focus,
 html[data-theme="dark"] .form-select-glass:focus {
     border-color: var(--accent-400);
-    box-shadow: var(--glass-shadow), var(--glass-inner-glow), 0 0 0 3px rgba(var(--accent-400-rgb), 0.15);
+    box-shadow: var(--glass-shadow), var(--glass-inner-glow);
 }
 
 /* ==========================================================================
@@ -396,8 +407,8 @@ html[data-theme="dark"] .checkbox input:checked~.checkbox-mark {
 }
 
 .checkbox input:focus-visible~.checkbox-mark {
-    outline: none;
-    box-shadow: 0 0 0 3px rgba(var(--primary-500-rgb), 0.3);
+    outline: 2px solid var(--sf-accent);
+    outline-offset: 2px;
 }
 
 .checkbox:active .checkbox-mark {
@@ -490,8 +501,8 @@ html[data-theme="dark"] .radio input:checked~.radio-mark {
 }
 
 .radio input:focus-visible~.radio-mark {
-    outline: none;
-    box-shadow: 0 0 0 3px rgba(var(--primary-500-rgb), 0.3);
+    outline: 2px solid var(--sf-accent);
+    outline-offset: 2px;
 }
 
 .radio:active .radio-mark {
@@ -599,8 +610,8 @@ html[data-theme="dark"] .toggle-thumb {
 }
 
 .toggle input:focus-visible~.toggle-track {
-    outline: none;
-    box-shadow: 0 0 0 3px rgba(var(--primary-500-rgb), 0.3);
+    outline: 2px solid var(--sf-accent);
+    outline-offset: 2px;
 }
 
 .toggle:active .toggle-thumb {

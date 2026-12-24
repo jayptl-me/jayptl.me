@@ -388,10 +388,11 @@ test('slots fetches calendar busy time and stored bookings concurrently', async 
 test('concurrent GET /v1/slots burst coalesces into a single google.busy call', async () => {
   const t = await boot();
   const release = Promise.withResolvers();
-  const tenStoreReads = Promise.withResolvers();
+  const tenRequests = Promise.withResolvers();
   const count = 10;
   let busyStarts = 0;
   let storesStarted = 0;
+  let requestsStarted = 0;
   const originalBusy = t.google.busy;
   const originalCommand = t.redis.command;
   t.google.busy = async (...args) => {
@@ -402,23 +403,28 @@ test('concurrent GET /v1/slots burst coalesces into a single google.busy call', 
   t.redis.command = async (args) => {
     if (args[0] === 'ZRANGEBYSCORE') {
       storesStarted++;
-      if (storesStarted === count) tenStoreReads.resolve();
-      // Keep every real request in-flight with its calendar dependency.
       await release.promise;
     }
     return originalCommand(args);
   };
+  t.server.on('request', (req) => {
+    if (req.url?.startsWith('/v1/slots')) {
+      requestsStarted++;
+      if (requestsStarted === count) tenRequests.resolve();
+    }
+  });
   const requests = Array.from({ length: count }, (_, i) =>
     t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29', { ip: `203.0.113.${i + 30}` })
   );
   const allResponses = Promise.all(requests);
   allResponses.catch(() => {});
   try {
-    // All ten independent HTTP requests reached their store read while Google
-    // was still unresolved. This cannot pass merely because requests arrived
-    // one at a time and used a warm cache.
-    await awaitObservation(tenStoreReads.promise, 'ten overlapping request reads');
-    assert.equal(storesStarted, count);
+    // All ten independent HTTP requests reached the /v1/slots handler while
+    // Google and the booking-window refresh were still unresolved. This cannot
+    // pass merely because requests arrived one at a time and used a warm cache.
+    await awaitObservation(tenRequests.promise, 'ten overlapping requests');
+    assert.equal(requestsStarted, count);
+    assert.equal(storesStarted, 1, 'exactly one booking-window store read for ten in-flight requests');
     assert.equal(busyStarts, 1, 'exactly one upstream promise for ten in-flight requests');
     release.resolve();
     const results = await allResponses;

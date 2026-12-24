@@ -66,7 +66,7 @@ export async function boot(overrides = {}) {
     return { status: res.status, body: json };
   };
   return {
-    call, raw, redis, google, steam,
+    call, raw, redis, google, steam, server,
     setNow: (ms) => { clock = ms; },
     close: () => new Promise((r) => { server.closeAllConnections(); server.close(r); })
   };

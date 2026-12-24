@@ -117,49 +117,8 @@
 }
 
 /* ==========================================================================
-   03 · SELECTED WORK, calm featured grid (no carousel)
+   03 · SELECTED WORK, shared placeholder, tag/link rows, and index link
    ========================================================================== */
-.work-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: var(--space-6);
-  margin: var(--space-8) 0 var(--space-6);
-}
-.work-card {
-  display: flex;
-  flex-direction: column;
-  background: var(--theme-surface);
-  border: 1px solid var(--theme-border);
-  border-radius: var(--rounded-2xl);
-  overflow: hidden;
-  box-shadow: var(--theme-surface-shadow-sm);
-  transition: transform 220ms var(--ease-out), box-shadow 220ms var(--ease-out), border-color 220ms var(--ease-out);
-}
-.work-card:hover {
-  box-shadow: var(--theme-surface-shadow);
-  border-color: var(--theme-border-hover);
-}
-.work-card--hover .work-card-cover {
-  transform: scale(1.02);
-}
-.work-card-cover {
-  transition: transform 300ms var(--ease-out);
-}
-@media (prefers-reduced-motion: reduce) {
-  .work-card:hover,
-  .work-card--hover .work-card-cover {
-    transform: none;
-  }
-}
-
-/* Cover with placement badge on the corner (dossier 01 §2.1) */
-.work-card-cover {
-  position: relative;
-  display: block;
-  aspect-ratio: 16 / 9;
-  background: var(--theme-bg-secondary);
-  overflow: hidden;
-}
 .work-cover-placeholder {
   position: absolute;
   inset: 0;
@@ -170,51 +129,6 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--theme-text-tertiary);
-}
-.work-badge {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  z-index: 1;
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--white);
-  background: var(--theme-primary);
-  padding: var(--space-1) var(--space-2);
-  border-radius: 999px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
-}
-
-.work-card-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-5) var(--space-5) var(--space-6);
-  flex: 1;
-}
-.work-card-title {
-  font-family: var(--font-display);
-  font-size: 1.375rem;
-  font-weight: 600;
-  line-height: 1.2;
-  margin: 0;
-}
-.work-card-title a {
-  color: var(--theme-text);
-  text-decoration: none;
-}
-.work-card-title a:hover {
-  color: var(--theme-primary-hover);
-}
-.work-card-desc {
-  font-size: var(--text-base);
-  line-height: 1.65;
-  color: var(--theme-text-secondary);
-  margin: 0;
-  max-width: none;
 }
 
 /* Tech tag run + dot-separated links row (dossier 01 §2.1) */
@@ -380,9 +294,6 @@ a.work-all-link:hover {
   }
 }
 @media (max-width: 640px) {
-  .work-grid {
-    grid-template-columns: 1fr;
-  }
   .now-rail .metric {
     flex: 1 1 130px;
   }
@@ -550,7 +461,4 @@ html[data-theme="dark"] .site-footer-group-label {
 }
 .home-closing-chip {
   justify-content: center;
-}
-.work-card .ship-line {
-  margin: var(--space-2) 0 var(--space-1);
 }

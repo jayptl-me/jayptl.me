@@ -25,6 +25,7 @@ const { bundleJsInDist } = require('./js-bundle');
 const { injectFontPreloadsInDist } = require('./font-preloads');
 const { ships: assetShips } = require('./asset-policy');
 const { syncMetadataDatesInDist } = require('./sync-metadata-dates');
+const { PAGES, ROUTES, LLMS_FULL_DOCUMENTS } = require('./routes');
 
 // ANSI color codes for terminal output
 const colors = {
@@ -232,6 +233,18 @@ async function copyErrorPages() {
  * Create .htaccess file for Apache configuration
  */
 async function createHtaccess() {
+  const markdownNegotiationRules = PAGES
+    .filter((page) => page.md)
+    .map((page) => {
+      const pattern = page.route === '/' ? '^$' : `^${page.route.slice(1)}$`;
+      return `    RewriteCond %{HTTP:Accept} text/markdown\n    RewriteRule ${pattern} ${page.md} [T=text/markdown; charset=utf-8,L]`;
+    })
+    .join('\n');
+
+  const cleanUrlRules = Object.entries(ROUTES)
+    .map(([route, target]) => `    RewriteRule ^${route.slice(1)}$ ${target} [L]`)
+    .join('\n');
+
   const htaccessContent = `# Apache Configuration for Production
 
   # Enable Rewrite Engine
@@ -246,56 +259,10 @@ async function createHtaccess() {
     # companion when the client's Accept header prefers text/markdown.
     # Primary implementation is scripts/server.js; these rules give the
     # Apache fallback host the same behavior.
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^$ index.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^about$ pages/about.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^resume$ pages/resume.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^privacy$ pages/privacy.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^projects$ pages/projects/index.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^projects/aviz-health$ pages/projects/aviz-health.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^projects/swalook$ pages/projects/swalook.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^projects/genuinest$ pages/projects/genuinest.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^projects/vini-tini$ pages/projects/vini-tini.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^contact$ pages/contact.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^book$ pages/book.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^now$ pages/now.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^uses$ pages/uses.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^colophon$ pages/colophon.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^changelog$ pages/changelog.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^ai$ pages/ai.md [T=text/markdown; charset=utf-8,L]
+${markdownNegotiationRules}
 
     # Clean URLs - Rewrite to pages folder
-    RewriteRule ^about$ /pages/about.html [L]
-  RewriteRule ^resume$ /pages/resume.html [L]
-  RewriteRule ^privacy$ /pages/privacy.html [L]
-  RewriteRule ^design-system$ /pages/design-system.html [L]
-  RewriteRule ^projects$ /pages/projects/index.html [L]
-  RewriteRule ^projects/aviz-health$ /pages/projects/aviz-health.html [L]
-  RewriteRule ^projects/swalook$ /pages/projects/swalook.html [L]
-  RewriteRule ^projects/genuinest$ /pages/projects/genuinest.html [L]
-  RewriteRule ^projects/vini-tini$ /pages/projects/vini-tini.html [L]
-  RewriteRule ^contact$ /pages/contact.html [L]
-  RewriteRule ^book$ /pages/book.html [L]
-  RewriteRule ^now$ /pages/now.html [L]
-  RewriteRule ^uses$ /pages/uses.html [L]
-  RewriteRule ^colophon$ /pages/colophon.html [L]
-  RewriteRule ^changelog$ /pages/changelog.html [L]
-  RewriteRule ^ai$ /pages/ai.html [L]
+${cleanUrlRules}
   
   # Legacy redirects
   RewriteRule ^about\\.html$ /pages/about.html [R=301,L]
@@ -403,27 +370,8 @@ async function createBuildInfo() {
 async function createLlmsFull() {
   log.info('Generating llms-full.txt...');
 
-  const documents = [
-    'index.md',
-    'pages/about.md',
-    'pages/resume.md',
-    'pages/projects/index.md',
-    'pages/projects/aviz-health.md',
-    'pages/projects/swalook.md',
-    'pages/projects/genuinest.md',
-    'pages/projects/vini-tini.md',
-    'pages/contact.md',
-    'pages/book.md',
-    'pages/now.md',
-    'pages/uses.md',
-    'pages/colophon.md',
-    'pages/changelog.md',
-    'pages/ai.md',
-    'pages/privacy.md'
-  ];
-
   const sections = [];
-  for (const doc of documents) {
+  for (const doc of LLMS_FULL_DOCUMENTS) {
     try {
       const content = await fs.readFile(path.join(config.distDir, doc), 'utf8');
       const body = content.replace(/\s+$/, '');

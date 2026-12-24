@@ -255,6 +255,7 @@
             if (window.DialogFocus) {
                 window.DialogFocus.activate(panel, {
                     opener: btn,
+                    modal: true,
                     onClose: function () { closePanel(true); },
                     initialFocus: '#audioMasterSwitch'
                 });
@@ -302,7 +303,10 @@
         listen(document, 'click', function (e) {
             if (panel.hidden) return;
             if (panel.contains(e.target) || btn.contains(e.target)) return;
-            closePanel(false);
+            // An inert background pointer press can blur the active switch
+            // before this click. A genuine modal still returns to its opener;
+            // a nonmodal fallback or suspended lower dialog keeps its old rule.
+            closePanel(panel.getAttribute('aria-modal') === 'true');
         });
 
         listen(document, 'keydown', function (e) {

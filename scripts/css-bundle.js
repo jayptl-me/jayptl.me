@@ -13,6 +13,7 @@
 
 const fs = require('fs');
 const { addMotionSwitch } = require('./motion-switch-css');
+const { walkFilesSync } = require('./lib/fs-walk');
 const path = require('path');
 
 const IMPORT_PATTERN = /@import\s+(?:url\(\s*)?(['"])([^'"]+)\1\s*\)?\s*;/g;
@@ -95,22 +96,9 @@ function bundleCss(entry, root) {
   return { css, included: Array.from(included) };
 }
 
-function walkHtml(dir, out) {
-  for (const name of fs.readdirSync(dir)) {
-    const full = path.join(dir, name);
-    const stat = fs.statSync(full);
-    if (stat.isDirectory()) {
-      walkHtml(full, out);
-    } else if (name.endsWith('.html')) {
-      out.push(full);
-    }
-  }
-  return out;
-}
-
 function findCssEntries(distDir) {
   const entries = new Set();
-  const htmlFiles = walkHtml(distDir, []);
+  const htmlFiles = walkFilesSync(distDir, { extensions: ['.html'] });
   for (const file of htmlFiles) {
     const html = fs.readFileSync(file, 'utf8');
     let match;

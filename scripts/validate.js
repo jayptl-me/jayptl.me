@@ -15,24 +15,9 @@
 
 const fs = require('fs').promises;
 const path = require('path');
-const { HTML_FILES, MD_COMPANIONS } = require('./routes');
-
-// ANSI color codes
-const colors = {
-  reset: '\x1b[0m',
-  bright: '\x1b[1m',
-  green: '\x1b[32m',
-  blue: '\x1b[34m',
-  yellow: '\x1b[33m',
-  red: '\x1b[31m'
-};
-
-const log = {
-  info: (msg) => console.log(`${colors.blue}[INFO]${colors.reset} ${msg}`),
-  success: (msg) => console.log(`${colors.green}[OK]${colors.reset} ${msg}`),
-  warn: (msg) => console.log(`${colors.yellow}[WARN]${colors.reset} ${msg}`),
-  error: (msg) => console.log(`${colors.red}[ERROR]${colors.reset} ${msg}`)
-};
+const { HTML_FILES, MD_COMPANIONS, PAGES } = require('./routes');
+const { colors, log } = require('./lib/cli-log');
+const { walkFiles, walkFilesSync } = require('./lib/fs-walk');
 
 const config = {
   distDir: path.join(process.cwd(), 'dist'),
@@ -58,10 +43,8 @@ async function fileExists(filePath) {
 async function validateRequiredFiles() {
   log.info('Validating required files...');
   
+  // Canonical HTML files are checked once by validateHTML via HTML_FILES.
   const requiredFiles = [
-    { path: 'index.html', name: 'index.html' },
-    { path: 'pages/404.html', name: '404.html' },
-    { path: 'pages/500.html', name: '500.html' },
     { path: 'robots.txt', name: 'robots.txt' },
     { path: 'sitemap.xml', name: 'sitemap.xml' },
     { path: 'site.webmanifest', name: 'site.webmanifest' },
@@ -455,26 +438,19 @@ async function validateFreshness() {
   const sources = ['index.html', 'pages', 'css', 'js', 'markdown'];
   let newest = 0;
   let newestFile = '';
-  async function scan(entry) {
-    const full = path.join(process.cwd(), entry);
-    let stat = null;
-    try {
-      stat = await fs.stat(full);
-    } catch {
-      return;
-    }
-    if (stat.isDirectory()) {
-      const kids = await fs.readdir(full);
-      for (const kid of kids) {
-        if (kid === 'node_modules' || kid === '.git') continue;
-        await scan(path.join(entry, kid));
+  for (const src of sources) {
+    const files = await walkFiles(path.join(process.cwd(), src), {
+      ignoreMissing: true,
+      includeStats: true,
+      skipDir: (_dirPath, name) => name === 'node_modules' || name === '.git'
+    });
+    for (const file of files) {
+      if (file.stat.mtimeMs > newest) {
+        newest = file.stat.mtimeMs;
+        newestFile = path.relative(process.cwd(), file.path);
       }
-    } else if (stat.isFile() && stat.mtimeMs > newest) {
-      newest = stat.mtimeMs;
-      newestFile = entry;
     }
   }
-  for (const src of sources) await scan(src);
 
   if (newest > buildDate) {
     config.errors.push(
@@ -553,17 +529,12 @@ function checkInlineScriptHashes(distDir) {
   const { inlineScriptViolations } = require('./security-headers');
   const fsSync = require('fs');
   const problems = [];
-  (function walk(dir) {
-    for (const entry of fsSync.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (entry.name.endsWith('.html')) {
-        const html = fsSync.readFileSync(full, 'utf8');
-        if (!/<head[^>]*>/i.test(html)) continue;
-        problems.push(...inlineScriptViolations(path.relative(distDir, full).split(path.sep).join('/'), html));
-      }
-    }
-  })(distDir);
+  const htmlFiles = walkFilesSync(distDir, { extensions: ['.html'], includeMeta: true });
+  for (const file of htmlFiles) {
+    const html = fsSync.readFileSync(file.path, 'utf8');
+    if (!/<head[^>]*>/i.test(html)) continue;
+    problems.push(...inlineScriptViolations(file.relativePath, html));
+  }
   return problems;
 }
 
@@ -767,9 +738,31 @@ function validateHtmlStructuredData(html, { loc = null, lastmod = null, label = 
       errors.push(`${label}: Article publisher must be an inline Person with @type, @id, name, and url`);
     }
     if (!primary.isPartOf || !primary.isPartOf['@id']) errors.push(`${label}: Article missing isPartOf.@id`);
-    if (typeof primary.mainEntityOfPage !== 'string' || !primary.mainEntityOfPage) {
-      errors.push(`${label}: Article missing mainEntityOfPage`);
+    const main = primary.mainEntityOfPage;
+    const entityUrl = typeof main === 'string' ? main
+      : main && main['@type'] === 'WebPage' && typeof main['@id'] === 'string' ? main['@id'] : null;
+    if (!entityUrl) {
+      errors.push(label + ': Article missing mainEntityOfPage');
+    } else if (loc && entityUrl !== loc) {
+      errors.push(label + ': Article mainEntityOfPage does not match sitemap loc "' + loc + '"');
     }
+  }
+
+  // Validate optional breadcrumbs already authored; don't fabricate new metadata.
+  for (const breadcrumb of entities.filter(node => node['@type'] === 'BreadcrumbList')) {
+    const items = breadcrumb.itemListElement;
+    if (!Array.isArray(items) || items.length < 2) {
+      errors.push(label + ': BreadcrumbList needs at least two ordered entries');
+      continue;
+    }
+    items.forEach((item, i) => {
+      if (!item || item['@type'] !== 'ListItem' || item.position !== i + 1 ||
+          typeof item.name !== 'string' || !item.name || typeof item.item !== 'string' || !item.item) {
+        errors.push(label + ': BreadcrumbList invalid entry at position ' + (i + 1));
+      }
+    });
+    if (items[0]?.item !== 'https://jayptl.me/') errors.push(label + ': BreadcrumbList must start at homepage');
+    if (loc && items.at(-1)?.item !== loc) errors.push(label + ': BreadcrumbList must end at sitemap loc "' + loc + '"');
   }
 
   if (typeof primary.dateModified === 'string' && lastmod && primary.dateModified !== lastmod) {
@@ -787,6 +780,24 @@ function validateHtmlStructuredData(html, { loc = null, lastmod = null, label = 
   return errors;
 }
 
+// PAGES represent the current canonical public indexable routes.
+// Error pages/alias files are intentionally excluded; future noindex choices
+// change the route contract explicitly, not via an inferred Git timestamp.
+function validateSitemapRouteParity(entries) {
+  const expected = new Set(PAGES.map(page => 'https://jayptl.me' + page.route));
+  const seen = new Set();
+  const errors = [];
+  for (const { loc } of entries) {
+    if (!expected.has(loc)) errors.push('Noncanonical sitemap URL: ' + loc);
+    if (seen.has(loc)) errors.push('Duplicate sitemap URL: ' + loc);
+    seen.add(loc);
+  }
+  for (const loc of expected) {
+    if (!seen.has(loc)) errors.push('Canonical route missing from sitemap.xml: ' + loc);
+  }
+  return errors;
+}
+
 function checkStructuredData(distDir) {
   const fsSync = require('fs');
   const sitemapPath = path.join(distDir, 'sitemap.xml');
@@ -799,7 +810,7 @@ function checkStructuredData(distDir) {
     return { count: 0, errors: ['sitemap.xml contains no <url> entries'] };
   }
 
-  const errors = [];
+  const errors = validateSitemapRouteParity(entries);
   for (const { loc, lastmod } of entries) {
     let pathname = '/';
     try {
@@ -835,6 +846,7 @@ module.exports = {
   validate,
   checkInlineScriptHashes,
   parseSitemapEntries,
+  validateSitemapRouteParity,
   validateHtmlStructuredData,
   checkStructuredData
 };

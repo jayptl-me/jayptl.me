@@ -611,6 +611,12 @@
       window.addEventListener('resize', onResize, { passive: true });
       window.addEventListener('orientationchange', onResize, { passive: true });
 
+      // The audio panel is portalled onto body. Release the mobile island's
+      // inert background first, so its modal can take ownership and focus.
+      window.addEventListener('nav:popover-open', (e) => {
+        if (e.detail && e.detail.source === 'audio' && nav.classList.contains('open')) setOpen(false);
+      });
+
       const onNavigate = () => setOpen(false);
       window.addEventListener('hashchange', onNavigate);
       window.addEventListener('popstate', onNavigate);

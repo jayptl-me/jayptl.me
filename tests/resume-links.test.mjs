@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Window } from 'happy-dom';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -53,4 +54,22 @@ test('resume links: the checker does reject the broken form', () => {
   const targets = pdfTargets(broken);
   assert.deepEqual(unresolved(targets, (href) => fs.existsSync(path.join(root, href.replace(/^\//, '')))),
     ['/resumes/fde.pdf']);
+});
+
+test('resume links: accessible track names describe preview and PDF download without losing visible labels', () => {
+  const win = new Window();
+  try {
+    win.document.body.innerHTML = fs.readFileSync(path.join(root, 'pages/resume.html'), 'utf8');
+    const links = [...win.document.querySelectorAll('a.resume-track[download]')];
+    assert.equal(links.length, 7);
+    for (const link of links) {
+      const visibleName = link.querySelector('.resume-track-name').textContent.trim();
+      const label = link.getAttribute('aria-label') || '';
+      assert.equal(label, visibleName + ' resume: preview or download PDF');
+      const note = win.document.getElementById(link.getAttribute('aria-describedby'));
+      assert.ok(note && link.contains(note) && note.textContent.trim(), visibleName);
+      assert.match(link.getAttribute('href'), /^\/assets\/resumes\/[^/]+\.pdf$/);
+      assert.match(link.getAttribute('download'), /\.pdf$/);
+    }
+  } finally { win.close(); }
 });

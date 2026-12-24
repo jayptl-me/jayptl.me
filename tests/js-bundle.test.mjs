@@ -281,7 +281,7 @@ test('js bundle: every built HTML page loads shell.bundle.js once and no bundled
 
 test('js bundle: local JS request counts match budget targets on key pages', () => {
   const expected = [
-    { file: 'index.html', jsCount: 14 },
+    { file: 'index.html', jsCount: 13 },
     { file: 'projects/index.html', jsCount: 6 },
     { file: 'about/index.html', jsCount: 7 },
     { file: 'projects/aviz-health/index.html', jsCount: 2 }

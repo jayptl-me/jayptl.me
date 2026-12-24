@@ -58,6 +58,23 @@
         return n;
     }
 
+    function setMonoNumbers(node, text) {
+        node.textContent = '';
+        var re = /\d+(?:[:.-]\d+)*/g;
+        var last = 0;
+        var m;
+        while ((m = re.exec(text)) !== null) {
+            if (m.index > last) {
+                node.appendChild(document.createTextNode(text.slice(last, m.index)));
+            }
+            node.appendChild(el('span', 'font-mono tabular-nums', m[0]));
+            last = re.lastIndex;
+        }
+        if (last < text.length) {
+            node.appendChild(document.createTextNode(text.slice(last)));
+        }
+    }
+
     function cancelTokenFromHash() {
         var match = /(?:^|&)cancel=([^&]+)/.exec((window.location.hash || '').slice(1));
         if (!match) return null;
@@ -141,8 +158,11 @@
                 if (!sameZone) label.appendChild(el('span', 'slot-ist', fmt(d, { hour: 'numeric', minute: '2-digit' }, IST) + ' IST'));
                 input.addEventListener('change', function () {
                     chosen = iso;
-                    picked.textContent = fmt(d, { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }, zone) +
-                        (sameZone ? ' IST' : ' your time (' + fmt(d, { hour: 'numeric', minute: '2-digit' }, IST) + ' IST)');
+                    setMonoNumbers(
+                        picked,
+                        fmt(d, { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }, zone) +
+                            (sameZone ? ' IST' : ' your time (' + fmt(d, { hour: 'numeric', minute: '2-digit' }, IST) + ' IST)')
+                    );
                     form.hidden = false;
                 });
                 timesEl.appendChild(input);
@@ -262,9 +282,11 @@
                     savedBookView = { off: true, on: true, done: false, bookingLead: true, status: '' };
                 }
                 var start = new Date(res.start);
-                done.querySelector('.book-when').textContent =
+                setMonoNumbers(
+                    done.querySelector('.book-when'),
                     fmt(start, { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }, zone) +
-                    (sameZone ? ' IST' : ' your time');
+                        (sameZone ? ' IST' : ' your time')
+                );
                 var link = done.querySelector('.book-cancel-link');
                 bookedToken = res.cancelToken;
                 link.href = '/book#cancel=' + encodeURIComponent(bookedToken);

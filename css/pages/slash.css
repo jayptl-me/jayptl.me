@@ -214,8 +214,14 @@
     color: var(--sf-text-dim);
 }
 
+.day-count,
+.slot-ist {
+    font-variant-numeric: tabular-nums;
+}
+
 .day-date {
-    font-family: var(--font-display);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
     font-size: 1.25rem;
     font-weight: 600;
 }

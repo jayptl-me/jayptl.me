@@ -290,6 +290,61 @@ test('every class the new home sections use has a style rule', () => {
   }
 });
 
+/* ---- Now Playing ------------------------------------------------------ */
+
+test('now playing: wraps relative timestamps and playtime durations in .font-mono.tabular-nums without altering plain-string API', async () => {
+  async function mountWith(payload) {
+    const { window, document } = makeWindow();
+    run(window, 'js/components/mount.js');
+    window.SiteApi = { enabled: () => true, get: async () => payload };
+    document.body.innerHTML = '<p class="now-playing hand" data-component="now-playing" hidden></p>';
+    run(window, 'js/components/now-playing.js');
+    await tick(10);
+    return { window, el: document.querySelector('.now-playing') };
+  }
+
+  // Live status: no spans, HTML-like game title stays plain text
+  const livePayload = { game: 'Hades 2 <img src=x>', now: true };
+  const live = await mountWith(livePayload);
+  assert.equal(live.el.hidden, false);
+  assert.equal(live.el.textContent, 'playing Hades 2 <img src=x> right now');
+  assert.equal(live.el.querySelectorAll('span').length, 0, 'live status emits no spans');
+  assert.equal(live.el.querySelectorAll('img').length, 0, 'data.game is never parsed as HTML');
+  assert.equal(live.window.NowPlaying.format(livePayload), 'playing Hades 2 <img src=x> right now');
+
+  // "just now": no empty spans
+  const justNowPayload = { game: 'Hades 2', now: false, at: new Date(Date.now() - 30000).toISOString() };
+  const justNow = await mountWith(justNowPayload);
+  assert.equal(justNow.el.textContent, 'last played Hades 2, just now');
+  assert.equal(justNow.el.querySelectorAll('.font-mono.tabular-nums').length, 0, 'just now emits no empty spans');
+  assert.equal(justNow.window.NowPlaying.ago(justNowPayload.at), 'just now');
+
+  // Relative hours + playtime hours
+  const hoursPayload = {
+    game: 'Hades 2',
+    now: false,
+    at: new Date(Date.now() - 3 * 3600000).toISOString(),
+    recentMinutes: 150
+  };
+  const recent = await mountWith(hoursPayload);
+  assert.equal(recent.el.textContent, recent.window.NowPlaying.format(hoursPayload));
+  assert.equal(recent.el.textContent, 'last played Hades 2, 3 hours ago \u00b7 2.5h these two weeks');
+  const hourSpans = [...recent.el.querySelectorAll('span.font-mono.tabular-nums')].map((s) => s.textContent);
+  assert.deepEqual(hourSpans, ['3', '2.5h']);
+
+  // Relative minutes + playtime minutes
+  const minsPayload = {
+    game: 'Balatro',
+    now: false,
+    at: new Date(Date.now() - 18 * 60000).toISOString(),
+    recentMinutes: 45
+  };
+  const recentMins = await mountWith(minsPayload);
+  assert.equal(recentMins.el.textContent, recentMins.window.NowPlaying.format(minsPayload));
+  const minSpans = [...recentMins.el.querySelectorAll('span.font-mono.tabular-nums')].map((s) => s.textContent);
+  assert.deepEqual(minSpans, ['18', '45m']);
+});
+
 // The retired grid/scroll-stack scripts must not return through a refresh hook
 // or a global CSS import. Keep the guard focused on shipped runtime inputs.
 const RETIRED_PATHS = [

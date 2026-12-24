@@ -852,3 +852,23 @@ test('audio modal: dynamically inserted siblings and re-enabled nav cannot escap
   assert.equal(dynamic.hasAttribute('inert'), false);
   assert.equal(nav.hasAttribute('inert'), false);
 });
+
+
+test('audio modal: router releases modal before swapping and focusing the destination', (t) => {
+  const env = setup({ withDialogFocus: true });
+  t.after(() => env.cleanup());
+  env.btn.click();
+  assert.equal(env.document.activeElement, env.master);
+  assert.equal(env.document.getElementById('outsideTarget').hasAttribute('inert'), true);
+  env.window.dispatchEvent(new env.window.CustomEvent('page:transition-start'));
+  assert.equal(env.panel.hidden, true, 'release before the router swaps and focuses');
+  assert.equal(env.window.DialogFocus.isActive(env.panel), false);
+  assert.equal(env.document.getElementById('outsideTarget').hasAttribute('inert'), false);
+  const heading = env.document.createElement('h1');
+  heading.setAttribute('tabindex', '-1');
+  heading.textContent = 'Destination';
+  env.document.body.appendChild(heading);
+  heading.focus();
+  env.window.dispatchEvent(new env.window.CustomEvent('page:ready'));
+  assert.equal(env.document.activeElement, heading, 'page:ready does not steal router focus');
+});

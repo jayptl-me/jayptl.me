@@ -268,8 +268,7 @@
             if (Math.abs(diff) < 0.0005) {
                 this.pos = this.target;
                 this.render(this.pos);
-                this.semanticIndex = null;
-                this.syncInert();
+                this.endSemanticNavigation();
                 this.animating = false;
                 return;
             }
@@ -360,6 +359,14 @@
             if (this.live.textContent !== message) this.live.textContent = message;
         }
 
+        endSemanticNavigation() {
+            this.semanticIndex = null;
+            this.syncInert();
+            // A wheel or pointer interruption can keep the visual index
+            // unchanged after suppression ends. Refresh its live status too.
+            if (this.activeIndex >= 0) this.announceActive(this.activeIndex);
+        }
+
         playThrottledTick() {
             var now = Date.now();
             if (now - this.lastSoundTime < SOUND_THROTTLE_MS) return;
@@ -408,8 +415,7 @@
             if (atEdge) return;                  // let the page have it at the ends
 
             e.preventDefault();
-            this.semanticIndex = null;
-            this.syncInert();
+            this.endSemanticNavigation();
             // One sheet step of pointer travel is one sheet; a mouse wheel notch
             // is coarser than a trackpad pixel, so the units are shared.
             this.target = clamp(this.target + px / this.stepPx, 0, this.total - 1);
@@ -475,8 +481,7 @@
         _onPointerDown(e) {
             if (!this.isStacked()) return;
             if (e.pointerType === 'mouse' && e.button !== 0) return;
-            this.semanticIndex = null;
-            this.syncInert();
+            this.endSemanticNavigation();
             this.dragging = true;
             this.suppressClick = false;
             this.dragStartX = e.clientX;
@@ -555,7 +560,7 @@
                 this.semanticIndex = null;
                 this.resetStyles();
                 this.setActive(Math.round(this.target));
-                this.syncInert();
+                this.endSemanticNavigation();
             } else {
                 this.render(this.pos);
                 this.syncInert();

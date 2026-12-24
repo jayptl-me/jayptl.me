@@ -905,3 +905,31 @@ test('deck live status: selecting the current visual sheet during motion announc
   assert.equal(activeIndex(api), 1);
   assert.match(api.live.textContent, /Swalook CRM, sheet 2 of 4/, 'announcement remains at settled selection');
 });
+
+
+test('deck live status: wheel interruption resumes announcements even when visual index stays the same', () => {
+  const api = deckEnv(), deck = api.window.overlapDeck;
+  api.pills[3].click();
+  for (let i = 0; i < 60 && activeIndex(api) !== 1; i++) api.flush(16);
+  assert.equal(activeIndex(api), 1);
+  assert.equal(api.pills[3].getAttribute('aria-selected'), 'true');
+  assert.match(api.live.textContent, /sheet 1 of 4/);
+  api.wheel({ deltaX: -2 * deck.stepPx, deltaY: 0 });
+  assert.equal(api.pills[1].getAttribute('aria-selected'), 'true');
+  assert.match(api.live.textContent, /Swalook CRM, sheet 2 of 4/);
+  api.flush(16, 100);
+  assert.equal(activeIndex(api), 1);
+  assert.match(api.live.textContent, /Swalook CRM, sheet 2 of 4/);
+});
+
+test('deck live status: pointer interruption announces the visual selection when suppression ends', () => {
+  const api = deckEnv();
+  api.pills[3].click();
+  for (let i = 0; i < 60 && activeIndex(api) !== 1; i++) api.flush(16);
+  assert.equal(activeIndex(api), 1);
+  assert.match(api.live.textContent, /sheet 1 of 4/);
+  api.pointer('pointerdown', 400);
+  assert.equal(api.pills[1].getAttribute('aria-selected'), 'true');
+  assert.match(api.live.textContent, /Swalook CRM, sheet 2 of 4/);
+  api.pointer('pointerup', 400);
+});

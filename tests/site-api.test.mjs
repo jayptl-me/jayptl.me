@@ -304,7 +304,7 @@ test('structured deadline covers a stalled body even after response headers arri
 
 test('structured deadline still works with no AbortController', async () => {
   const timers = makeFastTimers();
-  const api = loadSiteApi({ ...timers, AbortControllerImpl: undefined, fetchImpl: () => new Promise(() => {}) });
+  const api = loadSiteApi({ ...timers, AbortControllerImpl: null, fetchImpl: () => new Promise(() => {}) });
   const result = await Promise.race([api.getResult('/v1/slots'), new Promise(resolve => setTimeout(() => resolve({ reason: 'hung' }), 40))]);
   assert.equal(result.reason, 'timeout');
 });

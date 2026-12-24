@@ -579,7 +579,7 @@ html[data-theme="dark"] .text-reveal-container::after {
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--hud-label, var(--theme-text-secondary));
-  opacity: 0.75;
+  opacity: 1;
   cursor: pointer;
   user-select: none;
   transition:
@@ -612,8 +612,8 @@ html[data-theme="dark"] .text-reveal-container::after {
 
 /* Final Step State: "SCROLL TO KNOW" */
 .stepper-scroll-hint.is-final {
-  color: var(--primary-700);
-  opacity: 0.95;
+  color: var(--theme-primary-hover, var(--primary-900));
+  opacity: 1;
   background: transparent;
   border: none;
   box-shadow: none;
@@ -950,7 +950,7 @@ html[data-theme="dark"] .reveal-stepper.progress-100::after {
     background: transparent;
     border: none;
     box-shadow: none;
-    color: var(--primary-700);
+    color: var(--hud-label);
   }
 
   .reveal-stepper {
@@ -1111,11 +1111,11 @@ html[data-theme="light"] .stepper-scroll-hint {
   background: transparent;
   border: none;
   box-shadow: none;
-  color: var(--primary-700);
+  color: var(--hud-label);
 }
 
 html[data-theme="light"] .stepper-scroll-hint.is-final {
-  color: var(--primary-700);
+  color: var(--theme-primary-hover, var(--primary-900));
   text-shadow: 0 0 10px rgba(var(--primary-500-rgb), 0.35);
 }
 

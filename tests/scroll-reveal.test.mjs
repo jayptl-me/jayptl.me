@@ -183,3 +183,133 @@ test('scroll-reveal: unlockBodyScroll and destroy preserve inert state owned by 
   assert.equal(footer.hasAttribute('inert'), true);
   assert.equal(work.inert, true);
 });
+
+function parseHex(hex) {
+  const clean = hex.trim().replace(/^#/, '');
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  return [
+    parseInt(full.slice(0, 2), 16),
+    parseInt(full.slice(2, 4), 16),
+    parseInt(full.slice(4, 6), 16),
+  ];
+}
+
+function blendRgb(fg, bg, alpha) {
+  return [
+    fg[0] * alpha + bg[0] * (1 - alpha),
+    fg[1] * alpha + bg[1] * (1 - alpha),
+    fg[2] * alpha + bg[2] * (1 - alpha),
+  ];
+}
+
+function relativeLuminance([r, g, b]) {
+  const chan = [r, g, b].map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * chan[0] + 0.7152 * chan[1] + 0.0722 * chan[2];
+}
+
+function contrastRatioHex(fgHex, bgHex, opacity = 1) {
+  const bg = parseHex(bgHex);
+  const fg = opacity < 1 ? blendRgb(parseHex(fgHex), bg, opacity) : parseHex(fgHex);
+  const l1 = Math.max(relativeLuminance(fg), relativeLuminance(bg));
+  const l2 = Math.min(relativeLuminance(fg), relativeLuminance(bg));
+  return (l1 + 0.05) / (l2 + 0.05);
+}
+
+function stripCssComments(text) {
+  return text.replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
+function extractRuleBody(css, selector, { topLevel = false } = {}) {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const prefix = topLevel ? '(?:^|\\n)' : '(?:^|\\n)\\s*';
+  const m = css.match(new RegExp(`${prefix}${escaped}\\s*\\{([^}]*)\\}`));
+  return m ? m[1] : '';
+}
+
+function extractMediaBlock(css, query) {
+  const needle = `@media ${query}`;
+  const idx = css.indexOf(needle);
+  if (idx === -1) return '';
+  const open = css.indexOf('{', idx);
+  if (open === -1) return '';
+  let depth = 1;
+  let pos = open + 1;
+  while (pos < css.length && depth > 0) {
+    if (css[pos] === '{') depth += 1;
+    else if (css[pos] === '}') depth -= 1;
+    pos += 1;
+  }
+  return css.slice(open + 1, pos - 1);
+}
+
+test('scroll-reveal: .stepper-scroll-hint uses full opacity and semantic tokens in light and dark themes', () => {
+  const css = stripCssComments(fs.readFileSync(path.join(root, 'css/components/scroll-reveal.css'), 'utf8'));
+
+  const baseHint = extractRuleBody(css, '.stepper-scroll-hint', { topLevel: true });
+  assert.ok(baseHint, '.stepper-scroll-hint rule must exist');
+  assert.match(baseHint, /opacity:\s*1\s*;/);
+  assert.match(baseHint, /color:\s*var\(--hud-label,\s*var\(--theme-text-secondary\)\)\s*;/);
+
+  const finalHint = extractRuleBody(css, '.stepper-scroll-hint.is-final', { topLevel: true });
+  assert.ok(finalHint, '.stepper-scroll-hint.is-final rule must exist');
+  assert.match(finalHint, /opacity:\s*1\s*;/);
+  assert.match(finalHint, /color:\s*var\(--theme-primary-hover,\s*var\(--primary-900\)\)\s*;/);
+
+  const lightMedia = extractMediaBlock(css, '(prefers-color-scheme: light)');
+  const lightMediaHint = extractRuleBody(lightMedia, '.stepper-scroll-hint');
+  assert.match(lightMediaHint, /color:\s*var\(--hud-label\)\s*;/);
+
+  const lightExplicitHint = extractRuleBody(css, 'html[data-theme="light"] .stepper-scroll-hint');
+  assert.match(lightExplicitHint, /color:\s*var\(--hud-label\)\s*;/);
+
+  const lightExplicitFinal = extractRuleBody(css, 'html[data-theme="light"] .stepper-scroll-hint.is-final');
+  assert.match(lightExplicitFinal, /color:\s*var\(--theme-primary-hover,\s*var\(--primary-900\)\)\s*;/);
+
+  const darkExplicitHint = extractRuleBody(css, 'html[data-theme="dark"] .stepper-scroll-hint');
+  assert.match(darkExplicitHint, /color:\s*var\(--theme-text-secondary\)\s*;/);
+
+  const darkExplicitFinal = extractRuleBody(css, 'html[data-theme="dark"] .stepper-scroll-hint.is-final');
+  assert.match(darkExplicitFinal, /color:\s*var\(--accent-400\)\s*;/);
+
+  // No scroll-hint rule should regress back to --primary-700
+  const hintRules = [baseHint, finalHint, lightMediaHint, lightExplicitHint, lightExplicitFinal];
+  for (const body of hintRules) {
+    assert.doesNotMatch(body, /var\(--primary-700\)/);
+  }
+});
+
+test('scroll-reveal: resolved scroll hint token pairs pass WCAG 2.2 AA (>= 4.5:1) in light and dark themes', () => {
+  const themeCss = stripCssComments(fs.readFileSync(path.join(root, 'css/base/theme.css'), 'utf8'));
+  const varsCss = stripCssComments(fs.readFileSync(path.join(root, 'css/base/variables.css'), 'utf8'));
+
+  // Verify semantic mappings in theme.css
+  assert.match(themeCss, /:root\s*\{[\s\S]*?--hud-label:\s*var\(--primary-800\)/);
+  assert.match(themeCss, /:root\s*\{[\s\S]*?--theme-primary-hover:\s*var\(--primary-900\)/);
+  assert.match(themeCss, /html\[data-theme="light"\]\s*\{[\s\S]*?--hud-label:\s*var\(--primary-800\)/);
+  assert.match(themeCss, /html\[data-theme="light"\]\s*\{[\s\S]*?--theme-primary-hover:\s*var\(--primary-900\)/);
+  assert.match(themeCss, /html\[data-theme="dark"\]\s*\{[\s\S]*?--theme-text-secondary:\s*var\(--neutral-300\)/);
+
+  const primary800 = varsCss.match(/--primary-800:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
+  const primary900 = varsCss.match(/--primary-900:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
+  const neutral300 = varsCss.match(/--neutral-300:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
+  const accent400 = varsCss.match(/--accent-400:\s*(#[0-9a-fA-F]{3,6})/)?.[1];
+
+  assert.ok(primary800 && primary900 && neutral300 && accent400, 'required base tokens must resolve');
+
+  const lightInitial = contrastRatioHex(primary800, '#ffffff', 1);
+  const lightFinal = contrastRatioHex(primary900, '#ffffff', 1);
+  const lightInitialActive = contrastRatioHex(primary800, '#ffffff', 0.9);
+  const lightFinalActive = contrastRatioHex(primary900, '#ffffff', 0.9);
+  const darkInitial = contrastRatioHex(neutral300, '#000000', 1);
+  const darkFinal = contrastRatioHex(accent400, '#000000', 1);
+
+  assert.ok(lightInitial >= 4.5, `expected light initial contrast >= 4.5:1, got ${lightInitial.toFixed(2)}:1`);
+  assert.ok(lightFinal >= 4.5, `expected light final contrast >= 4.5:1, got ${lightFinal.toFixed(2)}:1`);
+  assert.ok(lightInitialActive >= 4.5, `expected light :active initial contrast >= 4.5:1, got ${lightInitialActive.toFixed(2)}:1`);
+  assert.ok(lightFinalActive >= 4.5, `expected light :active final contrast >= 4.5:1, got ${lightFinalActive.toFixed(2)}:1`);
+  assert.ok(darkInitial >= 4.5, `expected dark initial contrast >= 4.5:1, got ${darkInitial.toFixed(2)}:1`);
+  assert.ok(darkFinal >= 4.5, `expected dark final contrast >= 4.5:1, got ${darkFinal.toFixed(2)}:1`);
+});

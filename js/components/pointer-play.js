@@ -80,6 +80,7 @@
         function onMove(e) {
             if (!allowed()) return;
             if (!rect) rect = el.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) return;
             var px = e.clientX - rect.left;
             var py = e.clientY - rect.top;
             if (kind === 'glow') {
@@ -117,7 +118,10 @@
         el.addEventListener('pointerleave', onLeave);
         return {
             destroy: function () {
-                if (raf) cancelAnimationFrame(raf);
+                if (raf) {
+                    cancelAnimationFrame(raf);
+                    raf = 0;
+                }
                 el.removeEventListener('pointerenter', onEnter);
                 el.removeEventListener('pointermove', onMove);
                 el.removeEventListener('pointerleave', onLeave);

@@ -6,9 +6,12 @@
  * - pressed and held: .is-pressed while a pointer or Space/Enter is down;
  * - cancel: sliding more than 8px off the pill, a pointercancel, or Escape
  *   during a press releases it and the click never fires;
- * - hold to confirm: pills with data-hold-confirm fire only after a 600ms
- *   hold (pointer or Space/Enter); letting go early cancels, a ring fills
- *   while holding. Listeners receive a normal click;
+ * - two-step confirm: pills with data-hold-confirm arm on the first click,
+ *   Enter, or Space press (swapping the label, announcing via InkStatus,
+ *   and blocking the destructive listener). A second activation confirms
+ *   and lets the normal click propagate; Escape, blur, or clicking outside
+ *   disarms and restores the original label with no timeout; held keys and
+ *   multi-click events never count as a separate confirmation;
  * - busy: PillPress.busy(el, promise) locks the width, sets aria-busy and
  *   runs Ink Status, then settles to success or error for 1.6s.
  *
@@ -27,13 +30,12 @@
 
     if (window.PillPress) return;
 
-    var HOLD_MS = 600;
     var SETTLE_MS = 1600;
     var SLOP = 8;
-    var NS = 'http://www.w3.org/2000/svg';
 
-    var active = null;   // { el, pointerId, hold, confirmed }
+    var active = null;   // { el, pointerId }
     var suppress = null; // element whose next click is swallowed
+    var armed = null;    // { el, label }
 
     function pillOf(target) {
         return target && target.closest ? target.closest('.pill-btn') : null;
@@ -43,53 +45,85 @@
         return el.disabled || el.getAttribute('aria-disabled') === 'true' || el.getAttribute('aria-busy') === 'true';
     }
 
-    function ring(el) {
-        var svg = el.querySelector(':scope > .pill-hold');
-        if (svg) return svg;
-        svg = document.createElementNS(NS, 'svg');
-        svg.setAttribute('class', 'pill-hold');
-        svg.setAttribute('viewBox', '0 0 100 40');
-        svg.setAttribute('preserveAspectRatio', 'none');
-        svg.setAttribute('aria-hidden', 'true');
-        var r = document.createElementNS(NS, 'rect');
-        r.setAttribute('x', '1');
-        r.setAttribute('y', '1');
-        r.setAttribute('width', '98');
-        r.setAttribute('height', '38');
-        r.setAttribute('rx', '19');
-        r.setAttribute('pathLength', '1');
-        svg.appendChild(r);
-        el.appendChild(svg);
-        return svg;
+    function labelTarget(el) {
+        for (var i = 0; i < el.children.length; i++) {
+            var child = el.children[i];
+            if (child.tagName === 'SPAN' &&
+                !child.classList.contains('gel-shadow') &&
+                !child.classList.contains('gel-body') &&
+                child.getAttribute('aria-hidden') !== 'true') {
+                return child;
+            }
+        }
+        for (var j = 0; j < el.childNodes.length; j++) {
+            var node = el.childNodes[j];
+            if (node.nodeType === 3 && node.nodeValue.trim().length > 0) {
+                return node;
+            }
+        }
+        return null;
+    }
+
+    function readLabel(el) {
+        var target = labelTarget(el);
+        if (!target) return (el.textContent || '').trim();
+        return (target.nodeType === 3 ? target.nodeValue : target.textContent).trim();
+    }
+
+    function writeLabel(el, text) {
+        var target = labelTarget(el);
+        if (!target) {
+            el.appendChild(document.createTextNode(text));
+            return;
+        }
+        if (target.nodeType === 3) {
+            target.nodeValue = text;
+        } else {
+            target.textContent = text;
+        }
+    }
+
+    function keepFor(el, target) {
+        var group = el.closest && el.closest('[data-confirm-group]');
+        var keep = target && target.closest && target.closest('[data-confirm-disarm]');
+        return group && keep && keep.closest('[data-confirm-group]') === group ? keep : null;
+    }
+
+    function disarm(el, announce) {
+        if (!armed || (el && armed.el !== el)) return;
+        var target = armed.el;
+        var original = armed.label;
+        armed = null;
+        target.classList.remove('is-armed');
+        target.removeAttribute('data-confirm-armed');
+        writeLabel(target, original);
+        if (announce && window.InkStatus) {
+            window.InkStatus.say('Confirmation cancelled');
+        }
+    }
+
+    function arm(el) {
+        if (armed && armed.el !== el) disarm(armed.el, false);
+        var original = readLabel(el);
+        var prompt = el.getAttribute('data-confirm-label') || ('Confirm: ' + original);
+        armed = { el: el, label: original };
+        el.classList.add('is-armed');
+        el.setAttribute('data-confirm-armed', 'true');
+        writeLabel(el, prompt);
+        if (window.InkStatus) {
+            window.InkStatus.say(prompt + '. Activate again to confirm, or press Escape to cancel.');
+        }
     }
 
     function start(el, pointerId) {
         el.classList.add('is-press-managed', 'is-pressed');
-        active = { el: el, pointerId: pointerId, hold: null, confirmed: false };
-        if (el.hasAttribute('data-hold-confirm')) {
-            ring(el);
-            // Two frames so the ring's transition starts from empty.
-            requestAnimationFrame(function () {
-                requestAnimationFrame(function () {
-                    if (active && active.el === el) el.classList.add('is-holding');
-                });
-            });
-            active.hold = setTimeout(function () {
-                if (!active || active.el !== el) return;
-                active.confirmed = true;
-                active.hold = null;
-                el.classList.remove('is-holding', 'is-pressed');
-                el.setAttribute('data-hold-done', '');
-                el.click();
-            }, HOLD_MS);
-        }
+        active = { el: el, pointerId: pointerId };
     }
 
     function cancel() {
         if (!active) return;
         var el = active.el;
-        if (active.hold) clearTimeout(active.hold);
-        el.classList.remove('is-pressed', 'is-holding');
+        el.classList.remove('is-pressed');
         suppress = el;
         active = null;
     }
@@ -97,20 +131,15 @@
     function release() {
         if (!active) return;
         var el = active.el;
-        el.classList.remove('is-pressed', 'is-holding');
-        if (active.hold) {
-            // Let go before the hold completed: nothing fires.
-            clearTimeout(active.hold);
-            suppress = el;
-        } else if (active.confirmed) {
-            // The confirmed click already fired; swallow the native one.
-            suppress = el;
-        }
+        el.classList.remove('is-pressed');
         active = null;
     }
 
     document.addEventListener('pointerdown', function (e) {
         if (e.button !== 0) return;
+        if (armed && !armed.el.contains(e.target) && !keepFor(armed.el, e.target)) {
+            disarm(armed.el, false);
+        }
         var el = pillOf(e.target);
         if (!el || inert(el)) return;
         suppress = null;
@@ -132,12 +161,25 @@
     document.addEventListener('pointercancel', function () { cancel(); }, true);
 
     document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && active) {
-            cancel();
+        if (e.key === 'Escape') {
+            if (active) cancel();
+            if (armed) {
+                e.preventDefault();
+                var original = armed.el;
+                var restore = keepFor(original, document.activeElement);
+                disarm(original, true);
+                if (restore) original.focus();
+            }
             return;
         }
-        if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+        if (e.key === ' ' || e.key === 'Enter') {
             var el = pillOf(document.activeElement);
+            // Native buttons synthesize click on repeated Enter keydown.
+            // Block the default before it reaches the confirmation listener.
+            if (e.repeat) {
+                if (el && el.hasAttribute('data-hold-confirm')) e.preventDefault();
+                return;
+            }
             if (!el || inert(el) || active) return;
             suppress = null;
             start(el, 'key');
@@ -148,19 +190,55 @@
         if ((e.key === ' ' || e.key === 'Enter') && active && active.pointerId === 'key') release();
     }, true);
 
-    // Enter fires click on keydown for links and buttons, before a hold can
-    // complete; hold-to-confirm pills only accept the confirmed click.
+    document.addEventListener('focusout', function (e) {
+        if (armed && (armed.el.contains(e.target) || keepFor(armed.el, e.target))) {
+            if (!armed.el.contains(e.relatedTarget) && !keepFor(armed.el, e.relatedTarget)) {
+                disarm(armed.el, false);
+            }
+        }
+    }, true);
+
+    window.addEventListener('page:ready', function () {
+        if (armed) disarm(armed.el, false);
+    });
+
+    // Two-step inline confirmation: the first click/Enter/Space arms the
+    // button and blocks destructive listeners; the second activation while
+    // armed disarms it and lets the native click propagate unchanged.
     document.addEventListener('click', function (e) {
+        if (armed && !armed.el.contains(e.target)) {
+            var keep = keepFor(armed.el, e.target);
+            var prev = armed.el;
+            disarm(prev, Boolean(keep));
+            if (keep) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                prev.focus();
+                return;
+            }
+        }
         var el = pillOf(e.target);
         if (!el) return;
-        if (el.hasAttribute('data-hold-done')) {
-            el.removeAttribute('data-hold-done');
-            return;
-        }
-        if (suppress === el || el.hasAttribute('data-hold-confirm') || inert(el)) {
+        if (suppress === el || inert(el)) {
             e.preventDefault();
             e.stopImmediatePropagation();
             suppress = null;
+            return;
+        }
+        if (el.hasAttribute('data-hold-confirm')) {
+            if (armed && armed.el === el) {
+                // A habitual double-click is not a deliberate second action.
+                if (e.detail > 1) {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    return;
+                }
+                disarm(el, false);
+                return;
+            }
+            arm(el);
+            e.preventDefault();
+            e.stopImmediatePropagation();
         }
     }, true);
 
@@ -209,7 +287,7 @@
             .catch(function () { /* already shown */ });
     }
 
-    window.PillPress = { busy: busy, flash: flash, HOLD_MS: HOLD_MS };
+    window.PillPress = { busy: busy, flash: flash };
 
     /* ---- Squish (docs/motion-zen.md section 6e) --------------------------
      * Every pressable thing squashes on press down and comes back on
@@ -224,10 +302,10 @@
      * new press starts from wherever the last one is (interruptible).
      * Keyboard presses squash too. Reduced motion: no squash at all.
      */
-    var SQUISHY = '.pill-btn, .theme-toggle, .audio-toggle, .work-deck-pill, .scroll-stack-pill, ' +
+    var SQUISHY = '.pill-btn, .theme-toggle, .audio-toggle, .work-deck-pill, ' +
         '.day-pill, .slot-pill, .mobile-all-projects, .mobile-social-pill';
     var FIRM = '.case-card[data-linked], .resume-track, .mobile-card, .card-interactive, ' +
-        '.card-default, .card-elevated, .card-glass, .card-accent, .dropdown-card, .work-card, ' +
+        '.card-default, .card-elevated, .card-glass, .card-accent, .dropdown-card, ' +
         '.project-card, .feature-card';
     // Only things that do something press: a card that is just a box of
     // text stays still (a false affordance otherwise).
@@ -472,7 +550,7 @@
     function gelInject(el) {
         el.classList.add('has-gel');
         // The deck and stack tabs are tiny: their highlight sits higher.
-        if (el.matches('.work-deck-pill, .scroll-stack-pill')) el.classList.add('gel--tab');
+        if (el.matches('.work-deck-pill')) el.classList.add('gel--tab');
         if (el.querySelector(':scope > .gel-body')) return false;
         var body = gelLayer('gel-body');
         el.insertBefore(body, el.firstChild);

@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import postcss from 'postcss';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -69,18 +70,32 @@ export function validateAnchorInteractionStates(text) {
 }
 
 export function findPrivacyLinkOverrides(text) {
-  const clean = stripComments(text);
   const hits = [];
-  const re = /([^{}]+)\{([^{}]*)\}/g;
-  let m;
-  while ((m = re.exec(clean))) {
-    for (const rawSel of m[1].split(',')) {
+  postcss.parse(text).walkRules((rule) => {
+    for (const rawSel of rule.selectors) {
       const sel = normalizeSelector(rawSel);
-      if (/\.privacy-section\b.*(?<![.#\w-])a(?=$|[\s:.[,+~>])/.test(sel)) {
+      // Inspect complete selectors (including :is/:where argument lists) rather
+      // than splitting every comma. Ignore attribute values and negated type
+      // names; neither is a positive anchor selector.
+      let positive = sel.replace(/\[(?:[^\]"']|"[^"]*"|'[^']*')*\]/g, '');
+      let negated;
+      const not = /:not\(/g;
+      while ((negated = not.exec(positive))) {
+        let depth = 1;
+        let end = not.lastIndex;
+        while (end < positive.length && depth) {
+          if (positive[end] === '(') depth += 1;
+          if (positive[end] === ')') depth -= 1;
+          end += 1;
+        }
+        positive = positive.slice(0, negated.index) + positive.slice(end);
+        not.lastIndex = negated.index;
+      }
+      if (/\.privacy-section(?![-\w]).*(?<![.#\w-])a(?=$|[\s:.[,()+~>|])/.test(positive)) {
         hits.push(sel);
       }
     }
-  }
+  });
   return hits;
 }
 
@@ -177,6 +192,18 @@ test('links, negative control: privacy link overrides including pseudo-classes a
   );
   assert.deepEqual(
     findPrivacyLinkOverrides('.privacy-section .article { color: inherit; }'),
+    []
+  );
+  assert.deepEqual(
+    findPrivacyLinkOverrides('.privacy-section :where(a) { text-decoration: none; }'),
+    ['.privacy-section :where(a)']
+  );
+  assert.deepEqual(
+    findPrivacyLinkOverrides('@media (min-width: 600px) { .privacy-section :is(.article, a:any-link), .elsewhere a { color: inherit; } }'),
+    ['.privacy-section :is(.article, a:any-link)']
+  );
+  assert.deepEqual(
+    findPrivacyLinkOverrides('.privacy-section :not(a), .privacy-section [data-name="a"], .privacy-section-alt a { color: inherit; }'),
     []
   );
 });

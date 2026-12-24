@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -17,126 +18,217 @@ assert.ok(distExists, 'dist/ must exist (run the build first)');
 
 const read = (p) => fs.readFileSync(path.join(dist, p), 'utf8');
 
+function withTempDir(prefix, fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  try {
+    return fn(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /* ------------------------------ llms.txt -------------------------------- */
 
+const LLMS_ROUTE_TO_FILE = {
+  '/': 'index.md',
+  '/index.md': 'index.md',
+  '/about.md': 'pages/about.md',
+  '/resume.md': 'pages/resume.md',
+  '/privacy.md': 'pages/privacy.md',
+  '/projects.md': 'pages/projects/index.md',
+  '/projects/aviz-health.md': 'pages/projects/aviz-health.md',
+  '/projects/swalook.md': 'pages/projects/swalook.md',
+  '/projects/genuinest.md': 'pages/projects/genuinest.md',
+  '/projects/vini-tini.md': 'pages/projects/vini-tini.md',
+};
+
+const LLMS_FULL_DOCS = [
+  'pages/about.md', 'pages/projects/index.md', 'pages/projects/aviz-health.md',
+  'pages/projects/swalook.md', 'pages/projects/genuinest.md',
+  'pages/projects/vini-tini.md', 'pages/privacy.md',
+  'pages/contact.md', 'pages/book.md', 'pages/now.md', 'pages/uses.md',
+  'pages/colophon.md', 'pages/changelog.md', 'pages/ai.md',
+];
+
+export function validateLlmsFormat(content) {
+  const problems = [];
+  if (!content.startsWith('# ')) problems.push('must start with an H1 site name');
+  if (!/^> /m.test(content)) problems.push('must contain a blockquote summary');
+  if (!/^## /m.test(content)) problems.push('must contain sections');
+  if (!/jayptl\.me/i.test(content)) problems.push('brand name missing');
+  return problems;
+}
+
+export function validateLlmsCoreResources(content) {
+  const problems = [];
+  if (!content.includes('openapi.json')) problems.push('missing openapi.json link');
+  if (!content.includes('https://api.jayptl.me/v1/health')) {
+    problems.push('missing https://api.jayptl.me/v1/health link');
+  }
+  if (content.includes('https://jayptl.me/api/health')) {
+    problems.push('must not link https://jayptl.me/api/health');
+  }
+  if (!content.includes('llms-full.txt')) problems.push('missing llms-full.txt link');
+  if (!content.includes('privacy.md')) problems.push('missing privacy.md link');
+  return problems;
+}
+
+export function validateLlmsLinks(content, distDir, minLinks = 10) {
+  const problems = [];
+  const links = [...content.matchAll(/\]\((https:\/\/jayptl\.me)?(\/[^)#\s]+)\)/g)].map((m) => m[2]);
+  if (links.length < minLinks) {
+    problems.push(`expected at least ${minLinks} links, got ${links.length}`);
+  }
+  for (const link of links) {
+    const file = LLMS_ROUTE_TO_FILE[link] ?? link.slice(1);
+    if (!fs.existsSync(path.join(distDir, file))) {
+      problems.push(`llms.txt links ${link} but dist/${file} does not exist`);
+    }
+  }
+  return problems;
+}
+
+export function validateLlmsFull(full, distDir, docs = LLMS_FULL_DOCS) {
+  const problems = [];
+  for (const doc of docs) {
+    const filePath = path.join(distDir, doc);
+    if (!fs.existsSync(filePath)) {
+      problems.push(`${doc} missing from dist`);
+      continue;
+    }
+    const source = fs.readFileSync(filePath, 'utf8').trim();
+    if (!full.includes(source.slice(0, 200))) {
+      problems.push(`${doc} content missing from llms-full.txt`);
+    }
+  }
+  if (!/<!-- source: https:\/\/jayptl\.me\//.test(full)) {
+    problems.push('sections must carry source URLs');
+  }
+  return problems;
+}
+
 test('llms.txt follows the llmstxt.org format', () => {
-  const content = read('llms.txt');
-  assert.ok(content.startsWith('# '), 'must start with an H1 site name');
-  assert.match(content, /^> /m, 'must contain a blockquote summary');
-  assert.match(content, /^## /m, 'must contain sections');
-  assert.match(content, /jayptl\.me/i, 'brand name present');
+  assert.deepEqual(validateLlmsFormat(read('llms.txt')), []);
 });
 
 test('llms.txt lists the core agent resources', () => {
-  const content = read('llms.txt');
-  assert.ok(content.includes('openapi.json'), 'links the OpenAPI spec');
   // The site is served by a static host, so it has no /api/health; the separate API
   // service is the one with a health probe. Linking the site's own 404 is the bug
   // tests/llms-links.test.mjs now refuses (5 Dec 2026).
-  assert.ok(content.includes('https://api.jayptl.me/v1/health'), 'links the separate API health endpoint');
-  assert.ok(!content.includes('https://jayptl.me/api/health'), 'does not link a site health endpoint nothing serves');
-  assert.ok(content.includes('llms-full.txt'), 'links the full content dump');
-  assert.ok(content.includes('privacy.md'), 'links the privacy policy markdown');
+  assert.deepEqual(validateLlmsCoreResources(read('llms.txt')), []);
 });
 
 test('every site-relative or same-origin llms.txt link resolves to a dist file', () => {
-  const content = read('llms.txt');
-  const links = [...content.matchAll(/\]\((https:\/\/jayptl\.me)?(\/[^)#\s]+)\)/g)].map(m => m[2]);
-  assert.ok(links.length >= 10, 'expected a healthy number of links');
-  const routeToFile = {
-    '/': 'index.md',
-    '/index.md': 'index.md',
-    '/about.md': 'pages/about.md',
-    '/resume.md': 'pages/resume.md',
-    '/privacy.md': 'pages/privacy.md',
-    '/projects.md': 'pages/projects/index.md',
-    '/projects/aviz-health.md': 'pages/projects/aviz-health.md',
-    '/projects/swalook.md': 'pages/projects/swalook.md',
-    '/projects/genuinest.md': 'pages/projects/genuinest.md',
-    '/projects/vini-tini.md': 'pages/projects/vini-tini.md'
-  };
   // No exemptions: a path llms.txt links must exist in dist or be rewritten by
   // render.yaml, whatever scripts/server.js can do on a laptop (5 Dec 2026).
-  for (const link of links) {
-    const file = routeToFile[link] ?? link.slice(1);
-    assert.ok(
-      fs.existsSync(path.join(dist, file)),
-      `llms.txt links ${link} but dist/${file} does not exist`
-    );
-  }
+  assert.deepEqual(validateLlmsLinks(read('llms.txt'), dist), []);
 });
 
 test('llms-full.txt contains every markdown document', () => {
-  const full = read('llms-full.txt');
-  for (const doc of [
-    'pages/about.md', 'pages/projects/index.md', 'pages/projects/aviz-health.md',
-    'pages/projects/swalook.md', 'pages/projects/genuinest.md',
-    'pages/projects/vini-tini.md', 'pages/privacy.md',
-    'pages/contact.md', 'pages/book.md', 'pages/now.md', 'pages/uses.md', 'pages/colophon.md', 'pages/changelog.md', 'pages/ai.md'
-  ]) {
-    const source = fs.readFileSync(path.join(dist, doc), 'utf8').trim();
-    assert.ok(full.includes(source.slice(0, 200)), `${doc} content missing from llms-full.txt`);
-  }
-  assert.match(full, /<!-- source: https:\/\/jayptl\.me\//, 'sections carry source URLs');
+  assert.deepEqual(validateLlmsFull(read('llms-full.txt'), dist), []);
 });
 
 /* ----------------------------- openapi.json ----------------------------- */
 
-test('openapi.json is a valid OpenAPI document describing the site', () => {
-  const spec = JSON.parse(read('openapi.json'));
-  assert.match(spec.openapi, /^3\./, 'OpenAPI version 3.x');
-  assert.equal(spec.info.title, 'jayptl.me');
-  assert.ok(spec.info.description.length > 50, 'meaningful description');
-  assert.ok(spec.servers.length >= 1, 'server entry present');
+const OPENAPI_REQUIRED_PATHS = [
+  '/', '/about', '/projects', '/projects/{slug}', '/privacy',
+  '/api/health', '/openapi.json', '/llms.txt', '/llms-full.txt', '/robots.txt', '/sitemap.xml',
+];
 
-  for (const p of ['/', '/about', '/projects', '/projects/{slug}', '/privacy',
-    '/api/health', '/openapi.json', '/llms.txt', '/llms-full.txt', '/robots.txt', '/sitemap.xml']) {
-    assert.ok(spec.paths[p], `path ${p} documented`);
+const OPENAPI_NEGOTIABLE_PATHS = ['/', '/about', '/projects', '/projects/{slug}', '/privacy'];
+
+export function validateOpenApiCore(spec) {
+  const problems = [];
+  if (!(spec?.openapi || '').startsWith('3.')) problems.push('OpenAPI version must be 3.x');
+  if (spec?.info?.title !== 'jayptl.me') problems.push('info.title must be jayptl.me');
+  if (!spec?.info?.description || spec.info.description.length <= 50) {
+    problems.push('info.description must exceed 50 chars');
   }
+  if (!Array.isArray(spec?.servers) || spec.servers.length < 1) {
+    problems.push('servers must have at least one entry');
+  }
+  for (const p of OPENAPI_REQUIRED_PATHS) {
+    if (!spec?.paths?.[p]) problems.push(`missing path ${p}`);
+  }
+  const ref = spec?.paths?.['/api/health']?.get?.responses?.['200']?.content?.['application/json']?.schema?.$ref || '';
+  if (!ref.includes('Health')) problems.push('/api/health 200 schema must reference Health');
+  return problems;
+}
 
-  const health = spec.paths['/api/health'].get.responses['200'].content['application/json'].schema;
-  assert.equal(health.$ref.includes('Health'), true);
+export function validateOpenApiErrorContract(spec) {
+  const problems = [];
+  const errorSchema = spec?.components?.schemas?.Error;
+  if (!errorSchema) {
+    problems.push('Error schema missing');
+  } else {
+    const props = errorSchema?.properties?.error?.properties || {};
+    for (const field of ['code', 'message', 'hint']) {
+      if (!props[field]) problems.push(`error.${field} missing`);
+    }
+  }
+  if (!spec?.components?.responses?.NotFound) problems.push('404 NotFound response missing');
+  if (!spec?.components?.responses?.NotAcceptable) problems.push('406 NotAcceptable response missing');
+  return problems;
+}
+
+export function validateOpenApiNegotiablePages(spec) {
+  const problems = [];
+  for (const p of OPENAPI_NEGOTIABLE_PATHS) {
+    const content = spec?.paths?.[p]?.get?.responses?.['200']?.content;
+    if (!content?.['text/html']) problems.push(`${p} missing text/html`);
+    if (!content?.['text/markdown']) problems.push(`${p} missing text/markdown`);
+  }
+  return problems;
+}
+
+test('openapi.json is a valid OpenAPI document describing the site', () => {
+  assert.deepEqual(validateOpenApiCore(JSON.parse(read('openapi.json'))), []);
 });
 
 test('openapi.json documents the JSON error contract with codes, messages, and hints', () => {
-  const spec = JSON.parse(read('openapi.json'));
-  const errorSchema = spec.components.schemas.Error;
-  assert.ok(errorSchema, 'Error schema present');
-  const props = errorSchema.properties.error.properties;
-  for (const field of ['code', 'message', 'hint']) {
-    assert.ok(props[field], `error.${field} documented`);
-  }
-  assert.ok(spec.components.responses.NotFound, '404 response documented');
-  assert.ok(spec.components.responses.NotAcceptable, '406 response documented');
+  assert.deepEqual(validateOpenApiErrorContract(JSON.parse(read('openapi.json'))), []);
 });
 
 test('markdown and html content types are both documented on negotiable pages', () => {
-  const spec = JSON.parse(read('openapi.json'));
-  for (const p of ['/', '/about', '/projects', '/projects/{slug}', '/privacy']) {
-    const content = spec.paths[p].get.responses['200'].content;
-    assert.ok(content['text/html'], `${p} documents text/html`);
-    assert.ok(content['text/markdown'], `${p} documents text/markdown`);
-  }
+  assert.deepEqual(validateOpenApiNegotiablePages(JSON.parse(read('openapi.json'))), []);
 });
 
 /* ------------------------------ robots.txt ------------------------------ */
 
-test('robots.txt explicitly allows the audited AI crawlers', () => {
-  const robots = read('robots.txt');
-  for (const agent of ['GPTBot', 'ClaudeBot', 'ChatGPT-User', 'PerplexityBot',
-    'Google-Extended', 'Applebot-Extended', 'DeepSeekBot']) {
-    assert.ok(robots.includes(`User-agent: ${agent}`), `${agent} must be explicitly allowed`);
-    // The group that follows the agent line must allow crawling
-    const group = robots.slice(robots.indexOf(`User-agent: ${agent}`));
-    assert.match(group, /Allow: \//, `${agent} group must have Allow: /`);
+const AI_CRAWLERS = [
+  'GPTBot', 'ClaudeBot', 'ChatGPT-User', 'PerplexityBot',
+  'Google-Extended', 'Applebot-Extended', 'DeepSeekBot',
+];
+
+export function validateRobotsAllowList(robots) {
+  const problems = [];
+  for (const agent of AI_CRAWLERS) {
+    const marker = `User-agent: ${agent}`;
+    if (!robots.includes(marker)) {
+      problems.push(`${agent} must be explicitly allowed`);
+      continue;
+    }
+    const group = robots.slice(robots.indexOf(marker));
+    if (!/Allow: \//.test(group)) {
+      problems.push(`${agent} group must have Allow: /`);
+    }
   }
-  assert.ok(robots.includes('Sitemap: https://jayptl.me/sitemap.xml'));
+  if (!robots.includes('Sitemap: https://jayptl.me/sitemap.xml')) {
+    problems.push('missing Sitemap: https://jayptl.me/sitemap.xml');
+  }
+  return problems;
+}
+
+export function validateRobotsNoDisallow(robots) {
+  return [...robots.matchAll(/^Disallow:.*$/gm)].map((m) => m[0]);
+}
+
+test('robots.txt explicitly allows the audited AI crawlers', () => {
+  assert.deepEqual(validateRobotsAllowList(read('robots.txt')), []);
 });
 
 test('robots.txt does not disallow anything', () => {
-  const robots = read('robots.txt');
-  const disallows = [...robots.matchAll(/^Disallow:/gm)];
-  assert.equal(disallows.length, 0, 'no Disallow directives (all commented examples removed)');
+  assert.deepEqual(validateRobotsNoDisallow(read('robots.txt')), []);
 });
 
 /* -------------------------- markdown companions ------------------------- */
@@ -157,8 +249,16 @@ const ROUTES = {
   '/uses': 'pages/uses.md',
   '/colophon': 'pages/colophon.md',
   '/changelog': 'pages/changelog.md',
-  '/ai': 'pages/ai.md'
+  '/ai': 'pages/ai.md',
 };
+
+export function validateMarkdownCompanion(md, label = 'markdown') {
+  const problems = [];
+  if (!md.startsWith('# ')) problems.push(`${label}: markdown must start with an H1`);
+  if (md.length <= 500) problems.push(`${label}: markdown too short (${md.length} chars)`);
+  if (!/Jay Patel/.test(md)) problems.push(`${label}: must mention Jay Patel`);
+  return problems;
+}
 
 test('every content page has a substantive markdown companion', () => {
   for (const [route, file] of Object.entries(ROUTES)) {
@@ -169,14 +269,14 @@ test('every content page has a substantive markdown companion', () => {
 });
 
 test('markdown companions mention the brand', () => {
-  for (const file of Object.values(ROUTES)) {
-    assert.match(read(file), /Jay Patel/, `${file} mentions Jay Patel`);
+  for (const [route, file] of Object.entries(ROUTES)) {
+    assert.deepEqual(validateMarkdownCompanion(read(file), route), []);
   }
 });
 
 /* ------------------------------- HTML ----------------------------------- */
 
-function stripHtml(html) {
+export function stripHtml(html) {
   return html
     .replace(/<script[\s\S]*?<\/script>/g, ' ')
     .replace(/<style[\s\S]*?<\/style>/g, ' ')
@@ -186,28 +286,66 @@ function stripHtml(html) {
     .trim();
 }
 
-test('homepage is meaningful without JavaScript (H1 + 500+ chars of raw text)', () => {
-  const html = read('index.html');
+export function validateHomepageNoJs(html) {
+  const problems = [];
   const h1 = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/);
-  assert.ok(h1, 'homepage has an H1');
-  assert.ok(stripHtml(h1[1]).length > 10, 'H1 has text');
+  if (!h1) problems.push('homepage missing H1');
+  else if (stripHtml(h1[1]).length <= 10) problems.push('homepage H1 text too short');
   const text = stripHtml(html);
-  assert.ok(text.length >= 500, `raw text is ${text.length} chars, need >= 500`);
+  if (text.length < 500) problems.push(`raw text is ${text.length} chars, need >= 500`);
+  return problems;
+}
+
+export function validateHomepageJsonLd(html) {
+  const problems = [];
+  const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+  if (blocks.length < 1) return ['JSON-LD missing'];
+  let nodes;
+  try {
+    const graphs = blocks.map((b) => JSON.parse(b[1]));
+    nodes = graphs.flatMap((g) => (g['@graph'] ? g['@graph'] : [g]));
+  } catch (err) {
+    return [`invalid JSON-LD: ${err.message}`];
+  }
+  const person = nodes.find((n) => n['@type'] === 'Person');
+  if (!person) {
+    problems.push('Person node missing');
+  } else {
+    if (person.name !== 'Jay Patel') problems.push('Person.name must be Jay Patel');
+    if (!person.description || person.description.length <= 50) problems.push('Person.description too short');
+    if (person.url !== 'https://jayptl.me/') problems.push('Person.url must be https://jayptl.me/');
+    if (!Array.isArray(person.sameAs) || person.sameAs.length < 1) problems.push('Person.sameAs missing');
+  }
+  if (!nodes.some((n) => n['@type'] === 'WebSite')) problems.push('WebSite node missing');
+  return problems;
+}
+
+export function validatePageAlternateAndJsonLd(html, mdHref) {
+  const problems = [];
+  if (!html.includes(`rel="alternate" type="text/markdown" href="${mdHref}"`)) {
+    problems.push(`missing markdown alternate ${mdHref}`);
+  }
+  const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+  if (blocks.length < 1) {
+    problems.push('missing JSON-LD');
+  } else {
+    for (const b of blocks) {
+      try {
+        JSON.parse(b[1]);
+      } catch (err) {
+        problems.push(`invalid JSON-LD: ${err.message}`);
+      }
+    }
+  }
+  return problems;
+}
+
+test('homepage is meaningful without JavaScript (H1 + 500+ chars of raw text)', () => {
+  assert.deepEqual(validateHomepageNoJs(read('index.html')), []);
 });
 
 test('homepage JSON-LD parses and carries Person identity fields', () => {
-  const html = read('index.html');
-  const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
-  assert.ok(blocks.length >= 1, 'JSON-LD present');
-  const graphs = blocks.map(b => JSON.parse(b[1]));
-  const nodes = graphs.flatMap(g => (g['@graph'] ? g['@graph'] : [g]));
-  const person = nodes.find(n => n['@type'] === 'Person');
-  assert.ok(person, 'Person node present');
-  assert.equal(person.name, 'Jay Patel');
-  assert.ok(person.description && person.description.length > 50, 'Person.description');
-  assert.equal(person.url, 'https://jayptl.me/');
-  assert.ok(Array.isArray(person.sameAs) && person.sameAs.length >= 1, 'Person.sameAs');
-  assert.ok(nodes.some(n => n['@type'] === 'WebSite'), 'WebSite node present');
+  assert.deepEqual(validateHomepageJsonLd(read('index.html')), []);
 });
 
 test('every content page advertises its markdown alternate and parses its JSON-LD', () => {
@@ -227,17 +365,10 @@ test('every content page advertises its markdown alternate and parses its JSON-L
     'pages/uses.html': '/uses.md',
     'pages/colophon.html': '/colophon.md',
     'pages/changelog.html': '/changelog.md',
-    'pages/ai.html': '/ai.md'
+    'pages/ai.html': '/ai.md',
   };
   for (const [page, mdHref] of Object.entries(pages)) {
-    const html = read(page);
-    assert.ok(
-      html.includes(`rel="alternate" type="text/markdown" href="${mdHref}"`),
-      `${page} must link its markdown alternate`
-    );
-    const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
-    assert.ok(blocks.length >= 1, `${page} has JSON-LD`);
-    for (const b of blocks) JSON.parse(b[1]);
+    assert.deepEqual(validatePageAlternateAndJsonLd(read(page), mdHref), [], page);
   }
 });
 
@@ -258,106 +389,203 @@ const ENTITY_PROFILES = [
   'https://x.com/jayptl_rq',
   'https://www.reddit.com/user/jayptl-rq/',
   'https://medium.com/@jayptl-rq',
-  'https://devfolio.co/@jayptl_rq'
+  'https://devfolio.co/@jayptl_rq',
 ];
 
-function personNode(page) {
-  const html = read(page);
+const PINNED_JOB_TITLES = [
+  'Applied AI Engineer',
+  'Forward Deployed Engineer',
+  'Full Stack Engineer',
+  'Mobile Developer',
+  'Software Developer',
+  'Software Engineer',
+];
+
+export function extractPersonNode(html) {
   const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
-  assert.ok(blocks.length >= 1, `${page} has JSON-LD`);
-  const nodes = blocks.map(b => JSON.parse(b[1])).flatMap(g => (g['@graph'] ? g['@graph'] : [g]));
+  if (blocks.length < 1) return null;
+  const nodes = blocks.map((b) => JSON.parse(b[1])).flatMap((g) => (g['@graph'] ? g['@graph'] : [g]));
   // About/resume nest Person under ProfilePage.mainEntity; homepage uses @graph.
-  const person = nodes.find(n => n['@type'] === 'Person') || nodes.find(n => n.mainEntity)?.mainEntity;
-  assert.ok(person, `${page} carries a Person node`);
-  return person;
+  return nodes.find((n) => n['@type'] === 'Person') || nodes.find((n) => n.mainEntity)?.mainEntity || null;
+}
+
+export function validateEntityRelMe(html, expectedProfiles = ENTITY_PROFILES) {
+  const head = html.split('</head>')[0];
+  const hrefs = [...head.matchAll(/<link rel="me" href="([^"]+)"/g)].map((m) => m[1]).sort();
+  const expected = [...expectedProfiles].sort();
+  if (hrefs.length !== expected.length || hrefs.some((h, i) => h !== expected[i])) {
+    return [`rel=me mismatch: got ${hrefs.length}, expected ${expected.length}`];
+  }
+  return [];
+}
+
+export function validatePersonAlternateName(person) {
+  const problems = [];
+  if (!Array.isArray(person?.alternateName)) {
+    return ['Person.alternateName must be an array'];
+  }
+  const tail = person.alternateName.slice(-3);
+  const expected = ['jayptl-rq', 'Jay PTL RQ', 'jayptl.me'];
+  if (tail.length !== 3 || tail.some((v, i) => v !== expected[i])) {
+    problems.push(`Person.alternateName tail mismatch: ${JSON.stringify(tail)}`);
+  }
+  return problems;
+}
+
+export function validatePersonJobTitle(person) {
+  const problems = [];
+  if (!Array.isArray(person?.jobTitle)) {
+    return ['Person.jobTitle must be an array'];
+  }
+  if (person.jobTitle.includes('AI Developer')) {
+    problems.push('Person.jobTitle must not carry AI Developer');
+  }
+  const sorted = [...person.jobTitle].sort();
+  if (sorted.length !== PINNED_JOB_TITLES.length || sorted.some((v, i) => v !== PINNED_JOB_TITLES[i])) {
+    problems.push(`Person.jobTitle set mismatch: ${JSON.stringify(sorted)}`);
+  }
+  return problems;
+}
+
+export function validateLlmsExternalProfiles(content, expectedProfiles = ENTITY_PROFILES) {
+  const external = [...content.matchAll(/\]\((https?:\/\/[^)#\s]+)\)/g)]
+    .map((m) => m[1])
+    .filter((u) => !/^https:\/\/(api\.)?jayptl\.me(\/|$)/.test(u));
+  const actual = [...new Set(external)].sort();
+  const expected = [...expectedProfiles].sort();
+  if (actual.length !== expected.length || actual.some((u, i) => u !== expected[i])) {
+    return [`llms.txt external profile mismatch: got ${actual.length}, expected ${expected.length}`];
+  }
+  return [];
 }
 
 test('entity pages declare the 11 confirmed rel=me profiles in the head', () => {
   for (const page of ENTITY_PAGES) {
-    const html = read(page);
-    const head = html.split('</head>')[0];
-    const hrefs = [...head.matchAll(/<link rel="me" href="([^"]+)"/g)].map(m => m[1]);
-    assert.deepEqual([...hrefs].sort(), [...ENTITY_PROFILES].sort(), `${page} rel=me set`);
+    assert.deepEqual(validateEntityRelMe(read(page)), [], `${page} rel=me set`);
   }
 });
 
 test('Person alternateName tail carries the pinned aliases', () => {
   for (const page of ENTITY_PAGES) {
-    const person = personNode(page);
-    assert.ok(Array.isArray(person.alternateName), `${page} Person.alternateName is an array`);
-    assert.deepEqual(
-      person.alternateName.slice(-3),
-      ['jayptl-rq', 'Jay PTL RQ', 'jayptl.me'],
-      `${page} Person.alternateName tail`
-    );
+    const person = extractPersonNode(read(page));
+    assert.ok(person, `${page} carries a Person node`);
+    assert.deepEqual(validatePersonAlternateName(person), [], `${page} Person.alternateName tail`);
   }
 });
 
 test('Person jobTitle is the pinned six, without AI Developer', () => {
   for (const page of ENTITY_PAGES) {
-    const person = personNode(page);
-    assert.deepEqual(
-      [...person.jobTitle].sort(),
-      ['Applied AI Engineer', 'Forward Deployed Engineer', 'Full Stack Engineer', 'Mobile Developer', 'Software Developer', 'Software Engineer'],
-      `${page} Person.jobTitle set`
-    );
-    assert.ok(!person.jobTitle.includes('AI Developer'), `${page} Person.jobTitle must not carry AI Developer`);
+    const person = extractPersonNode(read(page));
+    assert.ok(person, `${page} carries a Person node`);
+    assert.deepEqual(validatePersonJobTitle(person), [], `${page} Person.jobTitle set`);
   }
 });
 
 test('llms.txt external profiles match the rel=me set', () => {
-  const content = read('llms.txt');
-  const external = [...content.matchAll(/\]\((https?:\/\/[^)#\s]+)\)/g)]
-    .map(m => m[1])
-    .filter(u => !/^https:\/\/(api\.)?jayptl\.me(\/|$)/.test(u));
-  assert.deepEqual([...new Set(external)].sort(), [...ENTITY_PROFILES].sort(), 'llms.txt external profile set');
+  assert.deepEqual(validateLlmsExternalProfiles(read('llms.txt')), []);
 });
 
 /* --------------- SEO wave 2 remainder pin (15 Dec 2026) --------------- */
 
-test('wave 2 remainder: twitter creator tags reuse the og image alt on the entity pages', () => {
-  const metaOf = (html, attr, name) => {
+export function validateTwitterCreatorTags(html) {
+  const metaOf = (attr, name) => {
     const re = new RegExp(`<meta\\s+${attr}="${name}"\\s+content="([^"]*)"`, 'g');
     return [...html.matchAll(re)].map((m) => m[1]);
   };
+  const problems = [];
+  const site = metaOf('name', 'twitter:site');
+  if (site.length !== 1 || site[0] !== '@jayptl_rq') problems.push('twitter:site must be @jayptl_rq');
+  const creator = metaOf('name', 'twitter:creator');
+  if (creator.length !== 1 || creator[0] !== '@jayptl_rq') problems.push('twitter:creator must be @jayptl_rq');
+  const ogAlt = metaOf('property', 'og:image:alt')[0];
+  const twAlt = metaOf('name', 'twitter:image:alt');
+  if (!ogAlt || twAlt.length !== 1 || twAlt[0] !== ogAlt) {
+    problems.push('twitter:image:alt must reuse og:image:alt');
+  }
+  if (!ogAlt || !/Jay Patel/.test(ogAlt)) {
+    problems.push('og:image:alt must name Jay Patel');
+  }
+  return problems;
+}
+
+export function validateContactElsewhereX(html) {
+  const elsewhere = html.match(/<ul class="links-row">([\s\S]*?)<\/ul>/);
+  if (!elsewhere) return ['contact Elsewhere list missing'];
+  if (!/<li><a href="https:\/\/x\.com\/jayptl_rq" target="_blank" rel="noopener noreferrer">X<\/a><\/li>/.test(elsewhere[1])) {
+    return ['contact Elsewhere missing X link in neighbour pattern'];
+  }
+  return [];
+}
+
+export function validateManifest(manifest) {
+  const problems = [];
+  if (manifest?.name !== 'Jay Patel Portfolio') problems.push('manifest.name mismatch');
+  if (manifest?.short_name !== 'Jay Patel') problems.push('manifest.short_name mismatch');
+  const expectedDesc = 'Jay Patel, Software Engineer: Full-Stack, Mobile & Applied AI from Anand, Gujarat, India. 31 shipped projects. jayptl.me';
+  if (manifest?.description !== expectedDesc) problems.push('manifest.description mismatch');
+  return problems;
+}
+
+export function validatePageTitleBrand(html) {
+  const m = html.match(/<title>(.*?)<\/title>/);
+  if (!m) return ['missing <title>'];
+  if (!/jayptl\.me/.test(m[1])) return [`title missing jayptl.me: ${m[1]}`];
+  return [];
+}
+
+test('wave 2 remainder: twitter creator tags reuse the og image alt on the entity pages', () => {
   for (const page of ENTITY_PAGES) {
-    const html = read(page);
-    assert.deepEqual(metaOf(html, 'name', 'twitter:site'), ['@jayptl_rq'], `${page} twitter:site`);
-    assert.deepEqual(metaOf(html, 'name', 'twitter:creator'), ['@jayptl_rq'], `${page} twitter:creator`);
-    const ogAlt = metaOf(html, 'property', 'og:image:alt')[0];
-    assert.deepEqual(metaOf(html, 'name', 'twitter:image:alt'), [ogAlt], `${page} twitter:image:alt reuses og:image:alt`);
-    assert.ok(/Jay Patel/.test(ogAlt), `${page} og alt names Jay Patel`);
+    assert.deepEqual(validateTwitterCreatorTags(read(page)), [], page);
   }
 });
 
 test('wave 2 remainder: contact Elsewhere carries the visible X link beside its neighbours', () => {
-  const contact = read('pages/contact.html');
-  const elsewhere = contact.match(/<ul class="links-row">([\s\S]*?)<\/ul>/);
-  assert.ok(elsewhere, 'contact Elsewhere list present');
-  assert.match(elsewhere[1], /<li><a href="https:\/\/x\.com\/jayptl_rq" target="_blank" rel="noopener noreferrer">X<\/a><\/li>/, 'contact Elsewhere carries X in the neighbour pattern');
+  assert.deepEqual(validateContactElsewhereX(read('pages/contact.html')), []);
 });
 
 test('wave 2 remainder: manifest description is the pinned line, name and short_name kept', () => {
-  const manifest = JSON.parse(read('site.webmanifest'));
-  assert.equal(manifest.name, 'Jay Patel Portfolio');
-  assert.equal(manifest.short_name, 'Jay Patel');
-  assert.equal(
-    manifest.description,
-    'Jay Patel, Software Engineer: Full-Stack, Mobile & Applied AI from Anand, Gujarat, India. 31 shipped projects. jayptl.me'
-  );
+  assert.deepEqual(validateManifest(JSON.parse(read('site.webmanifest'))), []);
 });
 
 test('page titles carry the brand token for name-based search', () => {
-  for (const page of ['index.html', 'pages/about.html', 'pages/resume.html', 'pages/projects/index.html',
+  for (const page of [
+    'index.html', 'pages/about.html', 'pages/resume.html', 'pages/projects/index.html',
     'pages/privacy.html', 'pages/projects/aviz-health.html', 'pages/projects/swalook.html',
     'pages/projects/genuinest.html', 'pages/projects/vini-tini.html',
-    'pages/contact.html', 'pages/book.html', 'pages/now.html', 'pages/uses.html', 'pages/colophon.html', 'pages/changelog.html', 'pages/ai.html']) {
-    const title = read(page).match(/<title>(.*?)<\/title>/)[1];
-    assert.ok(/jayptl\.me/.test(title), `${page} title mentions jayptl.me`);
+    'pages/contact.html', 'pages/book.html', 'pages/now.html', 'pages/uses.html',
+    'pages/colophon.html', 'pages/changelog.html', 'pages/ai.html',
+  ]) {
+    assert.deepEqual(validatePageTitleBrand(read(page)), [], page);
   }
 });
 
 /* ------------------- static hosting clean URL routes ------------------- */
+
+export function validateStaticRoutes(distDir, staticRoutes) {
+  const problems = [];
+  for (const route of staticRoutes) {
+    const fullPath = path.join(distDir, route);
+    if (!fs.existsSync(fullPath)) {
+      problems.push(`missing ${route}`);
+      continue;
+    }
+    const content = fs.readFileSync(fullPath, 'utf8');
+    if (!content.includes('<!DOCTYPE html>')) {
+      problems.push(`${route} missing <!DOCTYPE html>`);
+    }
+  }
+  return problems;
+}
+
+export function validateCleanMarkdownCompanions(distDir, mdCompanions) {
+  const problems = [];
+  for (const companion of mdCompanions) {
+    if (!fs.existsSync(path.join(distDir, companion))) {
+      problems.push(`missing ${companion}`);
+    }
+  }
+  return problems;
+}
 
 test('every content page exists as a directory index.html for static clean URL hosting', () => {
   const staticRoutes = [
@@ -376,15 +604,9 @@ test('every content page exists as a directory index.html for static clean URL h
     'uses/index.html',
     'colophon/index.html',
     'changelog/index.html',
-    'ai/index.html'
+    'ai/index.html',
   ];
-
-  for (const route of staticRoutes) {
-    const fullPath = path.join(dist, route);
-    assert.ok(fs.existsSync(fullPath), `Expected ${route} to exist in dist/ for static clean URLs`);
-    const content = fs.readFileSync(fullPath, 'utf8');
-    assert.ok(content.includes('<!DOCTYPE html>'), `${route} must contain valid HTML`);
-  }
+  assert.deepEqual(validateStaticRoutes(dist, staticRoutes), []);
 });
 
 test('clean markdown companions exist in dist for direct static access', () => {
@@ -404,74 +626,117 @@ test('clean markdown companions exist in dist for direct static access', () => {
     'uses.md',
     'colophon.md',
     'changelog.md',
-    'ai.md'
+    'ai.md',
   ];
-
-  for (const companion of mdCompanions) {
-    const fullPath = path.join(dist, companion);
-    assert.ok(fs.existsSync(fullPath), `Expected ${companion} to exist in dist/ for static markdown requests`);
-  }
+  assert.deepEqual(validateCleanMarkdownCompanions(dist, mdCompanions), []);
 });
-
 
 /* --------------------------- resume downloads --------------------------- */
 
-test('every resume PDF linked from the resume page resolves to a real file in dist', () => {
-  const html = read('resume/index.html');
+export function validateResumePdfLinks(html, distDir, renderYaml, minLinks = 4) {
+  const problems = [];
   const links = [...new Map([...html.matchAll(/href="(\/(?:assets\/)?resumes\/([a-z0-9-]+)\.pdf)"/g)]
     .map((m) => [m[2], m[1]])).entries()];
-  assert.ok(links.length >= 4, `resume page links the tailored PDFs (found ${links.length})`);
-  const renderYaml = fs.readFileSync(path.join(root, 'render.yaml'), 'utf8');
+  if (links.length < minLinks) {
+    problems.push(`resume page must link at least ${minLinks} PDFs (found ${links.length})`);
+  }
   for (const [t, href] of links) {
     // The link must resolve as served. A rewrite declared in render.yaml is not
     // proof: the live host ignored every render.yaml rule on 2026-10-29.
-    const file = path.join(dist, href.replace(/^\//, ''));
-    assert.ok(fs.existsSync(file), `${href} as linked resolves in dist`);
-    assert.equal(fs.readFileSync(file).subarray(0, 5).toString('latin1'), '%PDF-', `${t}.pdf is a PDF`);
-    assert.ok(
-      renderYaml.includes(`source: /resumes/${t}.pdf`) && renderYaml.includes(`destination: /assets/resumes/${t}.pdf`),
-      `render.yaml still rewrites the legacy /resumes/${t}.pdf form`,
-    );
+    const file = path.join(distDir, href.replace(/^\//, ''));
+    if (!fs.existsSync(file)) {
+      problems.push(`${href} missing in dist`);
+      continue;
+    }
+    if (fs.readFileSync(file).subarray(0, 5).toString('latin1') !== '%PDF-') {
+      problems.push(`${t}.pdf is not a valid PDF`);
+    }
+    if (!renderYaml.includes(`source: /resumes/${t}.pdf`) || !renderYaml.includes(`destination: /assets/resumes/${t}.pdf`)) {
+      problems.push(`render.yaml missing legacy rewrite for /resumes/${t}.pdf`);
+    }
   }
+  return problems;
+}
+
+export function validateResumeJson(r) {
+  const problems = [];
+  if (!Array.isArray(r?.work) || r.work.length === 0) {
+    problems.push('work history is empty');
+  } else {
+    for (const w of r.work) {
+      if (!/^\d{4}(-\d{2})?$/.test(w.startDate || '')) {
+        problems.push(`${w.name || 'entry'} missing valid startDate`);
+      }
+    }
+  }
+  if (r?.basics?.email !== 'hello@jayptl.me') problems.push('basics.email must be hello@jayptl.me');
+  if (!/Software Engineer/.test(r?.basics?.label || '')) problems.push('basics.label must mention Software Engineer');
+  const award = (r?.awards || []).find((a) => /CHARUSAT-Odoo/.test(a.title || ''));
+  if (!award) problems.push('CHARUSAT-Odoo award missing');
+  else if (award.date !== '2025-03') problems.push('Ai-Vestor award date must be 2025-03');
+  return problems;
+}
+
+test('every resume PDF linked from the resume page resolves to a real file in dist', () => {
+  const renderYaml = fs.readFileSync(path.join(root, 'render.yaml'), 'utf8');
+  assert.deepEqual(validateResumePdfLinks(read('resume/index.html'), dist, renderYaml), []);
 });
 
 test('resume.json carries dated work history and the canonical headline', () => {
-  const r = JSON.parse(read('assets/resumes/resume.json'));
-  assert.ok(Array.isArray(r.work) && r.work.length > 0, 'work history is not empty');
-  for (const w of r.work) assert.match(w.startDate || '', /^\d{4}(-\d{2})?$/, `${w.name} has a start date`);
-  assert.equal(r.basics.email, 'hello@jayptl.me');
-  assert.match(r.basics.label, /Software Engineer/);
-  const award = (r.awards || []).find((a) => /CHARUSAT-Odoo/.test(a.title || ''));
-  assert.ok(award, 'CHARUSAT-Odoo award is present');
-  assert.equal(award.date, '2025-03', 'Ai-Vestor award date is 2025-03');
+  assert.deepEqual(validateResumeJson(JSON.parse(read('assets/resumes/resume.json'))), []);
 });
 
 /* ------------------------ asset publish policy -------------------------- */
 
-function distWalk(dir, exts, out = []) {
-  for (const entry of fs.readdirSync(path.join(dist, dir), { withFileTypes: true })) {
+function walkFiles(baseDir, dir, exts, out = []) {
+  for (const entry of fs.readdirSync(path.join(baseDir, dir), { withFileTypes: true })) {
     const rel = dir ? path.join(dir, entry.name) : entry.name;
-    if (entry.isDirectory()) distWalk(rel, exts, out);
+    if (entry.isDirectory()) walkFiles(baseDir, rel, exts, out);
     else if (exts.some((ext) => rel.endsWith(ext))) out.push(rel);
   }
   return out;
+}
+
+export function validateAssetReferences(distDir, minFiles = 0) {
+  const files = walkFiles(distDir, '', ['.html', '.css', '.js', '.webmanifest']);
+  const missing = [];
+  if (files.length <= minFiles) {
+    missing.push(`expected more than ${minFiles} built files, got ${files.length}`);
+  }
+  for (const rel of files) {
+    const src = fs.readFileSync(path.join(distDir, rel), 'utf8');
+    for (const match of src.matchAll(/\/assets\/[A-Za-z0-9._/-]+/g)) {
+      const target = path.join(distDir, match[0].slice(1));
+      if (!fs.existsSync(target)) missing.push(`${rel} -> ${match[0]}`);
+    }
+  }
+  return missing;
+}
+
+export function validateAssetPublishPolicy(distDir, withheld, kept) {
+  const problems = [];
+  for (const rel of withheld) {
+    if (fs.existsSync(path.join(distDir, rel))) {
+      problems.push(`withheld asset shipped: ${rel}`);
+    }
+  }
+  for (const rel of kept) {
+    if (!fs.existsSync(path.join(distDir, rel))) {
+      problems.push(`required asset missing: ${rel}`);
+    }
+  }
+  return problems;
 }
 
 // The build only copies what scripts/asset-policy.js names, so this is the
 // check that makes the allow-list safe: a page referencing something the policy
 // withholds would 404 in production instead of failing here.
 test('every /assets/ reference in the built pages resolves to a shipped file', () => {
-  const files = distWalk('', ['.html', '.css', '.js', '.webmanifest']);
-  assert.ok(files.length > 40, 'expected the real built file set');
-  const missing = [];
-  for (const rel of files) {
-    const src = fs.readFileSync(path.join(dist, rel), 'utf8');
-    for (const match of src.matchAll(/\/assets\/[A-Za-z0-9._/-]+/g)) {
-      const target = path.join(dist, match[0].slice(1));
-      if (!fs.existsSync(target)) missing.push(`${rel} -> ${match[0]}`);
-    }
-  }
-  assert.deepEqual(missing, [], 'a reference to an unpublished asset would 404 live');
+  assert.deepEqual(
+    validateAssetReferences(dist, 40),
+    [],
+    'a reference to an unpublished asset would 404 live'
+  );
 });
 
 test('the build does not ship screenshots that no page links', () => {
@@ -485,20 +750,92 @@ test('the build does not ship screenshots that no page links', () => {
     'assets/case-studies/aviz-health/gallery/desktop-01.jpg',
     'assets/projects/thhiya/gallery/desktop-01.jpg',
     'assets/case-studies/swalook-crm/05-crm-billing-demo.webp',
-    'assets/icons/home.svg'
+    'assets/icons/home.svg',
   ];
-  for (const rel of withheld) {
-    assert.equal(fs.existsSync(path.join(dist, rel)), false, `${rel} is referenced by nothing and must not ship`);
-  }
   // And the imagery the pages do use still ships, so this is a policy and not
   // an accidental deletion.
-  for (const kept of [
+  const kept = [
     'assets/case-studies/aviz-health/hero.jpg',
     'assets/case-studies/aviz-health/cover-desktop.jpg',
     'assets/projects/thhiya/cover-phone.jpg',
     'assets/fonts/space-grotesk-400.woff2',
-    'assets/resumes/resume.json'
-  ]) {
-    assert.ok(fs.existsSync(path.join(dist, kept)), `${kept} is referenced and must ship`);
-  }
+    'assets/resumes/resume.json',
+  ];
+  assert.deepEqual(validateAssetPublishPolicy(dist, withheld, kept), []);
+});
+
+/* ------------------------- Negative controls ---------------------------- */
+
+test('artifacts, negative control: llms.txt and llms-full.txt validators catch malformed or broken links', () => {
+  assert.equal(validateLlmsFormat('plain text without heading').length, 4);
+  assert.deepEqual(validateLlmsFormat('# Incorrect host\n> A valid summary\n## Index'), ['brand name missing']);
+  assert.ok(
+    validateLlmsCoreResources('https://jayptl.me/api/health').some((p) => p.includes('must not link'))
+  );
+  assert.equal(validateLlmsCoreResources('empty').length, 4);
+
+  withTempDir('artifacts-llms-', (tmp) => {
+    const broken = '[Missing](/missing.md)';
+    assert.ok(validateLlmsLinks(broken, tmp, 1).some((p) => p.includes('dist/missing.md')));
+
+    fs.mkdirSync(path.join(tmp, 'pages'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'pages/about.md'), '# About Jay Patel\nBody text.');
+    assert.equal(validateLlmsFull('empty dump', tmp, ['pages/about.md']).length, 2);
+  });
+});
+
+test('artifacts, negative control: openapi.json and robots.txt validators catch missing specs and Disallow rules', () => {
+  assert.ok(validateOpenApiCore({ openapi: '2.0', info: { title: 'wrong', description: 'short' }, servers: [], paths: {} }).length >= 5);
+  assert.equal(validateOpenApiErrorContract({ components: { schemas: {}, responses: {} } }).length, 3);
+  assert.equal(validateOpenApiNegotiablePages({ paths: { '/': { get: { responses: { '200': { content: { 'text/html': {} } } } } } } }).length, 9);
+
+  assert.ok(validateRobotsAllowList('User-agent: *\nAllow: /').length >= AI_CRAWLERS.length);
+  assert.deepEqual(validateRobotsNoDisallow('User-agent: *\nDisallow: /private'), ['Disallow: /private']);
+});
+
+test('artifacts, negative control: markdown, HTML no-JS, and JSON-LD validators catch broken markup', () => {
+  assert.equal(validateMarkdownCompanion('short text', '/test').length, 3);
+  assert.equal(validateHomepageNoJs('<div>short</div>').length, 2);
+  assert.deepEqual(validateHomepageJsonLd('<html></html>'), ['JSON-LD missing']);
+  assert.ok(validateHomepageJsonLd('<script type="application/ld+json">{bad json}</script>')[0].includes('invalid JSON-LD'));
+  assert.equal(validatePageAlternateAndJsonLd('<html></html>', '/about.md').length, 2);
+});
+
+test('artifacts, negative control: entity-graph and wave 2 metadata validators catch drift', () => {
+  assert.equal(validateEntityRelMe('<head><link rel="me" href="https://github.com/jayptl-me"></head>').length, 1);
+  assert.equal(validatePersonAlternateName({ alternateName: ['wrong'] }).length, 1);
+  assert.ok(validatePersonJobTitle({ jobTitle: ['AI Developer'] }).some((p) => p.includes('AI Developer')));
+  assert.equal(validateLlmsExternalProfiles('[GitHub](https://github.com/jayptl-me)').length, 1);
+  assert.equal(validateTwitterCreatorTags('<meta name="twitter:site" content="@wrong">').length, 4);
+  assert.equal(validateContactElsewhereX('<ul class="links-row"></ul>').length, 1);
+  assert.equal(validateManifest({ name: 'Wrong', short_name: 'Wrong', description: 'Wrong' }).length, 3);
+  assert.equal(validatePageTitleBrand('<title>Untitled</title>').length, 1);
+});
+
+test('artifacts, negative control: clean URL routes, resume artifacts, and asset policy catch missing or leaked files', () => {
+  withTempDir('artifacts-policy-', (tmp) => {
+    fs.mkdirSync(path.join(tmp, 'about'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'about/index.html'), '<html>no doctype</html>');
+    assert.equal(validateStaticRoutes(tmp, ['about/index.html', 'missing/index.html']).length, 2);
+    assert.equal(validateCleanMarkdownCompanions(tmp, ['missing.md']).length, 1);
+
+    // Bad resume PDF (not %PDF-) and missing render.yaml rewrite.
+    fs.mkdirSync(path.join(tmp, 'assets/resumes'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'assets/resumes/bad.pdf'), 'not a pdf');
+    const resumeHtml = '<a href="/assets/resumes/bad.pdf">Bad</a>';
+    const pdfProblems = validateResumePdfLinks(resumeHtml, tmp, '', 1);
+    assert.ok(pdfProblems.some((p) => p.includes('not a valid PDF')));
+    assert.ok(pdfProblems.some((p) => p.includes('render.yaml')));
+
+    assert.ok(validateResumeJson({ work: [{ name: 'Co', startDate: 'soon' }], basics: { email: 'x@y.z', label: 'Dev' }, awards: [] }).length >= 4);
+
+    // Broken /assets/ reference and leaked withheld asset.
+    fs.writeFileSync(path.join(tmp, 'index.html'), '<img src="/assets/missing.png">');
+    assert.deepEqual(validateAssetReferences(tmp, 0), ['index.html -> /assets/missing.png']);
+
+    fs.mkdirSync(path.join(tmp, 'assets/secret'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'assets/secret/leak.png'), 'leak');
+    const policyProblems = validateAssetPublishPolicy(tmp, ['assets/secret/leak.png'], ['assets/required.png']);
+    assert.equal(policyProblems.length, 2);
+  });
 });

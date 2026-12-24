@@ -63,14 +63,192 @@ const NAVBAR_OWNED = new Set(['css/components/navbar.css']);
 // The navbar's own copy-icon rule lives in talk-chip.css (max-width: 860px).
 const NAVBAR_RULES = { 'css/components/talk-chip.css': 1 };
 
-function offTier(css) {
+function isOnTierRange(op, value, unit) {
+  if (unit !== 'px') return false;
+  // The existing tier policy allows cumulative upper and lower bounds:
+  // max-width:1023.98px, for example, intentionally covers phone + tablet.
+  // Level 4's exclusive '< 1024px' is the native upper cut at that same tier
+  // boundary; do not reject it just because it spans more than one tier.
+  // Inclusive upper bounds use the declared legacy max edges, and a strict
+  // lower bound ('> 1024px') wrongly excludes the tier's first pixel.
+  if (op === '>=' || op === '<') return TIER_EDGES.has(`min:${Number(value)}`);
+  if (op === '<=') return TIER_EDGES.has(`max:${Number(value)}`);
+  return false;
+}
+
+export function offTier(css) {
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, '');
   let n = 0;
-  for (const m of css.matchAll(/@media[^{]*\{/g)) {
-    for (const [, kind, value, unit] of m[0].matchAll(/(min|max)-width:\s*([0-9.]+)(px|em|rem)/g)) {
+  for (const m of clean.matchAll(/@media[^{]*\{/g)) {
+    const header = m[0];
+    for (const [, kind, value, unit] of header.matchAll(/(min|max)-width:\s*([0-9.]+)(px|em|rem)/g)) {
       if (unit !== 'px' || !TIER_EDGES.has(`${kind}:${value}`)) n++;
+    }
+    for (const [, op, value, unit] of header.matchAll(/\bwidth\s*(<=?|>=?)\s*([0-9.]+)(px|em|rem)/g)) {
+      if (!isOnTierRange(op, value, unit)) n++;
+    }
+    for (const [, value, unit, rawOp] of header.matchAll(/([0-9.]+)(px|em|rem)\s*(<=?|>=?)\s*width\b/g)) {
+      const flipped = { '<': '>', '<=': '>=', '>': '<', '>=': '<=' }[rawOp];
+      if (!isOnTierRange(flipped, value, unit)) n++;
     }
   }
   return n;
+}
+
+export function findRetiredBtnClasses(html) {
+  const classes = [...html.matchAll(/class=["']([^"']*)["']/g)].flatMap((m) => m[1].split(/\s+/));
+  return classes.filter((c) => /^btn(-(primary|secondary|outline|ghost|glass|sm|lg|block))?$/.test(c));
+}
+
+export function findNonPillTalkChips(html) {
+  const bad = [];
+  for (const m of html.matchAll(/class=["'](talk-chip-(?:book|copy)[^"']*)["']/g)) {
+    if (!/\bpill-btn\b/.test(m[1]) || !/\bpill-btn--(filled|outline)\b/.test(m[1])) {
+      bad.push(m[1]);
+    }
+  }
+  return bad;
+}
+
+export function hasRetiredBtnSelectors(css) {
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  return /(^|[\s,}])\.btn(-primary|-secondary|-outline|-ghost|-glass)?\s*[,{:]/m.test(clean);
+}
+
+export function validatePillButtonHeights(css) {
+  const problems = [];
+  if (!/\.pill-btn \{[^}]*--pill-h: 48px/.test(css)) problems.push('missing base --pill-h: 48px');
+  if (!/@media \(min-width: 600px\) \{\s*\.pill-btn \{\s*--pill-h: 44px/.test(css)) problems.push('missing 600px --pill-h: 44px');
+  if (!/@media \(min-width: 1024px\) \{\s*\.pill-btn \{\s*--pill-h: 40px/.test(css)) problems.push('missing 1024px --pill-h: 40px');
+  return problems;
+}
+
+export function hasPlaceholderHashLink(html) {
+  return /href=(["'])#\1/.test(html);
+}
+
+export function findTypedArrowLinks(html) {
+  const hits = [];
+  for (const m of html.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/g)) {
+    if (/[→↗←]/.test(m[1])) hits.push(m[1].trim().slice(0, 60));
+  }
+  return hits;
+}
+
+export function validateOutsideLinkArrows(css) {
+  const problems = [];
+  if (!/a\[href\^="http"\]:not\(\[href\*="jayptl\.me"\]\):not\(:has\(\.arrow\)\)::after \{[^}]*mask:/.test(css)) {
+    problems.push('missing drawn line arrow mask on external links');
+  }
+  if (!/\.glass-nav a\[href\^="http"\][^{]*::after \{[^}]*content: " ↗"/.test(css)) {
+    problems.push('missing navbar external arrow');
+  }
+  return problems;
+}
+
+export function hasForcedSvgHeightReset(css) {
+  for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    if (/height:\s*auto\s*!important/.test(m[2])) {
+      const selectors = m[1].replace(/\/\*[\s\S]*?\*\//g, '').split(',').map((s) => s.trim());
+      if (selectors.includes('svg')) return true;
+    }
+  }
+  return false;
+}
+
+export function validateHiddenAttributeReset(css) {
+  return /\[hidden\] \{\s*display: none !important;/.test(css);
+}
+
+export function validateSectionHeadingDoodleHeight(css) {
+  return /\.section-head \.doodle \{[^}]*height: 0\.42em/.test(css);
+}
+
+export function validateStepperDots(rawCss) {
+  const css = rawCss.replace(/\/\*[\s\S]*?\*\//g, '');
+  const problems = [];
+  const baseGapMatch = css.match(/(?:^|\n)\.stepper-dots\s*\{[^}]*gap:\s*(\d+)px/);
+  if (!baseGapMatch) return ['base .stepper-dots rule must define a pixel gap'];
+  const gap = Number(baseGapMatch[1]);
+  if (gap < 16) problems.push(`expected .stepper-dots base gap >= 16px for 24px pitch, got ${gap}px`);
+
+  const baseDotMatch = css.match(/(?:^|\n)\.stepper-dot\s*\{([^}]*)\}/);
+  if (!baseDotMatch) return [...problems, 'base .stepper-dot rule must exist'];
+  const dotSizeMatch = baseDotMatch[1].match(/width:\s*(\d+)px[\s\S]*height:\s*(\d+)px/);
+  const borderMatch = baseDotMatch[1].match(/border:\s*(\d+)px/);
+  if (!dotSizeMatch || !borderMatch) return [...problems, '.stepper-dot must define pixel width, height, and border'];
+  const dotWidth = Number(dotSizeMatch[1]);
+  const dotHeight = Number(dotSizeMatch[2]);
+  const borderWidth = Number(borderMatch[1]);
+  const paddingBoxW = dotWidth - 2 * borderWidth;
+  const paddingBoxH = dotHeight - 2 * borderWidth;
+
+  const baseAfterMatch = css.match(/(?:^|\n)\.stepper-dot::after\s*\{[^}]*inset:\s*(-?\d+)px(?:\s+(-?\d+)px)?/);
+  if (!baseAfterMatch) {
+    problems.push('base .stepper-dot::after must define pixel inset');
+  } else {
+    const baseInsetY = Number(baseAfterMatch[1]);
+    const baseInsetX = Number(baseAfterMatch[2] ?? baseAfterMatch[1]);
+    const baseHitW = paddingBoxW - 2 * baseInsetX;
+    const baseHitH = paddingBoxH - 2 * baseInsetY;
+    const baseBorderOutsetX = -baseInsetX - borderWidth;
+    if (baseHitW < 24 || baseHitH < 24) {
+      problems.push(`base hit area must be >= 24x24px, got ${baseHitW}x${baseHitH}px`);
+    }
+    if (baseBorderOutsetX * 2 > gap) {
+      problems.push(`base ::after horizontal outset (${baseBorderOutsetX}px each side) overlaps across ${gap}px gap`);
+    }
+  }
+
+  const phoneMediaMatch = css.match(/@media\s*\(max-width:\s*599\.98px\)\s*\{([\s\S]*?)\n\}/);
+  if (!phoneMediaMatch) {
+    problems.push('phone media query for .stepper-dot::after must exist');
+  } else {
+    if (/\.stepper-dots\s*\{/.test(phoneMediaMatch[1])) {
+      problems.push('phone media query should not duplicate base .stepper-dots gap');
+    }
+    const phoneAfterMatch = phoneMediaMatch[1].match(/\.stepper-dot::after\s*\{[^}]*inset:\s*(-?\d+)px\s+(-?\d+)px/);
+    if (!phoneAfterMatch) {
+      problems.push('phone .stepper-dot::after must define vertical and horizontal insets');
+    } else {
+      const phoneInsetY = Number(phoneAfterMatch[1]);
+      const phoneInsetX = Number(phoneAfterMatch[2]);
+      const phoneHitW = paddingBoxW - 2 * phoneInsetX;
+      const phoneHitH = paddingBoxH - 2 * phoneInsetY;
+      const phoneBorderOutsetX = -phoneInsetX - borderWidth;
+      if (phoneHitW !== 24) problems.push(`phone hit area width must be 24px, got ${phoneHitW}px`);
+      if (phoneHitH !== 44) problems.push(`phone hit area height must be 44px, got ${phoneHitH}px`);
+      if (phoneBorderOutsetX * 2 > gap) {
+        problems.push(`phone ::after horizontal outset (${phoneBorderOutsetX}px each side) overlaps across ${gap}px gap`);
+      }
+    }
+  }
+  return problems;
+}
+
+export function validateDisabledPillTokens(rawCss) {
+  const css = rawCss.replace(/\/\*[\s\S]*?\*\//g, '');
+  const problems = [];
+  const match = css.match(/\.pill-btn:disabled,\s*\.pill-btn\[aria-disabled="true"\]\s*\{([^}]*)\}/);
+  if (!match) return ['missing disabled pill rule in css/components/buttons.css'];
+  const body = match[1];
+  const opMatch = body.match(/opacity\s*:\s*([0-9.]+)/);
+  if (opMatch && Number(opMatch[1]) < 1) {
+    problems.push(`.pill-btn:disabled must not use sub-1 opacity, got ${opMatch[1]}`);
+  }
+  if (!/background\s*:\s*var\(--theme-surface-secondary\)/.test(body)) {
+    problems.push('.pill-btn:disabled must use var(--theme-surface-secondary)');
+  }
+  if (!/color\s*:\s*var\(--sf-text-dim\)/.test(body)) {
+    problems.push('.pill-btn:disabled must use var(--sf-text-dim)');
+  }
+  if (!/border-color\s*:\s*var\(--theme-border-strong\)/.test(body)) {
+    problems.push('.pill-btn:disabled must use var(--theme-border-strong)');
+  }
+  if (!/\.pill-btn\.pill-btn--quiet:disabled,\s*\.pill-btn\.pill-btn--quiet\[aria-disabled="true"\]\s*\{[^}]*background\s*:\s*transparent[^}]*border-color\s*:\s*transparent/.test(css)) {
+    problems.push('.pill-btn--quiet:disabled must keep background and border transparent');
+  }
+  return problems;
 }
 
 test('tiers: stylesheets use only the four screen tiers, legacy counts only go down', () => {
@@ -97,137 +275,141 @@ test('tiers: the ratchet list has no stale entries', () => {
 
 test('buttons: no page uses the retired .btn family', () => {
   for (const page of PAGES) {
-    const html = src(page);
-    const classes = [...html.matchAll(/class="([^"]*)"/g)].flatMap((m) => m[1].split(/\s+/));
-    const retired = classes.filter((c) => /^btn(-(primary|secondary|outline|ghost|glass|sm|lg|block))?$/.test(c));
+    const retired = findRetiredBtnClasses(src(page));
     assert.deepEqual(retired, [], `${page} still uses ${retired.join(', ')}`);
   }
 });
 
 test('buttons: every page talk chip is built from the pill family', () => {
   for (const page of PAGES) {
-    const html = src(page);
-    for (const m of html.matchAll(/class="(talk-chip-(?:book|copy)[^"]*)"/g)) {
-      assert.match(m[1], /\bpill-btn\b/, `${page}: ${m[1]}`);
-      assert.match(m[1], /\bpill-btn--(filled|outline)\b/, `${page}: ${m[1]}`);
-    }
+    const bad = findNonPillTalkChips(src(page));
+    assert.deepEqual(bad, [], `${page}: ${bad.join(', ')}`);
   }
 });
 
 test('buttons: no stylesheet defines the retired .btn selectors any more', () => {
   for (const file of walk('css', '.css')) {
-    const css = src(file).replace(/\/\*[\s\S]*?\*\//g, '');
-    assert.ok(!/(^|[\s,}])\.btn(-primary|-secondary|-outline|-ghost|-glass)?\s*[,{:]/m.test(css), `${file} still styles .btn`);
+    assert.equal(hasRetiredBtnSelectors(src(file)), false, `${file} still styles .btn`);
   }
 });
 
 test('buttons: heights step 48 / 44 / 40 across the tiers', () => {
-  const css = src('css/components/buttons.css');
-  assert.match(css, /\.pill-btn \{[^}]*--pill-h: 48px/);
-  assert.match(css, /@media \(min-width: 600px\) \{\s*\.pill-btn \{\s*--pill-h: 44px/);
-  assert.match(css, /@media \(min-width: 1024px\) \{\s*\.pill-btn \{\s*--pill-h: 40px/);
+  assert.deepEqual(validatePillButtonHeights(src('css/components/buttons.css')), []);
 });
 
 /* ---- Arrows and SVG sizing ---------------------------------------------- */
 
 test('links: no page ships a placeholder link to "#"', () => {
   for (const page of PAGES) {
-    assert.ok(!/href="#"/.test(src(page)), `${page} has a link to "#" that goes nowhere`);
+    assert.equal(hasPlaceholderHashLink(src(page)), false, `${page} has a link to "#" that goes nowhere`);
   }
 });
 
 test('arrows: no link carries a typed arrow character', () => {
   for (const page of PAGES) {
-    const html = src(page);
-    for (const m of html.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/g)) {
-      assert.ok(!/[→↗←]/.test(m[1]), `${page}: typed arrow in link "${m[1].trim().slice(0, 60)}"`);
-    }
+    const hits = findTypedArrowLinks(src(page));
+    assert.deepEqual(hits, [], `${page}: typed arrow in link "${hits[0]}"`);
   }
 });
 
 test('arrows: outside links draw the line arrow, the navbar keeps its own', () => {
-  const css = src('css/base/typography.css');
-  assert.match(css, /a\[href\^="http"\]:not\(\[href\*="jayptl\.me"\]\):not\(:has\(\.arrow\)\)::after \{[^}]*mask:/);
-  assert.match(css, /\.glass-nav a\[href\^="http"\][^{]*::after \{[^}]*content: " ↗"/);
+  assert.deepEqual(validateOutsideLinkArrows(src('css/base/typography.css')), []);
 });
 
 test('svg sizing: the reset never forces inline SVG heights again', () => {
-  const css = src('css/base/reset.css');
-  for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
-    if (/height:\s*auto\s*!important/.test(m[2])) {
-      const selectors = m[1].replace(/\/\*[\s\S]*?\*\//g, '').split(',').map((s) => s.trim());
-      assert.ok(!selectors.includes('svg'), 'svg is back in the forced height rule');
-    }
-  }
+  assert.equal(hasForcedSvgHeightReset(src('css/base/reset.css')), false, 'svg is back in the forced height rule');
 });
 
 test('hidden: the reset makes the hidden attribute beat any component display', () => {
-  assert.match(src('css/base/reset.css'), /\[hidden\] \{\s*display: none !important;/);
+  assert.equal(validateHiddenAttributeReset(src('css/base/reset.css')), true);
 });
 
 test('svg sizing: section heading doodles have a real height', () => {
-  const css = src('css/components/section-heading.css');
-  assert.match(css, /\.section-head \.doodle \{[^}]*height: 0\.42em/);
+  assert.equal(validateSectionHeadingDoodleHeight(src('css/components/section-heading.css')), true);
 });
 
 test('stepper dots: 24px pitch and non-overlapping 24px (44px on phones) hit areas', () => {
-  const css = src('css/components/scroll-reveal.css').replace(/\/\*[\s\S]*?\*\//g, '');
-  const baseGapMatch = css.match(/(?:^|\n)\.stepper-dots\s*\{[^}]*gap:\s*(\d+)px/);
-  assert.ok(baseGapMatch, 'base .stepper-dots rule must define a pixel gap');
-  const gap = Number(baseGapMatch[1]);
-  assert.ok(gap >= 16, `expected .stepper-dots base gap >= 16px for 24px pitch, got ${gap}px`);
-
-  const baseDotMatch = css.match(/(?:^|\n)\.stepper-dot\s*\{([^}]*)\}/);
-  assert.ok(baseDotMatch, 'base .stepper-dot rule must exist');
-  const dotSizeMatch = baseDotMatch[1].match(/width:\s*(\d+)px[\s\S]*height:\s*(\d+)px/);
-  const borderMatch = baseDotMatch[1].match(/border:\s*(\d+)px/);
-  assert.ok(dotSizeMatch && borderMatch, '.stepper-dot must define pixel width, height, and border');
-  const dotWidth = Number(dotSizeMatch[1]);
-  const dotHeight = Number(dotSizeMatch[2]);
-  const borderWidth = Number(borderMatch[1]);
-  const paddingBoxW = dotWidth - 2 * borderWidth;
-  const paddingBoxH = dotHeight - 2 * borderWidth;
-
-  const baseAfterMatch = css.match(/(?:^|\n)\.stepper-dot::after\s*\{[^}]*inset:\s*(-?\d+)px(?:\s+(-?\d+)px)?/);
-  assert.ok(baseAfterMatch, 'base .stepper-dot::after must define pixel inset');
-  const baseInsetY = Number(baseAfterMatch[1]);
-  const baseInsetX = Number(baseAfterMatch[2] ?? baseAfterMatch[1]);
-  const baseHitW = paddingBoxW - 2 * baseInsetX;
-  const baseHitH = paddingBoxH - 2 * baseInsetY;
-  const baseBorderOutsetX = -baseInsetX - borderWidth;
-  assert.ok(baseHitW >= 24 && baseHitH >= 24, `base hit area must be >= 24x24px, got ${baseHitW}x${baseHitH}px`);
-  assert.ok(baseBorderOutsetX * 2 <= gap, `base ::after horizontal outset (${baseBorderOutsetX}px each side) overlaps across ${gap}px gap`);
-
-  const phoneMediaMatch = css.match(/@media\s*\(max-width:\s*599\.98px\)\s*\{([\s\S]*?)\n\}/);
-  assert.ok(phoneMediaMatch, 'phone media query for .stepper-dot::after must exist');
-  assert.ok(!/\.stepper-dots\s*\{/.test(phoneMediaMatch[1]), 'phone media query should not duplicate base .stepper-dots gap');
-  const phoneAfterMatch = phoneMediaMatch[1].match(/\.stepper-dot::after\s*\{[^}]*inset:\s*(-?\d+)px\s+(-?\d+)px/);
-  assert.ok(phoneAfterMatch, 'phone .stepper-dot::after must define vertical and horizontal insets');
-  const phoneInsetY = Number(phoneAfterMatch[1]);
-  const phoneInsetX = Number(phoneAfterMatch[2]);
-  const phoneHitW = paddingBoxW - 2 * phoneInsetX;
-  const phoneHitH = paddingBoxH - 2 * phoneInsetY;
-  const phoneBorderOutsetX = -phoneInsetX - borderWidth;
-  assert.equal(phoneHitW, 24, `phone hit area width must be 24px, got ${phoneHitW}px`);
-  assert.equal(phoneHitH, 44, `phone hit area height must be 44px, got ${phoneHitH}px`);
-  assert.ok(phoneBorderOutsetX * 2 <= gap, `phone ::after horizontal outset (${phoneBorderOutsetX}px each side) overlaps across ${gap}px gap`);
+  assert.deepEqual(validateStepperDots(src('css/components/scroll-reveal.css')), []);
 });
 
 test('buttons: disabled pills use semantic surface tokens at full opacity', () => {
-  const css = src('css/components/buttons.css').replace(/\/\*[\s\S]*?\*\//g, '');
-  const match = css.match(/\.pill-btn:disabled,\s*\.pill-btn\[aria-disabled="true"\]\s*\{([^}]*)\}/);
-  assert.ok(match, 'missing disabled pill rule in css/components/buttons.css');
-  const body = match[1];
-  const opMatch = body.match(/opacity\s*:\s*([0-9.]+)/);
-  assert.ok(!opMatch || Number(opMatch[1]) >= 1, `.pill-btn:disabled must not use sub-1 opacity, got ${opMatch?.[1]}`);
-  assert.match(body, /background\s*:\s*var\(--theme-surface-secondary\)/, '.pill-btn:disabled must use var(--theme-surface-secondary)');
-  assert.match(body, /color\s*:\s*var\(--sf-text-dim\)/, '.pill-btn:disabled must use var(--sf-text-dim)');
-  assert.match(body, /border-color\s*:\s*var\(--theme-border-strong\)/, '.pill-btn:disabled must use var(--theme-border-strong)');
-  assert.match(
-    css,
-    /\.pill-btn\.pill-btn--quiet:disabled,\s*\.pill-btn\.pill-btn--quiet\[aria-disabled="true"\]\s*\{[^}]*background\s*:\s*transparent[^}]*border-color\s*:\s*transparent/,
-    '.pill-btn--quiet:disabled must keep background and border transparent'
-  );
+  assert.deepEqual(validateDisabledPillTokens(src('css/components/buttons.css')), []);
+});
+
+/* ---- Negative controls for static CSS and HTML guards ------------------- */
+
+test('ui-system, negative control: offTier catches Level 4 range queries and off-tier min/max queries', () => {
+  assert.equal(offTier('@media (width < 768px) { .a { display: none; } }'), 1);
+  assert.equal(offTier('@media (width >= 900px) { .a { display: block; } }'), 1);
+  assert.equal(offTier('@media (600px <= width < 900px) { .a { display: grid; } }'), 1);
+  assert.equal(offTier('@media (max-width: 768px) { .a { display: none; } }'), 1);
+  assert.equal(offTier('@media (min-width: 40rem) { .a { display: none; } }'), 1);
+  assert.equal(offTier('@media (min-width: 600px) { .a { display: flex; } }'), 0);
+  assert.equal(offTier('@media (max-width: 1023.98px) { .a { display: flex; } }'), 0);
+
+  // Direct and reversed native ranges at every canonical edge, including
+  // cumulative upper bounds. A window of several tiers is already allowed.
+  for (const edge of [600, 1024, 1440]) {
+    for (const q of [`width < ${edge}px`, `${edge}px > width`, `width >= ${edge}px`, `${edge}px <= width`]) {
+      assert.equal(offTier(`@media (${q}) { .a { display: flex; } }`), 0, q);
+    }
+    for (const q of [`width > ${edge}px`, `${edge}px < width`, `width <= ${edge}px`, `${edge}px >= width`]) {
+      assert.equal(offTier(`@media (${q}) { .a { display: flex; } }`), 1, q);
+    }
+  }
+  assert.equal(offTier('@media (600px <= width < 1024px) { .a { display: flex; } }'), 0);
+  assert.equal(offTier('@media (600px <= width < 1440px) { .a { display: flex; } }'), 0);
+  assert.equal(offTier('@media (width < 1024.0px) { .a { display: flex; } }'), 0);
+});
+
+test('ui-system, negative control: retired .btn classes/selectors and non-pill talk chips are caught', () => {
+  assert.deepEqual(findRetiredBtnClasses('<a class="btn btn-primary">Go</a>'), ['btn', 'btn-primary']);
+  assert.equal(hasRetiredBtnSelectors('.btn-primary:hover { opacity: 0.9; }'), true);
+  assert.equal(hasRetiredBtnSelectors('.pill-btn { height: 48px; }'), false);
+  assert.deepEqual(findNonPillTalkChips('<a class="talk-chip-book">Book</a>'), ['talk-chip-book']);
+  assert.deepEqual(findNonPillTalkChips('<a class="talk-chip-book pill-btn pill-btn--filled">Book</a>'), []);
+  assert.ok(validatePillButtonHeights('.pill-btn { --pill-h: 48px; }').length === 2);
+});
+
+test('ui-system, negative control: placeholder links (single and double quotes), typed arrows, and SVG resets are caught', () => {
+  assert.equal(hasPlaceholderHashLink('<a href="#">Nowhere</a>'), true);
+  assert.equal(hasPlaceholderHashLink("<a href='#'>Nowhere</a>"), true);
+  assert.equal(hasPlaceholderHashLink('<a href="#work">Work</a>'), false);
+
+  assert.deepEqual(findTypedArrowLinks('<a href="/about">About →</a>'), ['About →']);
+  assert.deepEqual(findTypedArrowLinks('<a href="/about">About</a>'), []);
+  assert.equal(validateOutsideLinkArrows('a { color: inherit; }').length, 2);
+
+  assert.equal(hasForcedSvgHeightReset('img, svg { max-width: 100%; height: auto !important; }'), true);
+  assert.equal(hasForcedSvgHeightReset('img { max-width: 100%; height: auto !important; }'), false);
+  assert.equal(validateHiddenAttributeReset('[hidden] { display: none; }'), false);
+  assert.equal(validateSectionHeadingDoodleHeight('.section-head .doodle { height: auto; }'), false);
+});
+
+test('ui-system, negative control: overlapping stepper dots and sub-1 disabled pill opacity are caught', () => {
+  const overlappingStepper = `
+.stepper-dots { gap: 8px; }
+.stepper-dot { width: 8px; height: 8px; border: 1px solid currentColor; }
+.stepper-dot::after { inset: -12px; }
+@media (max-width: 599.98px) {
+  .stepper-dot::after { inset: -19px -12px; }
+}
+`;
+  const stepperProblems = validateStepperDots(overlappingStepper);
+  assert.ok(stepperProblems.some((p) => p.includes('gap >= 16px')));
+  assert.ok(stepperProblems.some((p) => p.includes('overlaps across 8px gap')));
+
+  const badDisabled = `
+    .pill-btn:disabled, .pill-btn[aria-disabled="true"] {
+      opacity: 0.45;
+      background: var(--theme-surface-secondary);
+      color: var(--sf-text-dim);
+      border-color: var(--theme-border-strong);
+    }
+  `;
+  const disabledProblems = validateDisabledPillTokens(badDisabled);
+  assert.ok(disabledProblems.some((p) => p.includes('sub-1 opacity')));
+  assert.ok(disabledProblems.some((p) => p.includes('--quiet:disabled')));
 });
 
 /* ---- Ink Status and press states (happy-dom) --------------------------- */

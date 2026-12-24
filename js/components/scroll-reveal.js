@@ -70,6 +70,10 @@ class ScrollRevealComponent {
         this._scrollTriggerHandler = null; // reference for cleanup
         this._scrollTriggerResizeHandler = null; // reference for cleanup
         this._hashHandler = null; // reference for cleanup
+        this._scrollTriggerRaf = null;
+        this._scrollDirectionTimer = null;
+        this._stepperFadeRaf = null;
+        this._hideTimers = new Map();
 
         this.init();
     }
@@ -214,8 +218,6 @@ class ScrollRevealComponent {
         // Track scroll direction and momentum
         let lastScrollY = window.scrollY;
         let scrollDirection = 0;
-        let isScrolling = false;
-        let rafId = null;
 
         // Cache viewport height to avoid layout thrashing
         let viewportHeight = window.innerHeight;
@@ -225,6 +227,7 @@ class ScrollRevealComponent {
         window.addEventListener('resize', this._scrollTriggerResizeHandler, { passive: true });
 
         const onScroll = () => {
+            if (!this.container) return;
             const currentScrollY = window.scrollY;
 
             // Track if user has scrolled away from hero into the document
@@ -244,18 +247,19 @@ class ScrollRevealComponent {
             }
 
             // Clear scrolling flag
-            clearTimeout(isScrolling);
-            isScrolling = setTimeout(() => {
+            clearTimeout(this._scrollDirectionTimer);
+            this._scrollDirectionTimer = setTimeout(() => {
+                this._scrollDirectionTimer = null;
                 scrollDirection = 0;
             }, 150);
         };
 
         // Throttled scroll listener using requestAnimationFrame
         const scrollTriggerHandler = () => {
-            if (rafId) return;
-            rafId = requestAnimationFrame(() => {
-                onScroll();
-                rafId = null;
+            if (!this.container || this._scrollTriggerRaf !== null) return;
+            this._scrollTriggerRaf = requestAnimationFrame(() => {
+                this._scrollTriggerRaf = null;
+                if (this.container) onScroll();
             });
         };
 
@@ -269,7 +273,7 @@ class ScrollRevealComponent {
     // Check if we should transition back to scroll reveal when scrolling up
     checkScrollUpTransition(scrollDirection, cachedViewportHeight) {
         // Only check if overlay is released and user is scrolling up
-        if (!this.container.classList.contains('released') || scrollDirection >= 0) {
+        if (!this.container || !this.container.classList.contains('released') || scrollDirection >= 0) {
             return;
         }
 
@@ -424,14 +428,19 @@ class ScrollRevealComponent {
 
     showStepper(fade = false) {
         const el = this.stepperWrapper || this.stepper;
-        if (!el) return;
+        if (!el || !this.container) return;
+        if (this._stepperFadeRaf !== null) cancelAnimationFrame(this._stepperFadeRaf);
+        this._stepperFadeRaf = null;
         el.style.display = '';
         if (fade) {
             el.style.opacity = '0';
             el.style.transition = 'opacity 350ms var(--ease-out) 200ms';
-            requestAnimationFrame(() => {
+            const frame = requestAnimationFrame(() => {
+                if (!this.container || this._stepperFadeRaf !== frame) return;
+                this._stepperFadeRaf = null;
                 el.style.opacity = '1';
             });
+            this._stepperFadeRaf = frame;
         } else {
             el.style.opacity = '1';
             el.style.transition = '';
@@ -441,6 +450,8 @@ class ScrollRevealComponent {
     hideStepper() {
         const el = this.stepperWrapper || this.stepper;
         if (!el) return;
+        if (this._stepperFadeRaf !== null) cancelAnimationFrame(this._stepperFadeRaf);
+        this._stepperFadeRaf = null;
         el.style.display = 'none';
     }
 
@@ -837,8 +848,11 @@ class ScrollRevealComponent {
         // The preloader holds the page (D-81): the stepper must not move under it.
         if (document.documentElement.classList.contains('pl-on')) return;
         if (!this.container) return;
+        // Only claim actual hero step commands, never other handlers' or browser shortcuts.
+        if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.isComposing ||
+            !['ArrowUp', 'ArrowDown', ' ', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key)) return;
 
-        // Do not hijack keys while typing in form controls or interacting with open dialogs
+        // Preserve native controls (including stepper buttons), editing and dialog interaction.
         const target = e.target;
         const el = target && target.nodeType === 1 ? target : target?.parentElement;
         if (el && el.nodeType === 1) {
@@ -849,7 +863,7 @@ class ScrollRevealComponent {
                 tag === 'SELECT' ||
                 el.isContentEditable ||
                 (typeof el.closest === 'function' &&
-                    el.closest('[contenteditable=""], [contenteditable="true"], [role="dialog"], [aria-modal="true"], dialog[open]'))
+                    el.closest('input, textarea, select, button, a[href], summary, audio[controls], video[controls], [contenteditable]:not([contenteditable="false"]), [role="dialog"], [aria-modal="true"], dialog[open], [role="button"], [role="link"], [role="checkbox"], [role="combobox"], [role="listbox"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="radio"], [role="slider"], [role="spinbutton"], [role="switch"], [role="tab"], [role="treeitem"]'))
             ) {
                 return;
             }
@@ -1167,6 +1181,10 @@ class ScrollRevealComponent {
         // paths hide-then-reveal in the same tick, and the deferred hide
         // must not stomp the fresh reveal 300-400ms later.
         item._hideSeq = (item._hideSeq || 0) + 1;
+        if (this._hideTimers.has(item)) {
+            clearTimeout(this._hideTimers.get(item));
+            this._hideTimers.delete(item);
+        }
 
         // Hide all other items first
         this.items.forEach(otherItem => {
@@ -1200,7 +1218,8 @@ class ScrollRevealComponent {
     }
 
     hideItem(item) {
-        if (!item.classList.contains('revealed')) return;
+        if (!this.container || !item.classList.contains('revealed')) return;
+        if (this._hideTimers.has(item)) clearTimeout(this._hideTimers.get(item));
 
         // Sequence-guard the deferred cleanup below: if the item is
         // re-revealed before the timer fires, the stale timeout bails
@@ -1218,7 +1237,9 @@ class ScrollRevealComponent {
         item.style.opacity = '0';
         item.style.pointerEvents = 'none';
 
-        setTimeout(() => {
+        const timer = setTimeout(() => {
+            if (!this.container || this._hideTimers.get(item) !== timer) return;
+            this._hideTimers.delete(item);
             if (item._hideSeq !== hideSeq) return; // re-revealed since: keep it
             item.classList.remove('revealed', 'active');
 
@@ -1228,6 +1249,7 @@ class ScrollRevealComponent {
             item.style.opacity = '0';
             item.style.transition = '';
         }, this.isMobile ? 300 : 400);
+        this._hideTimers.set(item, timer);
     }
 
 
@@ -1354,6 +1376,16 @@ class ScrollRevealComponent {
             this.unlockBodyScroll();
         }
         this._releasing = false;
+
+        // Clear all owned frame/timer work before dropping the DOM references.
+        if (this._scrollTriggerRaf !== null) cancelAnimationFrame(this._scrollTriggerRaf);
+        this._scrollTriggerRaf = null;
+        clearTimeout(this._scrollDirectionTimer);
+        this._scrollDirectionTimer = null;
+        if (this._stepperFadeRaf !== null) cancelAnimationFrame(this._stepperFadeRaf);
+        this._stepperFadeRaf = null;
+        this._hideTimers.forEach(timer => clearTimeout(timer));
+        this._hideTimers.clear();
 
         // Clear timers
         if (this.debounceTimer) {

@@ -915,7 +915,11 @@ test('gel, negative control: a lighter body under the label fails the contrast g
   const dim = { ...vars(recipe(CSS, 'dark-clear')[0], 'dark'), '--g-ink': '#1a3a40' };
   assert.ok(labelContrast(dim, BLACK) < 4.5, 'a dim ink on dark glass is caught');
   const { '--g-body-tab': _tab, ...noTab } = v;
-  assert.ok(tabContrast(noTab) < 4.5, 'a tab painted with the tall-pill body is caught');
+  const lightTop = {
+    ...noTab,
+    '--g-body': 'linear-gradient(180deg, rgba(66, 165, 245, 0.95) 0%, rgba(25, 118, 210, 0.97) 30%, rgba(21, 101, 192, 0.98) 55%, rgba(13, 71, 161, 0.98) 100%)'
+  };
+  assert.ok(tabContrast(lightTop) < 4.5, 'a tab painted with a light-top body is caught');
 });
 
 // Light is the blue ramp only, dark the turquoise ramp only (AGENTS.md). Checked by hue,

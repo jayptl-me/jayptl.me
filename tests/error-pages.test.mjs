@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Window } from 'happy-dom';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -42,6 +43,33 @@ export function validateErrorPageTitles(html, expectedTitle) {
   if (!twitterTitleMatch) problems.push('missing twitter:title');
   else if (twitterTitleMatch[1] !== expectedTitle) problems.push(`unexpected twitter:title: ${twitterTitleMatch[1]}`);
 
+  return problems;
+}
+
+// A semantic presence guard, not an SEO character-count rule. Search and
+// social services may rewrite or truncate metadata for each presentation.
+export function validateErrorPageDescriptions(html, { mirrorTwitter = false } = {}) {
+  const problems = [];
+  const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] ?? '';
+  const tags = [...head.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<meta\b[^>]*>/gi)];
+  const describe = (attr, key) => {
+    const values = tags.map(([tag]) => Object.fromEntries(
+      [...tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)]
+        .map(([, name, quoted, single, bare]) => [name.toLowerCase(), quoted ?? single ?? bare])
+    )).filter(attributes => attributes[attr]?.toLowerCase() === key);
+    if (values.length !== 1 || !values[0].content?.trim()) {
+      problems.push(`${key}: expected exactly one nonempty description`);
+    }
+    return values.length === 1 ? values[0].content?.trim() : undefined;
+  };
+  const description = describe('name', 'description');
+  describe('property', 'og:description');
+  const twitter = describe('name', 'twitter:description');
+  // /404 intentionally has its own concise social copy. /500's newly supplied
+  // Twitter description mirrors its existing recovery description.
+  if (mirrorTwitter && description && twitter && twitter !== description) {
+    problems.push('twitter:description must mirror the existing page description');
+  }
   return problems;
 }
 
@@ -99,6 +127,10 @@ for (const { file, expectedTitle, expectedHeadingId } of ERROR_PAGES) {
     assert.deepEqual(validateErrorPageTitles(read(file), expectedTitle), []);
   });
 
+  test(`${file}: has exactly one nonempty page, Open Graph, and Twitter description`, () => {
+    assert.deepEqual(validateErrorPageDescriptions(read(file), { mirrorTwitter: file === 'pages/500.html' }), []);
+  });
+
   test(`${file}: omits rel="canonical" and og:url, keeps noindex, and has at most one shortcut icon`, () => {
     assert.deepEqual(validateErrorPageMeta(read(file)), []);
   });
@@ -107,6 +139,53 @@ for (const { file, expectedTitle, expectedHeadingId } of ERROR_PAGES) {
     assert.deepEqual(validateErrorPageCopy(read(file), expectedHeadingId), []);
   });
 }
+
+test('pages/500.html: renders CSP-safe Try again reload button and defers page-actions.js', () => {
+  const html = read('pages/500.html');
+  assert.match(
+    html,
+    /<button\b[^>]*class="pill-btn pill-btn--outline"[^>]*type="button"[^>]*data-action="reload"[^>]*>Try again<\/button>/,
+    'pages/500.html must include a Try again button with data-action="reload"'
+  );
+  assert.match(
+    html,
+    /<script defer src="\/js\/components\/page-actions\.js"><\/script>/,
+    'pages/500.html must load /js/components/page-actions.js with defer'
+  );
+  assert.doesNotMatch(html, /\son[a-z]+=/i, 'pages/500.html must not use inline event handlers');
+});
+
+test('page-actions.js: clicking [data-action="reload"] calls window.location.reload()', () => {
+  const html = read('pages/500.html');
+  const scriptSrc = read('js/components/page-actions.js');
+  const win = new Window({ url: 'https://jayptl.me/500.html' });
+  const mainMatch = html.match(/<main[^>]*>[\s\S]*?<\/main>/i);
+  win.document.body.innerHTML = mainMatch[0];
+
+  let reloadCount = 0;
+  const fakeWindow = Object.create(win, {
+    location: {
+      value: { reload() { reloadCount += 1; } },
+      configurable: true
+    }
+  });
+
+  const fn = new Function('window', 'document', 'requestAnimationFrame', 'setTimeout', 'clearTimeout', scriptSrc);
+  fn(
+    fakeWindow,
+    win.document,
+    win.requestAnimationFrame.bind(win),
+    win.setTimeout.bind(win),
+    win.clearTimeout.bind(win)
+  );
+
+  const btn = win.document.querySelector('[data-action="reload"]');
+  assert.ok(btn, 'reload button must exist in pages/500.html');
+  const evt = new win.MouseEvent('click', { bubbles: true, cancelable: true });
+  btn.dispatchEvent(evt);
+  assert.equal(reloadCount, 1, 'clicking Try again must call window.location.reload() once');
+  assert.equal(evt.defaultPrevented, true, 'reload click handler must prevent default');
+});
 
 test('error pages, negative control: wrong or missing titles are caught', () => {
   const badTitles = `
@@ -152,4 +231,24 @@ test('error pages, negative control: homelab puns, exclamation marks, and missin
     </main>
   `;
   assert.deepEqual(validateErrorPageCopy(cleanWithCode, 'nfTitle'), []);
+});
+
+
+// Negative controls prove the semantic check cannot pass on missing, duplicate,
+// empty, or mismatched metadata; deliberately long copy is valid.
+test('error-page metadata presence guard rejects missing, duplicate and empty descriptions', () => {
+  const copy = 'A useful recovery message. '.repeat(20).trim();
+  const page = (twitterTags) => `<html><head>
+    <meta name="description" content="${copy}">
+    <meta property="og:description" content="${copy}">
+    ${twitterTags}
+  </head><body><meta name="twitter:description" content="not in head"></body></html>`;
+  const valid = `<meta content="${copy}" name="twitter:description">`;
+  assert.deepEqual(validateErrorPageDescriptions(page(valid), { mirrorTwitter: true }), []);
+  for (const invalid of ['', valid + valid, '<meta name="twitter:description" content="  ">', '<!-- ' + valid + ' -->']) {
+    assert.ok(validateErrorPageDescriptions(page(invalid)).some(problem => problem.includes('twitter:description')));
+  }
+  const distinct = page('<meta name="twitter:description" content="Separate concise social copy.">');
+  assert.deepEqual(validateErrorPageDescriptions(distinct), []);
+  assert.ok(validateErrorPageDescriptions(distinct, { mirrorTwitter: true }).some(problem => problem.includes('mirror')));
 });

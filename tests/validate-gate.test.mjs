@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const validator = require('../scripts/validate.js');
+const { PAGES } = require('../scripts/routes.js');
 
 const ALL_HTML_FILES = [
   'index.html',
@@ -49,7 +50,8 @@ const ALL_MD_COMPANIONS = [
   'pages/resume.md'
 ];
 
-const VALID_HTML = `<!DOCTYPE html>
+function makeValidHtml(loc = 'https://jayptl.me/') {
+  return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <title>Jay Patel</title>
@@ -59,8 +61,8 @@ const VALID_HTML = `<!DOCTYPE html>
   <script type="application/ld+json">{
     "@context": "https://schema.org",
     "@type": "WebPage",
-    "@id": "https://jayptl.me/#webpage",
-    "url": "https://jayptl.me/",
+    "@id": "${loc}#webpage",
+    "url": "${loc}",
     "name": "Jay Patel",
     "description": "Portfolio",
     "inLanguage": "en",
@@ -70,6 +72,9 @@ const VALID_HTML = `<!DOCTYPE html>
 </head>
 <body><main>Hello</main></body>
 </html>`;
+}
+
+const VALID_HTML = makeValidHtml('https://jayptl.me/');
 
 const VALID_ROBOTS = [
   'User-agent: *',
@@ -93,10 +98,10 @@ const VALID_ROBOTS = [
 
 const VALID_SITEMAP = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://jayptl.me/</loc>
+${PAGES.map((page) => `  <url>
+    <loc>https://jayptl.me${page.route}</loc>
     <lastmod>2026-11-10</lastmod>
-  </url>
+  </url>`).join('\n')}
 </urlset>`;
 
 const VALID_LLMS = [
@@ -143,6 +148,11 @@ function makeTempFixture(t) {
 function populateValidDist(distDir) {
   for (const htmlFile of ALL_HTML_FILES) {
     writeFile(distDir, htmlFile, htmlFile === 'index.html' ? VALID_HOME_HTML : VALID_HTML);
+  }
+  for (const page of PAGES) {
+    if (page.route === '/') continue;
+    const slug = page.route.replace(/^\/+|\/+$/g, '');
+    writeFile(distDir, path.join(slug, 'index.html'), makeValidHtml(`https://jayptl.me${page.route}`));
   }
   for (const mdFile of ALL_MD_COMPANIONS) {
     writeFile(distDir, mdFile, '# Page\n');

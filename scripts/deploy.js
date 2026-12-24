@@ -15,25 +15,8 @@
 
 const fs = require('fs').promises;
 const path = require('path');
-const { execSync } = require('child_process');
-
-// ANSI color codes
-const colors = {
-  reset: '\x1b[0m',
-  bright: '\x1b[1m',
-  green: '\x1b[32m',
-  blue: '\x1b[34m',
-  yellow: '\x1b[33m',
-  red: '\x1b[31m',
-  cyan: '\x1b[36m'
-};
-
-const log = {
-  info: (msg) => console.log(`${colors.blue}[INFO]${colors.reset} ${msg}`),
-  success: (msg) => console.log(`${colors.green}[OK]${colors.reset} ${msg}`),
-  warn: (msg) => console.log(`${colors.yellow}[WARN]${colors.reset} ${msg}`),
-  error: (msg) => console.log(`${colors.red}[ERROR]${colors.reset} ${msg}`)
-};
+const { execSync, execFileSync } = require('child_process');
+const { colors, log } = require('./lib/cli-log');
 
 const config = {
   distDir: path.join(process.cwd(), 'dist'),
@@ -45,7 +28,10 @@ const config = {
  */
 async function checkDistDirectory({ distDir = config.distDir, fsPromises = fs } = {}) {
   try {
-    await fsPromises.access(distDir);
+    if (!(await fsPromises.stat(distDir)).isDirectory() ||
+        !(await fsPromises.stat(path.join(distDir, 'index.html'))).isFile()) {
+      throw new Error('incomplete production output');
+    }
     log.success('Found dist directory');
     return true;
   } catch {
@@ -57,29 +43,22 @@ async function checkDistDirectory({ distDir = config.distDir, fsPromises = fs } 
 /**
  * Deploy to GitHub Pages
  */
-function deployToGitHubPages({ execSync: exec = execSync } = {}) {
+function deployToGitHubPages({ execFileSync: exec = execFileSync } = {}) {
   log.info('Deploying to GitHub Pages...');
-  
-  try {
-    const startingBranch = String(
-      exec('git rev-parse --abbrev-ref HEAD', { stdio: 'pipe' }) || ''
-    ).trim();
 
-    // Check if gh-pages branch exists
-    try {
-      exec('git rev-parse --verify gh-pages', { stdio: 'ignore' });
-    } catch {
-      log.info('Creating gh-pages branch...');
-      exec('git checkout --orphan gh-pages', { stdio: 'inherit' });
-      exec('git rm -rf .', { stdio: 'ignore' });
-      exec('git commit --allow-empty -m "Initial gh-pages commit"', { stdio: 'ignore' });
-      exec(`git checkout ${startingBranch || 'dj/features'}`, { stdio: 'ignore' });
+  try {
+    // Never switch the user's current branch or remove files to manufacture a
+    // gh-pages branch. The subtree push can create its destination itself.
+    // It uses committed HEAD, so reject ignored/untracked/stale output first.
+    const tree = String(exec('git', ['ls-tree', '-d', 'HEAD', '--', 'dist'], { encoding: 'utf8' })).trim();
+    if (!/^[0-7]{6} tree [0-9a-f]+\tdist$/.test(tree)) {
+      throw new Error('GitHub Pages requires a committed dist tree; use the configured static host or commit the intended artifact explicitly.');
     }
-    
-    // Deploy using subtree
-    log.info('Pushing to gh-pages branch...');
-    exec('git subtree push --prefix dist origin gh-pages', { stdio: 'inherit' });
-    
+    const changes = String(exec('git', ['status', '--porcelain', '--untracked-files=all', '--ignored=matching', '--', 'dist'],
+      { encoding: 'utf8' })).trim();
+    if (changes) throw new Error('dist differs from committed HEAD; refusing to publish stale output.');
+    log.info('Pushing committed dist to gh-pages branch...');
+    exec('git', ['subtree', 'push', '--prefix', 'dist', 'origin', 'gh-pages'], { stdio: 'inherit' });
     log.success('Successfully deployed to GitHub Pages!');
     console.log(`\n${colors.cyan}Your site will be available at:${colors.reset}`);
     console.log(`${colors.bright}https://jayptl-me.github.io/jayptl.me/${colors.reset}\n`);
@@ -147,23 +126,24 @@ function deployToVercel({ execSync: exec = execSync } = {}) {
 /**
  * Deploy via rsync (custom server)
  */
-function deployViaRsync({ execSync: exec = execSync, env = process.env } = {}) {
+function deployViaRsync({ execFileSync: exec = execFileSync, env = process.env } = {}) {
   log.info('Deploying via rsync...');
-  
+
   const SERVER = env.DEPLOY_SERVER;
   const USER = env.DEPLOY_USER;
-  const PATH = env.DEPLOY_PATH;
-  
-  if (!SERVER || !USER || !PATH) {
-    log.error('Missing rsync configuration. Set DEPLOY_SERVER, DEPLOY_USER, and DEPLOY_PATH environment variables.');
-    throw new Error('Missing rsync configuration');
+  const TARGET = env.DEPLOY_PATH;
+
+  // rsync --delete writes remotely: reject shell metacharacters, options,
+  // ambiguous or root targets before constructing any command.
+  const safeHost = typeof SERVER === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(SERVER);
+  const safeUser = typeof USER === 'string' && /^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(USER);
+  const safeTarget = typeof TARGET === 'string' && /^\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*\/?$/.test(TARGET) &&
+    !TARGET.split('/').some(part => part === '.' || part === '..');
+  if (!safeHost || !safeUser || !safeTarget) {
+    throw new Error('Invalid rsync destination; set a safe host, user, and non-root absolute deployment path.');
   }
-  
   try {
-    const command = `rsync -avz --delete dist/ ${USER}@${SERVER}:${PATH}`;
-    log.info(`Running: ${command}`);
-    exec(command, { stdio: 'inherit' });
-    
+    exec('rsync', ['-avz', '--delete', '--', 'dist/', USER + '@' + SERVER + ':' + TARGET], { stdio: 'inherit' });
     log.success('Successfully deployed via rsync!');
     
   } catch (error) {
@@ -211,6 +191,7 @@ async function deploy({
   distDir = config.distDir,
   deploymentType = process.env.DEPLOY_TYPE || config.deploymentType,
   execSync: exec = execSync,
+  execFileSync: execFile = execFileSync,
   env = process.env,
   fsPromises = fs,
   exit = (code) => process.exit(code)
@@ -231,7 +212,7 @@ async function deploy({
     switch (deploymentType.toLowerCase()) {
       case 'github':
       case 'gh-pages':
-        deployToGitHubPages({ execSync: exec });
+        deployToGitHubPages({ execFileSync: execFile });
         break;
         
       case 'netlify':
@@ -243,13 +224,14 @@ async function deploy({
         break;
         
       case 'rsync':
-        deployViaRsync({ execSync: exec, env });
+        deployViaRsync({ execFileSync: execFile, env });
         break;
         
       case 'manual':
-      default:
         showManualInstructions();
         break;
+      default:
+        throw new Error('Unknown DEPLOY_TYPE; choose a documented deployment mode.');
     }
     
     const duration = ((Date.now() - startTime) / 1000).toFixed(2);

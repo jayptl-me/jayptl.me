@@ -42,12 +42,14 @@ test('release scripts: importing deploy, render-resumes, search-console, and sha
   assert.equal(typeof shareCardMod.renderShareCard, 'function');
 });
 
-test('deploy.js: checkDistDirectory returns true when dist exists and false when missing (negative control)', async (t) => {
+test('deploy.js: checkDistDirectory returns true when dist/index.html exists and false when missing (negative control)', async (t) => {
   const { checkDistDirectory, deploy } = require('../scripts/deploy.js');
   const tmp = makeTempDir(t, 'deploy-dist-');
   const existingDist = path.join(tmp, 'dist');
   fs.mkdirSync(existingDist);
+  assert.equal(await checkDistDirectory({ distDir: existingDist }), false);
 
+  fs.writeFileSync(path.join(existingDist, 'index.html'), '<!DOCTYPE html>');
   assert.equal(await checkDistDirectory({ distDir: existingDist }), true);
   assert.equal(await checkDistDirectory({ distDir: path.join(tmp, 'missing-dist') }), false);
 
@@ -60,27 +62,23 @@ test('deploy.js: checkDistDirectory returns true when dist exists and false when
   assert.equal(exitCode, 1, 'deploy() must exit non-zero when dist/ is missing');
 });
 
-test('deploy.js, regression: deployToGitHubPages returns to starting branch instead of hardcoding main', () => {
+test('deploy.js, regression: deployToGitHubPages pushes committed dist without switching branches', () => {
   const { deployToGitHubPages } = require('../scripts/deploy.js');
   const commands = [];
-  const fakeExecSync = (cmd) => {
-    commands.push(cmd);
-    if (cmd === 'git rev-parse --abbrev-ref HEAD') return Buffer.from('dj/features\n');
-    if (cmd === 'git rev-parse --verify gh-pages') throw new Error('missing branch');
-    return Buffer.from('');
+  const fakeExecFileSync = (cmd, args) => {
+    commands.push([cmd, ...args]);
+    if (args[0] === 'ls-tree') return '040000 tree abcdef012345\tdist\n';
+    if (args[0] === 'status') return '';
+    return '';
   };
 
-  deployToGitHubPages({ execSync: fakeExecSync });
+  deployToGitHubPages({ execFileSync: fakeExecFileSync });
 
   assert.ok(
-    commands.includes('git checkout dj/features'),
-    `expected checkout back to starting branch dj/features, got: ${commands.join(' | ')}`
+    !commands.some(([, subcmd]) => subcmd === 'checkout'),
+    `must not switch branches via git checkout, got: ${JSON.stringify(commands)}`
   );
-  assert.ok(
-    !commands.includes('git checkout main'),
-    `must not hardcode git checkout main, got: ${commands.join(' | ')}`
-  );
-  assert.ok(commands.includes('git subtree push --prefix dist origin gh-pages'));
+  assert.deepEqual(commands.at(-1), ['git', 'subtree', 'push', '--prefix', 'dist', 'origin', 'gh-pages']);
 });
 
 test('deploy.js: deployToNetlify, deployToVercel, and deployViaRsync pass on valid config and fail on missing CLIs/env vars', () => {
@@ -111,15 +109,15 @@ test('deploy.js: deployToNetlify, deployToVercel, and deployViaRsync pass on val
   // Positive: rsync
   const rsyncCmds = [];
   deployViaRsync({
-    execSync: (cmd) => { rsyncCmds.push(cmd); },
+    execFileSync: (cmd, args) => { rsyncCmds.push([cmd, ...args]); },
     env: { DEPLOY_SERVER: 'host.example', DEPLOY_USER: 'deploy', DEPLOY_PATH: '/var/www' }
   });
-  assert.deepEqual(rsyncCmds, ['rsync -avz --delete dist/ deploy@host.example:/var/www']);
+  assert.deepEqual(rsyncCmds, [['rsync', '-avz', '--delete', '--', 'dist/', 'deploy@host.example:/var/www']]);
 
   // Negative control: missing rsync environment variables
   assert.throws(
-    () => deployViaRsync({ execSync: () => {}, env: { DEPLOY_SERVER: 'host.example' } }),
-    /Missing rsync configuration/
+    () => deployViaRsync({ execFileSync: () => {}, env: { DEPLOY_SERVER: 'host.example' } }),
+    /Invalid rsync destination/
   );
 });
 

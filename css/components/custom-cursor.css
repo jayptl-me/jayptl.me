@@ -299,7 +299,7 @@ button,
 }
 
 /* High contrast mode */
-@media (prefers-contrast: high) {
+@media (prefers-contrast: more) {
     .custom-cursor {
         background: var(--theme-text);
         border-color: var(--theme-bg);

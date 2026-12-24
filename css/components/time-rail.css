@@ -92,7 +92,7 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  border: 2px solid var(--sf-border);
+  border: 1px solid var(--sf-border);
   background: var(--theme-bg);
   transition: transform 140ms var(--ease-snap),
               border-color 140ms var(--ease-snap),

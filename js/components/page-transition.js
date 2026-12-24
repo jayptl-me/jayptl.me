@@ -15,6 +15,24 @@
     var COVER_PIXEL = 320;
     var UNCOVER_DURATION = 640;
     var UNCOVER_PIXEL = 440;
+    var navigating = false;
+    var exitTimers = [];
+    var exitGen = 0;
+    var entryGen = 0;
+    var entryTimers = [];
+
+    function cancelEntry() {
+        entryGen += 1;
+        entryTimers.forEach(clearTimeout);
+        entryTimers.length = 0;
+    }
+
+    function clearExitTimers() {
+        for (var i = 0; i < exitTimers.length; i++) {
+            clearTimeout(exitTimers[i]);
+        }
+        exitTimers.length = 0;
+    }
 
     function reduceMotion() {
         try {
@@ -75,6 +93,8 @@
     }
 
     function revealEntry() {
+        cancelEntry();
+        var gen = entryGen;
         var html = document.documentElement;
         if (reduceMotion()) {
             html.classList.add('pt-entered');
@@ -96,7 +116,7 @@
 
         var settled = false;
         function settle() {
-            if (settled) return;
+            if (settled || gen !== entryGen) return;
             settled = true;
             cleanupVeil();
         }
@@ -104,7 +124,7 @@
         // Staged components rise as the veil dissolves away above them.
         var staged = false;
         function stageIn() {
-            if (staged) return;
+            if (staged || gen !== entryGen) return;
             staged = true;
             for (var i = 0; i < items.length; i++) items[i].classList.add('pt-in');
         }
@@ -119,7 +139,7 @@
                     easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
                     onComplete: settle
                 });
-                setTimeout(stageIn, 150);
+                entryTimers.push(setTimeout(stageIn, 150));
             } catch {
                 stageIn();
                 settle();
@@ -129,7 +149,7 @@
             settle();
         }
         // Safety: never leave content veiled or hidden
-        setTimeout(function () { stageIn(); settle(); }, UNCOVER_DURATION + 400);
+        entryTimers.push(setTimeout(function () { stageIn(); settle(); }, UNCOVER_DURATION + 400));
     }
 
     function shouldIntercept(anchor) {
@@ -154,9 +174,7 @@
 
     function bindExit() {
         if (reduceMotion()) return;
-        var navigating = false;
         document.addEventListener('click', function (e) {
-            if (navigating) return;
             if (e.defaultPrevented) return;
             if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             if (e.button !== 0) return;
@@ -174,13 +192,21 @@
 
             var dest = anchor.href;
             var done = false;
+            clearExitTimers();
+            exitGen += 1;
+            var gen = exitGen;
             function go() {
-                if (done) return;
+                if (done || gen !== exitGen) return;
                 done = true;
+                clearExitTimers();
                 window.location.assign(dest);
             }
 
             e.preventDefault();
+            // A repeated fallback-link click must not become a native load.
+            if (navigating) return;
+            window.dispatchEvent(new window.CustomEvent('page:full-load-start'));
+            cancelEntry();
             navigating = true;
             var html = document.documentElement;
             html.classList.remove('pt-entered');
@@ -198,22 +224,48 @@
                         onComplete: go
                     });
                     // Navigate once covered: the reload happens behind the veil.
-                    setTimeout(go, Math.max(200, COVER_DURATION - 100));
+                    exitTimers.push(setTimeout(go, Math.max(200, COVER_DURATION - 100)));
                 } catch {
                     go();
                 }
             } else {
-                setTimeout(go, 60);
+                exitTimers.push(setTimeout(go, 60));
             }
             // Hard safety: never trap the user
-            setTimeout(go, 1200);
+            exitTimers.push(setTimeout(go, 1200));
         }, true);
     }
 
     function bindCache() {
-        window.addEventListener('pageshow', function () {
-            document.documentElement.classList.remove('pt-exiting');
-            document.documentElement.classList.remove('pt-covering');
+        window.addEventListener('page:router-start', function () {
+            cancelEntry();
+            clearExitTimers();
+            exitGen += 1;
+            navigating = false;
+        });
+        // Back can be a same-document hash move before a pending full-load
+        // cover completes. In that case there is no pageshow event.
+        window.addEventListener('popstate', function () {
+            if (!navigating) return;
+            clearExitTimers();
+            exitGen += 1;
+            navigating = false;
+            document.documentElement.classList.remove('pt-exiting', 'pt-covering');
+            cleanupVeil();
+        });
+        window.addEventListener('pageshow', function (e) {
+            if (e && e.persisted) cancelEntry();
+            clearExitTimers();
+            exitGen += 1;
+            var wasExiting = navigating;
+            navigating = false;
+            var html = document.documentElement;
+            var hadExitClass = html.classList.contains('pt-exiting') || html.classList.contains('pt-covering');
+            html.classList.remove('pt-exiting', 'pt-covering');
+            if (wasExiting || hadExitClass || (e && e.persisted) || !html.classList.contains('pt-uncovering')) {
+                var veil = document.getElementById('ptVeil');
+                if (veil && veil.parentNode) veil.parentNode.removeChild(veil);
+            }
         });
     }
 

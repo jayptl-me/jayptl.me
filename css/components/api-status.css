@@ -1,25 +1,22 @@
-/* ==========================================================================
-   API STATUS (js/components/api-status.js, view-counter.js)
-   Footer dot and reads, /colophon uptime strip. Static, hidden while the
-   API is off.
-   ========================================================================== */
-
+/* API heartbeat status and history: uses the Engineer Notebook surface tokens. */
 .api-dot {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+  margin: 0;
 }
 
 .api-dot-light {
-  width: 7px;
-  height: 7px;
+  width: var(--space-2);
+  height: var(--space-2);
   border-radius: 50%;
   background: var(--sf-text-dim);
+  flex: none;
 }
 
 .api-dot.is-up .api-dot-light {
   background: var(--sf-ok);
-  box-shadow: 0 0 0 3px rgba(var(--success-rgb), 0.18);
+  box-shadow: 0 0 0 var(--space-1) rgba(var(--success-rgb), 0.18);
 }
 
 .api-dot.is-down .api-dot-light {
@@ -36,60 +33,306 @@ html[data-theme="dark"] .api-dot.is-down .api-dot-light {
   }
 }
 
-.uptime-strip {
+.uptime-panel {
+  padding: var(--space-4);
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-3);
   margin-top: var(--space-4);
 }
 
-.uptime-head {
-  margin: 0;
-  font-family: var(--font-mono);
+/* A - a porcelain instrument: one integrated meter, recessed candle bed. */
+.uptime-panel > .api-dot {
+  justify-self: start;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--sf-border);
+  border-radius: var(--rounded-full);
+  background: var(--sf-panel);
   font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.uptime-strip {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.uptime-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  gap: var(--space-4);
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--sf-border);
+}
+
+.uptime-metric + .uptime-metric {
+  padding-inline-start: var(--space-4);
+  border-inline-start: 1px solid var(--sf-border);
+}
+
+.uptime-window {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--sf-accent);
+  text-transform: uppercase;
+}
+
+.uptime-value {
+  margin: var(--space-1) 0 0;
+  font-family: var(--font-mono);
+  font-size: clamp(1.75rem, 6vw, 2.5rem);
+  font-variant-numeric: tabular-nums;
+  color: var(--sf-text);
+  line-height: 1.2;
+}
+
+.uptime-description,
+.uptime-source,
+.uptime-empty,
+.uptime-detail {
+  margin: 0;
   color: var(--sf-text-dim);
+}
+
+.uptime-description,
+.uptime-empty {
+  font-size: 0.875rem;
+}
+
+.uptime-history {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--sf-border);
+  border-radius: var(--rounded-xl);
+  background: var(--sf-panel);
+  box-shadow: var(--sf-pill-shadow-press);
 }
 
 .uptime-bars {
   display: grid;
-  grid-template-columns: repeat(30, 1fr);
+  grid-template-columns: repeat(30, minmax(0, 1fr));
   align-items: end;
   gap: var(--space-1);
-  height: 40px;
+  height: var(--space-16);
   margin: 0;
-  padding: 0;
+  padding: var(--space-1) 0;
   list-style: none;
+  border-bottom: 1px solid var(--sf-border);
+  border-radius: var(--rounded-sm);
 }
 
-.uptime-bar {
+.uptime-bars:focus-visible {
+  outline: 2px solid var(--sf-accent);
+  outline-offset: 2px;
+}
+
+.uptime-bars > .uptime-bar {
+  margin: 0;
+  position: relative;
   height: 100%;
-  border-radius: 3px;
-  background: rgba(var(--sf-accent-rgb), 0.85);
-  transform: scaleY(var(--u, 1));
-  transform-origin: bottom;
+  min-width: 0;
+  border-radius: var(--rounded-md);
+  background: rgba(var(--sf-accent-rgb), 0.08);
+  box-shadow: inset 0 1px 1px rgba(0,0,0,0.1);
+  cursor: pointer;
+  color: var(--sf-accent);
 }
 
-.uptime-bar.is-dip {
-  background: var(--warning-600);
+.uptime-bar::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: calc(var(--u, 0) * 100%);
+  border-radius: inherit;
+  background: currentColor;
+  background: linear-gradient(to bottom, color-mix(in srgb, currentColor 65%, var(--theme-bg)), currentColor 75%);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,0.25), inset 0 -1px 1px rgba(0,0,0,0.15);
 }
 
-.uptime-bar.is-down {
-  background: var(--danger-600);
+.uptime-bar.is-zero::after {
+  /* A baseline marker, not an inflated measurement. */
+  height: 1px;
+  border-radius: 0;
+  background: currentColor;
+  box-shadow: none;
 }
 
-html[data-theme="dark"] .uptime-bar.is-dip {
-  background: var(--warning-400);
+.uptime-bar.is-unknown {
+  border: 1px dashed var(--sf-border);
+  background: transparent;
 }
 
-html[data-theme="dark"] .uptime-bar.is-down {
-  background: var(--sf-bad);
+.uptime-bar.is-unknown::after {
+  content: none;
+}
+
+.uptime-bar.is-active::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--sf-text);
+  border-radius: inherit;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.uptime-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 0.6875rem;
+}
+
+.uptime-source,
+.uptime-detail {
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.uptime-day-picker {
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content) auto;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* Compact tactile navigation keys, on the same material/press law as the
+   rest of the porcelain rail. The actual target is always 44px square. */
+.uptime-step.pill-btn {
+  --pill-h: 44px;
+  display: grid;
+  place-items: center;
+  inline-size: var(--pill-h);
+  block-size: var(--pill-h);
+  min-inline-size: var(--pill-h);
+  min-block-size: var(--pill-h);
+  padding: 0;
+  border-radius: var(--rounded-xl);
+}
+
+.uptime-step.pill-btn--outline:not([aria-disabled="true"]) {
+  color: var(--sf-accent);
+}
+
+/* A disabled key lies flush in the rail, rather than becoming a bright
+   grey block. Keep full opacity and the shared semantic muted ink. */
+.uptime-step.pill-btn[aria-disabled="true"] {
+  background: var(--sf-panel);
+  border-color: var(--sf-border);
+}
+
+.uptime-step.pill-btn .arrow {
+  display: block;
+  width: var(--space-5);
+  height: var(--space-5);
+  transition: transform 180ms var(--ease-snap);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .uptime-step:not([aria-disabled="true"]):hover .arrow--left {
+    transform: translateX(-2px);
+  }
+
+  .uptime-step[aria-disabled="true"]:hover .arrow {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uptime-step.pill-btn .arrow {
+    transition: none;
+  }
+
+  .uptime-step.pill-btn:hover .arrow {
+    transform: none !important;
+  }
+}
+
+.uptime-day-picker .uptime-detail {
+  text-align: center;
+}
+
+.uptime-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  font-size: 0.6875rem;
+  color: var(--sf-text-dim);
+}
+
+.uptime-legend > li {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.uptime-key {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--rounded-sm);
+  background: currentColor;
+  color: var(--sf-accent);
+}
+
+.uptime-key.is-unknown {
+  background: transparent;
+  border: 1px dashed var(--sf-text-dim);
+}
+
+.uptime-bar.is-dip,
+.uptime-key.is-dip {
+  color: var(--warning-600);
+}
+
+.uptime-bar.is-down,
+.uptime-key.is-down {
+  color: var(--danger-600);
+}
+
+html[data-theme="dark"] .uptime-bar.is-dip,
+html[data-theme="dark"] .uptime-key.is-dip {
+  color: var(--warning-400);
+}
+
+html[data-theme="dark"] .uptime-bar.is-down,
+html[data-theme="dark"] .uptime-key.is-down {
+  color: var(--sf-bad);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .uptime-bar.is-dip {
-    background: var(--warning-400);
+  :root:not([data-theme="light"]) .uptime-bar.is-dip,
+  :root:not([data-theme="light"]) .uptime-key.is-dip {
+    color: var(--warning-400);
   }
 
-  :root:not([data-theme="light"]) .uptime-bar.is-down {
-    background: var(--sf-bad);
+  :root:not([data-theme="light"]) .uptime-bar.is-down,
+  :root:not([data-theme="light"]) .uptime-key.is-down {
+    color: var(--sf-bad);
   }
+}
+
+.uptime-refresh {
+  justify-self: stretch;
+}
+
+@media (min-width: 600px) {
+  .uptime-panel { padding: var(--space-6); }
+  .uptime-history { padding: var(--space-4); }
+  .uptime-refresh { justify-self: end; }
+}
+
+.uptime-source {
+  max-width: none;
 }

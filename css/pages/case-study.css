@@ -207,40 +207,63 @@
     .case-body {
         padding-left: 64px;
     }
-    .case-body::before {
-        content: "";
-        position: absolute;
-        left: 18px;
-        top: 6px;
-        bottom: 6px;
-        width: 1px;
-        background: var(--theme-border);
+    /* 80px root scroll-padding + 48px section margin = 128px landing;
+       the 140px reading-line now enters the selected chapter. */
+    .case-section {
+        scroll-margin-top: var(--space-12);
     }
     .case-body .case-rail {
-        position: absolute;
-        left: 0;
-        top: 0;
+        /* The negative margin occupies the existing article gutter, rather
+           than narrowing or shifting the reading column. */
+        position: sticky;
+        top: calc(var(--space-24) + var(--space-3));
+        float: left;
+        margin-left: -64px;
         display: flex;
         flex-direction: column;
-        gap: var(--space-4);
+        width: 48px;
+        max-height: calc(100vh - var(--space-24) - var(--space-8));
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        box-sizing: border-box;
+        gap: var(--space-1);
         font-family: var(--font-mono);
-        font-size: 0.6875rem;
-        letter-spacing: 0.1em;
-        color: var(--theme-text-tertiary);
+        font-size: 0.8125rem;
+        line-height: 1;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        color: var(--theme-text-secondary);
     }
     .case-body .case-rail a {
-        color: var(--theme-text-tertiary);
+        color: var(--theme-text-secondary);
         text-decoration: none;
-        transition: color var(--duration-fast) var(--ease-out);
+        display: grid;
+        place-items: center;
+        flex: 0 0 44px;
+        min-width: 44px;
+        box-sizing: border-box;
+        border: 1px solid transparent;
+        border-radius: var(--rounded-md);
+        transition: color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out);
     }
     .case-body .case-rail a:hover,
     .case-body .case-rail a.active {
         color: var(--hud-label);
+        background: rgba(var(--sf-accent-rgb), 0.08);
     }
     .case-body .case-rail a:focus-visible {
         outline: 2px solid var(--sf-accent);
-        outline-offset: 3px;
-        border-radius: 4px;
+        outline-offset: -3px;
+    }
+}
+
+@media (min-width: 1024px) and (max-height: 500px) {
+    .case-body .case-rail {
+        --case-rail-width: 54px;
+        width: var(--case-rail-width);
+        /* Move the full rail width into the gutter, plus a 16px gap. */
+        margin-left: calc(0px - var(--case-rail-width) - 16px);
     }
 }
 
@@ -330,19 +353,21 @@
 @media (min-width: 1024px) {
     .case-body .case-rail a {
         position: relative;
-        padding-left: var(--space-2);
     }
     .case-body .case-rail a::before {
         content: "";
         position: absolute;
-        left: 0;
-        top: 1px;
-        bottom: 1px;
+        left: 3px;
+        top: 9px;
+        bottom: 9px;
         width: 2px;
         border-radius: 2px;
         background: var(--hud-label);
         transform: scaleY(0);
         transform-origin: top;
+    }
+    .case-body .case-rail a.active {
+        border-color: rgba(var(--sf-accent-rgb), 0.2);
     }
     .case-body .case-rail a.active::before {
         transform: scaleY(var(--read, 0));

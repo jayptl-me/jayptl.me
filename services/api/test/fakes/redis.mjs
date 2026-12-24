@@ -59,6 +59,7 @@ export function fakeRedis() {
         hashes.set(a[0], h);
         return 1;
       }
+      case 'HMGET': return a.slice(1).map((field) => (hashes.get(a[0]) || new Map()).get(field) ?? null);
       case 'HGETALL': return [...(hashes.get(a[0]) || new Map())].flat();
       case 'SADD': {
         const s = sets.get(a[0]) || new Set();
@@ -105,6 +106,27 @@ export function fakeRedis() {
         const to = Number(a[2]);
         if (a[3] !== 'BIT') throw new Error('fake only supports BIT ranges');
         return [...b].filter((x) => x >= from && x <= to).length;
+      }
+      case 'EVAL': {
+        const numkeys = Number(a[1]);
+        if (!Number.isInteger(numkeys) || numkeys < 0) {
+          throw new RedisError('ERR value is not an integer or out of range');
+        }
+        const keys = a.slice(2, 2 + numkeys);
+        const argv = a.slice(2 + numkeys);
+        if (keys.length === 2 && argv.length === 2 && a[0].includes('HEXISTS') && a[0].includes('HLEN')) {
+          const [siteKey, totalKey] = keys;
+          const [path, maxPaths] = argv;
+          const h = hashes.get(siteKey) || new Map();
+          if (!h.has(path) && h.size >= Number(maxPaths)) return null;
+          const views = Number(h.get(path) || 0) + 1;
+          h.set(path, String(views));
+          hashes.set(siteKey, h);
+          const total = Number(kv.get(totalKey) || 0) + 1;
+          kv.set(totalKey, String(total));
+          return [views, total];
+        }
+        throw new RedisError('ERR fake redis does not support this EVAL script');
       }
       default:
         throw new RedisError(`ERR unknown command ${cmd}`);

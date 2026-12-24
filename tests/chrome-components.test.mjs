@@ -675,3 +675,31 @@ test('dialog focus: all 19 HTML pages load dialog-focus.js with defer before con
     assert.ok(dfIdx < cdIdx, `${file} must load dialog-focus.js before command-deck.js`);
   }
 });
+
+
+test('command deck: opening over audio closes its popover before capturing opener focus', (t) => {
+  const { window, document } = makeWindow({ reduced: true });
+  Object.defineProperty(document, 'readyState', { get: () => 'complete', configurable: true });
+  document.body.innerHTML = '<nav id="glassNav"><div class="nav-controls"><button class="theme-toggle">Theme</button></div></nav><main><h1>About</h1></main>';
+  run(window, 'js/components/dialog-focus.js');
+  run(window, 'js/components/audio-toggle.js');
+  run(window, 'js/components/command-deck.js');
+  const audio = document.getElementById('audioPanel'), opener = document.getElementById('audioToggle');
+  t.after(() => {
+    window.CommandDeck.close(false);
+    window.DialogFocus.deactivate(false, audio);
+    window.close();
+  });
+  opener.focus();
+  opener.click();
+  assert.equal(audio.hidden, false);
+  assert.equal(document.activeElement.id, 'audioMasterSwitch');
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
+  const deck = document.querySelector('#commandDeck');
+  assert.equal(deck.hidden, false);
+  assert.equal(audio.hidden, true, 'the old portal cannot cover the new modal');
+  assert.equal(opener.getAttribute('aria-expanded'), 'false');
+  assert.equal(document.activeElement.id, 'deckInput');
+  window.CommandDeck.close(false);
+  assert.equal(document.activeElement, opener, 'closing deck returns focus to the sound trigger, not hidden content');
+});

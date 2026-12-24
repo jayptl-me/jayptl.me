@@ -1,7 +1,7 @@
 {
     "name": "Jay Patel Portfolio",
     "short_name": "Jay Patel",
-    "description": "Jay Patel's portfolio showcasing software development, UI/UX, creative direction, and projects.",
+    "description": "Jay Patel, Software Engineer: Full-Stack, Mobile & Applied AI from Anand, Gujarat, India. 31 shipped projects. jayptl.me",
     "id": "/",
     "start_url": "/?source=pwa",
     "scope": "/",
@@ -10,7 +10,7 @@
     "lang": "en",
     "dir": "ltr",
     "background_color": "#000000",
-    "theme_color": "#2196f3",
+    "theme_color": "#000000",
     "categories": [
         "portfolio",
         "productivity",

@@ -14,6 +14,7 @@ const {
   extractRelMeLinks,
   extractJsonLdEntities,
   extractPrimaryPerson,
+  validateSitemapRouteParity,
   validateHtmlStructuredData,
   checkStructuredData
 } = require('../scripts/validate.js');
@@ -337,4 +338,39 @@ test('structured data, negative control: Person sameAs drift and missing fields 
   assert.ok(errors.some((e) => /Person missing knowsAbout/.test(e)), errors.join('; '));
   assert.ok(errors.some((e) => /Person sameAs missing rel="me" URL\(s\): https:\/\/x\.com\/jayptl_rq/.test(e)), errors.join('; '));
   assert.ok(errors.some((e) => /Person missing key\(s\)/.test(e)), errors.join('; '));
+});
+
+test('sitemap parity is bidirectional over canonical public routes, not filesystem aliases or Git timestamps', () => {
+  const entries = parseSitemapEntries(fs.readFileSync(path.join(root, 'sitemap.xml'), 'utf8'));
+  assert.deepEqual(validateSitemapRouteParity(entries), []);
+  const changed = entries.filter(e => e.loc !== 'https://jayptl.me/book');
+  changed.push(entries[0], { loc: 'https://jayptl.me/pages/500.html' }, { loc: 'https://unrelated.invalid/about' },
+    { loc: 'https://jayptl.me/about?tracking=1' }, { loc: 'https://jayptl.me/about/' });
+  const errors = validateSitemapRouteParity(changed);
+  assert.equal(errors.length, 6, errors.join('\n'));
+  assert.ok(errors.some(e => /Canonical route missing.*\/book/.test(e)));
+  assert.ok(errors.some(e => /Duplicate sitemap URL/.test(e)));
+  assert.equal(validateSitemapRouteParity(entries.map(e => ({ ...e, lastmod: '2000-01-01' }))).length, 0,
+    'route parity does not invent editorial date policy');
+});
+
+test('Article mainEntityOfPage must be a typed WebPage matching the canonical page, not an unrelated page', () => {
+  const html = fs.readFileSync(path.join(root, 'pages/projects/aviz-health.html'), 'utf8');
+  const loc = 'https://jayptl.me/projects/aviz-health';
+  assert.deepEqual(validateHtmlStructuredData(html, { loc }), []);
+  const wrong = html.replace(
+    /"mainEntityOfPage"\s*:\s*\{[\s\S]*?\}/,
+    '"mainEntityOfPage":{"@type":"WebPage","@id":"https://jayptl.me/projects/swalook"}'
+  );
+  assert.notEqual(wrong, html);
+  assert.ok(validateHtmlStructuredData(wrong, { loc }).some(e => /mainEntityOfPage.*does not match/.test(e)));
+});
+
+test('optional authored breadcrumbs validate order and endpoint without making up new metadata', () => {
+  const html = fs.readFileSync(path.join(root, 'pages/privacy.html'), 'utf8');
+  const loc = 'https://jayptl.me/privacy';
+  assert.deepEqual(validateHtmlStructuredData(html, { loc }), []);
+  const wrong = html.replace(/"position": 2/, '"position": 7');
+  assert.notEqual(wrong, html);
+  assert.ok(validateHtmlStructuredData(wrong, { loc }).some(e => /BreadcrumbList invalid entry/.test(e)));
 });

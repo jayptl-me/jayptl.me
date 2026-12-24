@@ -18,8 +18,8 @@ after(() => Promise.all(open.splice(0).map((close) => close())));
 
 export async function boot(overrides = {}) {
   let clock = overrides.now ?? MON_0830_IST;
-  const redis = fakeRedis();
-  const google = fakeGoogle();
+  const redis = overrides.redis || fakeRedis();
+  const google = overrides.google || fakeGoogle();
   const steam = overrides.steam || fakeSteam(null);
   const config = loadConfig({
     REDIS_URL: 'redis://fake',

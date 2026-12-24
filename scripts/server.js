@@ -71,91 +71,8 @@ const CACHE_CONTROL = [
 const { SECURITY_HEADERS: SHARED_SECURITY_HEADERS } = require('./security-headers');
 const { 'Strict-Transport-Security': HSTS, ...SECURITY_HEADERS } = SHARED_SECURITY_HEADERS;
 
-// Route mappings (clean URLs)
-const ROUTES = {
-  '/about': '/pages/about.html',
-  '/resume': '/pages/resume.html',
-  '/privacy': '/pages/privacy.html',
-  '/design-system': '/pages/design-system.html',
-  '/projects': '/pages/projects/index.html',
-  '/projects/aviz-health': '/pages/projects/aviz-health.html',
-  '/projects/swalook': '/pages/projects/swalook.html',
-  '/projects/genuinest': '/pages/projects/genuinest.html',
-  '/projects/vini-tini': '/pages/projects/vini-tini.html',
-  '/contact': '/pages/contact.html',
-  '/book': '/pages/book.html',
-  '/now': '/pages/now.html',
-  '/uses': '/pages/uses.html',
-  '/colophon': '/pages/colophon.html',
-  '/changelog': '/pages/changelog.html',
-  '/ai': '/pages/ai.html'
-};
-
-// Legacy URLs, direct file paths, and uncanonical extensions -> 301 permanent redirect
-const PERMANENT_REDIRECTS = {
-  '/index.html': '/',
-  '/about.html': '/about',
-  '/resume.html': '/resume',
-  '/privacy.html': '/privacy',
-  '/design-system.html': '/design-system',
-  '/projects.html': '/projects',
-  '/pages/about.html': '/about',
-  '/pages/about': '/about',
-  '/pages/resume.html': '/resume',
-  '/pages/resume': '/resume',
-  '/pages/privacy.html': '/privacy',
-  '/pages/privacy': '/privacy',
-  '/pages/design-system.html': '/design-system',
-  '/pages/design-system': '/design-system',
-  '/pages/projects/index.html': '/projects',
-  '/pages/projects/index': '/projects',
-  '/pages/projects.html': '/projects',
-  '/pages/projects': '/projects',
-  '/pages/projects/aviz-health.html': '/projects/aviz-health',
-  '/pages/projects/aviz-health': '/projects/aviz-health',
-  '/pages/projects/swalook.html': '/projects/swalook',
-  '/pages/projects/swalook': '/projects/swalook',
-  '/pages/projects/genuinest.html': '/projects/genuinest',
-  '/pages/projects/genuinest': '/projects/genuinest',
-  '/pages/projects/vini-tini.html': '/projects/vini-tini',
-  '/pages/projects/vini-tini': '/projects/vini-tini',
-  '/pages/about.md': '/about.md',
-  '/pages/resume.md': '/resume.md',
-  '/pages/privacy.md': '/privacy.md',
-  '/pages/projects/index.md': '/projects.md',
-  '/pages/projects/aviz-health.md': '/projects/aviz-health.md',
-  '/pages/projects/swalook.md': '/projects/swalook.md',
-  '/pages/projects/genuinest.md': '/projects/genuinest.md',
-  '/pages/projects/vini-tini.md': '/projects/vini-tini.md',
-  '/contact.html': '/contact',
-  '/pages/contact.html': '/contact',
-  '/pages/contact': '/contact',
-  '/pages/contact.md': '/contact.md',
-  '/book.html': '/book',
-  '/pages/book.html': '/book',
-  '/pages/book': '/book',
-  '/pages/book.md': '/book.md',
-  '/now.html': '/now',
-  '/pages/now.html': '/now',
-  '/pages/now': '/now',
-  '/pages/now.md': '/now.md',
-  '/uses.html': '/uses',
-  '/pages/uses.html': '/uses',
-  '/pages/uses': '/uses',
-  '/pages/uses.md': '/uses.md',
-  '/colophon.html': '/colophon',
-  '/pages/colophon.html': '/colophon',
-  '/pages/colophon': '/colophon',
-  '/pages/colophon.md': '/colophon.md',
-  '/changelog.html': '/changelog',
-  '/pages/changelog.html': '/changelog',
-  '/pages/changelog': '/changelog',
-  '/pages/changelog.md': '/changelog.md',
-  '/ai.html': '/ai',
-  '/pages/ai.html': '/ai',
-  '/pages/ai': '/ai',
-  '/pages/ai.md': '/ai.md'
-};
+// Route mappings, markdown routes, and permanent redirects shared with build and validation
+const { ROUTES, MD_ROUTES, PERMANENT_REDIRECTS } = require('./routes');
 
 const CANONICAL_HOST = 'jayptl.me';
 const STRICT_HOSTNAME_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
@@ -248,26 +165,6 @@ function buildRedirectLocation({ host = null, pathname, query = '' }) {
   return location;
 }
 
-
-// Predictable markdown URLs -> dist file
-const MD_ROUTES = {
-  '/index.md': '/index.md',
-  '/about.md': '/pages/about.md',
-  '/resume.md': '/pages/resume.md',
-  '/privacy.md': '/pages/privacy.md',
-  '/projects.md': '/pages/projects/index.md',
-  '/projects/aviz-health.md': '/pages/projects/aviz-health.md',
-  '/projects/swalook.md': '/pages/projects/swalook.md',
-  '/projects/genuinest.md': '/pages/projects/genuinest.md',
-  '/projects/vini-tini.md': '/pages/projects/vini-tini.md',
-  '/contact.md': '/pages/contact.md',
-  '/book.md': '/pages/book.md',
-  '/now.md': '/pages/now.md',
-  '/uses.md': '/pages/uses.md',
-  '/colophon.md': '/pages/colophon.md',
-  '/changelog.md': '/pages/changelog.md',
-  '/ai.md': '/pages/ai.md'
-};
 
 const WWW_CANONICAL_HOST = `www.${CANONICAL_HOST}`;
 const AGENT_DOCS_URL = 'https://jayptl.me/llms.txt';
@@ -796,4 +693,14 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createApp, parseAccept, negotiate, prefersJson, buildRedirectLocation, ROUTES, MD_ROUTES };
+module.exports = {
+  createApp,
+  parseAccept,
+  negotiate,
+  prefersJson,
+  buildRedirectLocation,
+  ROUTES,
+  MD_ROUTES,
+  PERMANENT_REDIRECTS,
+  getCanonicalRedirect
+};

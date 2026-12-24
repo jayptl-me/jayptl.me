@@ -329,105 +329,136 @@ test('a lost concurrency race does not consume the global daily quota', async ()
   await t.close();
 });
 
+// These barriers prove that both effects were started before either could
+// finish. The watchdog bounds a deadlocked regression; it is not a latency
+// requirement. Wall-clock requirements remain in booking-perf.check.mjs,
+// called after this parallel suite by the package test entry points.
+function awaitObservation(promise, description) {
+  let timeout;
+  const watchdog = new Promise((_, reject) => {
+    timeout = setTimeout(() => reject(new Error(`did not observe ${description} before release`)), 5000);
+  });
+  return Promise.race([promise, watchdog]).finally(() => clearTimeout(timeout));
+}
+
 test('slots fetches calendar busy time and stored bookings concurrently', async () => {
   const t = await boot();
-  // Warm up Intl/slot formatting before timing, then advance past the freeBusy TTL so the timed call is a cache miss.
-  await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28');
-  t.setNow(MON_0830_IST + BUSY_TTL_MS + 1000);
-  const delayMs = 100;
-  let inFlight = 0;
-  let maxInFlight = 0;
-
-  const origBusy = t.google.busy;
-  t.google.busy = async (...args) => {
-    inFlight++;
-    maxInFlight = Math.max(maxInFlight, inFlight);
-    try {
-      await new Promise((r) => setTimeout(r, delayMs));
-      return await origBusy(...args);
-    } finally {
-      inFlight--;
-    }
+  const release = Promise.withResolvers();
+  const bothStarted = Promise.withResolvers();
+  const started = [];
+  const enter = async (which) => {
+    started.push(which);
+    if (started.includes('calendar') && started.includes('store')) bothStarted.resolve();
+    await release.promise;
   };
+  let request;
+  try {
+    // First warm up the real path and force the next request to miss the cache.
+    const warm = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28');
+    assert.equal(warm.status, 200);
+    t.setNow(MON_0830_IST + BUSY_TTL_MS + 1000);
+    const originalBusy = t.google.busy;
+    const originalCommand = t.redis.command;
+    t.google.busy = async (...args) => {
+      await enter('calendar');
+      return originalBusy(...args);
+    };
+    t.redis.command = async (args) => {
+      if (args[0] === 'ZRANGEBYSCORE') await enter('store');
+      return originalCommand(args);
+    };
 
-  const origCommand = t.redis.command;
-  t.redis.command = async (args) => {
-    if (args[0] === 'ZRANGEBYSCORE') {
-      inFlight++;
-      maxInFlight = Math.max(maxInFlight, inFlight);
-      try {
-        await new Promise((r) => setTimeout(r, delayMs));
-        return await origCommand(args);
-      } finally {
-        inFlight--;
-      }
-    }
-    return origCommand(args);
-  };
-
-  const started = performance.now();
-  const r = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28');
-  const elapsed = performance.now() - started;
-
-  assert.equal(r.status, 200);
-  assert.ok(r.body.slots.length > 0);
-  assert.equal(maxInFlight, 2, 'google.busy and store.bookingsBetween overlap in flight');
-  assert.ok(elapsed < delayMs * 1.85, `expected parallel latency < ${delayMs * 1.85}ms, got ${elapsed.toFixed(1)}ms`);
-  await t.close();
+    request = t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28');
+    request.catch(() => {}); // joined during cleanup even if the watchdog fails
+    await awaitObservation(bothStarted.promise, 'both calendar and store reads');
+    // Neither read can finish yet: a serial implementation cannot reach this.
+    assert.deepEqual([...started].sort(), ['calendar', 'store']);
+    release.resolve();
+    const response = await request;
+    assert.equal(response.status, 200);
+    assert.ok(response.body.slots.length > 0);
+    assert.equal(t.google.busyCalls.length, 2, 'warmup plus exactly one fresh read');
+  } finally {
+    release.resolve();
+    await t.close();
+    if (request) await Promise.allSettled([request]);
+  }
 });
 
 test('concurrent GET /v1/slots burst coalesces into a single google.busy call', async () => {
   const t = await boot();
-  const delayMs = 100;
-  const origBusy = t.google.busy;
+  const release = Promise.withResolvers();
+  const tenStoreReads = Promise.withResolvers();
+  const count = 10;
+  let busyStarts = 0;
+  let storesStarted = 0;
+  const originalBusy = t.google.busy;
+  const originalCommand = t.redis.command;
   t.google.busy = async (...args) => {
-    await new Promise((r) => setTimeout(r, delayMs));
-    return origBusy(...args);
+    busyStarts++;
+    await release.promise;
+    return originalBusy(...args);
   };
-
-  const started = performance.now();
-  const results = await Promise.all(
-    Array.from({ length: 10 }, (_, i) =>
-      t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29', { ip: `203.0.113.${i + 30}` })
-    )
+  t.redis.command = async (args) => {
+    if (args[0] === 'ZRANGEBYSCORE') {
+      storesStarted++;
+      if (storesStarted === count) tenStoreReads.resolve();
+      // Keep every real request in-flight with its calendar dependency.
+      await release.promise;
+    }
+    return originalCommand(args);
+  };
+  const requests = Array.from({ length: count }, (_, i) =>
+    t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29', { ip: `203.0.113.${i + 30}` })
   );
-  const elapsed = performance.now() - started;
-
-  assert.equal(t.google.busyCalls.length, 1, '10 concurrent requests share 1 google.busy call');
-  for (const r of results) {
-    assert.equal(r.status, 200);
-    assert.equal(r.headers.get('cache-control'), 'no-store');
-    assert.deepEqual(r.body, results[0].body);
+  const allResponses = Promise.all(requests);
+  allResponses.catch(() => {});
+  try {
+    // All ten independent HTTP requests reached their store read while Google
+    // was still unresolved. This cannot pass merely because requests arrived
+    // one at a time and used a warm cache.
+    await awaitObservation(tenStoreReads.promise, 'ten overlapping request reads');
+    assert.equal(storesStarted, count);
+    assert.equal(busyStarts, 1, 'exactly one upstream promise for ten in-flight requests');
+    release.resolve();
+    const results = await allResponses;
+    assert.equal(t.google.busyCalls.length, 1, 'only one real fake-calendar read completed');
+    for (const response of results) {
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      assert.deepEqual(response.body, results[0].body);
+      assert.ok(response.body.slots.length > 0);
+    }
+  } finally {
+    release.resolve();
+    await t.close();
+    await Promise.allSettled(requests);
   }
-  assert.ok(elapsed < delayMs * 2.5, `expected burst latency near one upstream delay (< ${delayMs * 2.5}ms), got ${elapsed.toFixed(1)}ms`);
-  await t.close();
 });
 
 test('warm freeBusy cache serves different from/to ranges without calling google.busy again', async () => {
   const t = await boot();
-  const delayMs = 100;
-  const origBusy = t.google.busy;
-  t.google.busy = async (...args) => {
-    await new Promise((r) => setTimeout(r, delayMs));
-    return origBusy(...args);
-  };
+  try {
+    const first = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28');
+    assert.equal(first.status, 200);
+    assert.equal(t.google.busyCalls.length, 1);
+    assert.equal(t.google.busyCalls[0].fromMs, MON_0830_IST - DAY_MS);
+    assert.equal(t.google.busyCalls[0].toMs, MON_0830_IST + 15 * DAY_MS);
 
-  const first = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-28');
-  assert.equal(first.status, 200);
-  assert.equal(t.google.busyCalls.length, 1);
-  assert.equal(t.google.busyCalls[0].fromMs, MON_0830_IST - DAY_MS);
-  assert.equal(t.google.busyCalls[0].toMs, MON_0830_IST + 15 * DAY_MS);
-
-  const started = performance.now();
-  const second = await t.call('GET', '/v1/slots?from=2026-09-29&to=2026-09-30');
-  const elapsed = performance.now() - started;
-
-  assert.equal(second.status, 200);
-  assert.equal(t.google.busyCalls.length, 1, 'second request within TTL makes 0 google.busy calls');
-  assert.ok(elapsed < delayMs * 0.5, `expected warm cache hit without google.busy delay (< ${delayMs * 0.5}ms), got ${elapsed.toFixed(1)}ms`);
-  assert.ok(second.body.slots.length > 0);
-  assert.notDeepEqual(second.body.slots, first.body.slots, 'response still uses caller from/to range');
-  await t.close();
+    let unexpectedCalls = 0;
+    t.google.busy = async () => {
+      unexpectedCalls++;
+      throw new Error('warm request must not touch upstream calendar');
+    };
+    const second = await t.call('GET', '/v1/slots?from=2026-09-29&to=2026-09-30');
+    assert.equal(second.status, 200);
+    assert.equal(unexpectedCalls, 0);
+    assert.equal(t.google.busyCalls.length, 1);
+    assert.ok(second.body.slots.length > 0);
+    assert.notDeepEqual(second.body.slots, first.body.slots, 'response still uses caller from/to range');
+  } finally {
+    await t.close();
+  }
 });
 
 test('freeBusy cache expires after TTL and recovers cleanly after upstream errors', async () => {

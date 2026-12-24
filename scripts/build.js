@@ -24,6 +24,7 @@ const { bundleCssInDist } = require('./css-bundle');
 const { bundleJsInDist } = require('./js-bundle');
 const { injectFontPreloadsInDist } = require('./font-preloads');
 const { ships: assetShips } = require('./asset-policy');
+const { syncMetadataDatesInDist } = require('./sync-metadata-dates');
 const { PAGES, ROUTES, LLMS_FULL_DOCUMENTS } = require('./routes');
 const { colors, log } = require('./lib/cli-log');
 const { walkFiles } = require('./lib/fs-walk');
@@ -137,7 +138,6 @@ async function copyFiles() {
     { src: 'index.html', dest: 'dist/index.html' },
     { src: 'robots.txt', dest: 'dist/robots.txt' },
     { src: 'humans.txt', dest: 'dist/humans.txt' },
-    { src: 'sitemap.xml', dest: 'dist/sitemap.xml' },
     { src: 'site.webmanifest', dest: 'dist/site.webmanifest' },
     { src: 'security.txt', dest: 'dist/security.txt' },
     { src: 'llms.txt', dest: 'dist/llms.txt' },
@@ -597,6 +597,13 @@ async function build() {
     // Generate physical clean URL directories (e.g. dist/about/index.html)
     // for native static hosting support on edge CDN platforms.
     await generateCleanUrls();
+
+    // Generate date-synced dist/sitemap.xml and align built HTML JSON-LD dateModified fields.
+    const metadataSync = syncMetadataDatesInDist({ sourceDir: config.sourceDir, distDir: config.distDir });
+    const syncSource = metadataSync.usedGit
+      ? 'git history'
+      : `sitemap.xml fallback (${metadataSync.fallbackReason})`;
+    log.success(`Synced metadata dates for ${metadataSync.routeCount} routes from ${syncSource} (${metadataSync.updatedHtmlFiles.length} built HTML file(s) updated)`);
 
     // Mirror resume PDFs to dist/resumes/ for clean static URL resolution
     await mirrorResumes();

@@ -18,6 +18,14 @@ function toBooking(reply) {
   return h;
 }
 
+function toWindow(reply) {
+  if (!Array.isArray(reply) || reply[0] == null || reply[1] == null || reply[0] === '' || reply[1] === '') return null;
+  const start = Number(reply[0]);
+  const end = Number(reply[1]);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+  return { start, end };
+}
+
 /**
  * keepDays: guest data is gone this many days after the call. The tick
  * deletes it; the key's own expiry does it too, so the promise holds even
@@ -69,6 +77,13 @@ function createBookingStore(redis, { keepDays = 30 } = {}) {
       return many(await redis.command(['ZRANGEBYSCORE', 'bk:start', fromMs, toMs]));
     },
 
+    async bookingWindowsBetween(fromMs, toMs) {
+      const ids = await redis.command(['ZRANGEBYSCORE', 'bk:start', fromMs, toMs]);
+      if (!ids || !ids.length) return [];
+      const replies = await redis.pipeline(ids.map((id) => ['HMGET', 'bk:' + id, 'start', 'end']));
+      return replies.map(toWindow).filter(Boolean);
+    },
+
     async upcomingForEmail(emailHash, nowMs) {
       const list = await many(await redis.command(['SMEMBERS', 'bk:email:' + emailHash]));
       return list.filter((b) => b.end > nowMs).length;
@@ -84,8 +99,11 @@ function createBookingStore(redis, { keepDays = 30 } = {}) {
      * booking a moment earlier, the leftover field still goes away.
      */
     async setMeet(b, link) {
+      if (typeof link !== 'string' || !link.trim() || link === 'added') {
+        throw new Error('A confirmed Meet link is required');
+      }
       await redis.pipeline([
-        ['HSET', 'bk:' + b.id, 'meet', link || 'added'],
+        ['HSET', 'bk:' + b.id, 'meet', link],
         ['PEXPIREAT', 'bk:' + b.id, b.end + keepDays * DAY_MS]
       ]);
     },

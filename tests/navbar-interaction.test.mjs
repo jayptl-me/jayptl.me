@@ -351,29 +351,40 @@ test('navbar: .nav-deck-chip uses sr-only label, aria-hidden shortcut hint, and 
   }
 });
 
+function validateDropdownDescription(text) {
+  const violations = [];
+  let canonical = null;
+  postcss.parse(text).walkRules(rule => {
+    const selectors = rule.selectors;
+    if (!selectors.some(sel => /\.dropdown-card-desc(?![-\w])/.test(sel))) return;
+    const declarations = rule.nodes.filter(n => n.type === 'decl' && /^(color|opacity)$/i.test(n.prop));
+    const isCanonical = !canonical && rule.parent.type === 'root' &&
+      selectors.length === 1 && selectors[0] === '.dropdown-card-desc';
+    if (isCanonical) {
+      canonical = rule;
+      const colors = declarations.filter(d => d.prop.toLowerCase() === 'color');
+      if (colors.length !== 1 || colors[0].value.trim() !== 'var(--theme-text-muted)') violations.push('base color');
+      if (declarations.some(d => d.prop.toLowerCase() === 'opacity')) violations.push('base opacity');
+    } else if (declarations.length ||
+      selectors.some(sel => /^html\[data-theme="(?:light|dark)"\]\s+\.dropdown-card-desc$/.test(sel))) {
+      violations.push(rule.selector);
+    }
+  });
+  if (!canonical) violations.push('missing canonical base rule');
+  return violations;
+}
+
 test('navbar: .dropdown-card-desc uses --theme-text-muted at full opacity for WCAG 1.4.3 contrast', () => {
-  const css = fs.readFileSync(path.join(root, 'css/components/navbar.css'), 'utf8')
-    .replace(/\/\*[\s\S]*?\*\//g, '');
-  const baseMatch = css.match(/(?:^|\n)\.dropdown-card-desc\s*\{([^}]*)\}/);
-  assert.ok(baseMatch, 'base .dropdown-card-desc rule must exist in css/components/navbar.css');
-  assert.match(baseMatch[1], /color:\s*var\(--theme-text-muted\)/, '.dropdown-card-desc must use var(--theme-text-muted)');
-  assert.doesNotMatch(baseMatch[1], /opacity\s*:/, '.dropdown-card-desc must not reduce opacity');
-  assert.doesNotMatch(
-    css,
-    /html\[data-theme="(?:light|dark)"\]\s+\.dropdown-card-desc\s*\{/,
-    '.dropdown-card-desc should inherit var(--theme-text-muted) without redundant theme overrides'
-  );
-  const overrides = (text) => {
-    const offenders = [];
-    postcss.parse(text).walkRules((rule) => {
-      if (!rule.selectors.some(sel => /\.dropdown-card-desc(?![-\w])/.test(sel))) return;
-      if (rule.selectors.length === 1 && rule.selector === '.dropdown-card-desc') return;
-      if (rule.nodes.some(n => n.type === 'decl' && /^(color|opacity)$/.test(n.prop))) offenders.push(rule.selector);
-    });
-    return offenders;
-  };
-  assert.deepEqual(overrides(css), [], 'no later compound or media-query color/opacity override');
-  assert.deepEqual(overrides('@media (prefers-color-scheme: dark){.dropdown-card .dropdown-card-desc{opacity:.5}}'), ['.dropdown-card .dropdown-card-desc']);
+  const css = fs.readFileSync(path.join(root, 'css/components/navbar.css'), 'utf8');
+  assert.deepEqual(validateDropdownDescription(css), []);
+  const canonical = '.dropdown-card-desc { color: var(--theme-text-muted); }';
+  assert.deepEqual(validateDropdownDescription(canonical), []);
+  assert.deepEqual(validateDropdownDescription(canonical + '\n.dropdown-card-desc { opacity: .5; }'), ['.dropdown-card-desc']);
+  assert.deepEqual(validateDropdownDescription(canonical + '\n@media (prefers-color-scheme: dark){.dropdown-card-desc { color: #aaa; }}'), ['.dropdown-card-desc']);
+  assert.deepEqual(validateDropdownDescription(canonical + '\n@media (prefers-color-scheme: dark){.dropdown-card .dropdown-card-desc{opacity:.5}}'), ['.dropdown-card .dropdown-card-desc']);
+  assert.deepEqual(validateDropdownDescription(canonical + '\nhtml[data-theme="dark"] .dropdown-card-desc { font-size: 12px; }'), ['html[data-theme="dark"] .dropdown-card-desc']);
+  assert.deepEqual(validateDropdownDescription('.dropdown-card-desc { color: var(--theme-text-muted); color: #aaa; }'), ['base color']);
+  assert.deepEqual(validateDropdownDescription('.dropdown-card-desc { color: var(--theme-text-muted); opacity: .5; }'), ['base opacity']);
 });
 
 test('navbar: actual muted token and normal/hover card backgrounds meet 4.5:1', () => {

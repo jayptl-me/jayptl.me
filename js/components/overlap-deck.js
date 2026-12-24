@@ -268,8 +268,7 @@
             if (Math.abs(diff) < 0.0005) {
                 this.pos = this.target;
                 this.render(this.pos);
-                this.semanticIndex = null;
-                this.syncInert();
+                this.endSemanticNavigation();
                 this.animating = false;
                 return;
             }
@@ -344,16 +343,28 @@
                 this.pills[p].classList.toggle('is-active', on);
             }
 
-            // The accessible path the dropped counter used to carry.
-            if (this.live && (this.semanticIndex === null || next === this.semanticIndex)) {
-                var title = this.sheets[next].getAttribute('data-title') || 'Project';
-                var when = this.sheets[next].getAttribute('data-when') || '';
-                this.live.textContent = when
-                    ? title + ', sheet ' + (next + 1) + ' of ' + this.total + ', ' + when
-                    : title + ', sheet ' + (next + 1) + ' of ' + this.total;
-            }
-
+            this.announceActive(next);
             this.playThrottledTick();
+        }
+
+        announceActive(index) {
+            // Keep the live region on the selected destination, not every
+            // intermediate visual sheet crossed by an animation.
+            if (!this.live || (this.semanticIndex !== null && index !== this.semanticIndex)) return;
+            var title = this.sheets[index].getAttribute('data-title') || 'Project';
+            var when = this.sheets[index].getAttribute('data-when') || '';
+            var message = when
+                ? title + ', sheet ' + (index + 1) + ' of ' + this.total + ', ' + when
+                : title + ', sheet ' + (index + 1) + ' of ' + this.total;
+            if (this.live.textContent !== message) this.live.textContent = message;
+        }
+
+        endSemanticNavigation() {
+            this.semanticIndex = null;
+            this.syncInert();
+            // A wheel or pointer interruption can keep the visual index
+            // unchanged after suppression ends. Refresh its live status too.
+            if (this.activeIndex >= 0) this.announceActive(this.activeIndex);
         }
 
         playThrottledTick() {
@@ -371,6 +382,9 @@
             this.velocity = 0;
             this.semanticIndex = this.isStacked() ? next : null;
             this.syncInert();
+            // A retarget can select the sheet already under the animation.
+            // setActive will not run again when the visual index stays the same.
+            if (next === this.activeIndex) this.announceActive(next);
             if (this.reducedMotion) {
                 // The end state with no journey: the CSS row is the layout, so
                 // this moves by state alone and writes no transform at all.
@@ -401,8 +415,7 @@
             if (atEdge) return;                  // let the page have it at the ends
 
             e.preventDefault();
-            this.semanticIndex = null;
-            this.syncInert();
+            this.endSemanticNavigation();
             // One sheet step of pointer travel is one sheet; a mouse wheel notch
             // is coarser than a trackpad pixel, so the units are shared.
             this.target = clamp(this.target + px / this.stepPx, 0, this.total - 1);
@@ -468,8 +481,7 @@
         _onPointerDown(e) {
             if (!this.isStacked()) return;
             if (e.pointerType === 'mouse' && e.button !== 0) return;
-            this.semanticIndex = null;
-            this.syncInert();
+            this.endSemanticNavigation();
             this.dragging = true;
             this.suppressClick = false;
             this.dragStartX = e.clientX;
@@ -548,7 +560,7 @@
                 this.semanticIndex = null;
                 this.resetStyles();
                 this.setActive(Math.round(this.target));
-                this.syncInert();
+                this.endSemanticNavigation();
             } else {
                 this.render(this.pos);
                 this.syncInert();

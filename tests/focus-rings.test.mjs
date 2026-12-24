@@ -29,7 +29,11 @@ function listCssFiles(dir) {
 function parseRules(text) {
   const out = [];
   postcss.parse(text).walkRules((rule) => {
-    out.push({ selectors: rule.selectors, decls: rule.nodes.map((node) => node.toString()).join(';') });
+    out.push({
+      selectors: rule.selectors,
+      decls: rule.nodes.map((node) => node.toString()).join(';'),
+      declarations: rule.nodes.filter(node => node.type === 'decl'),
+    });
   });
   return out;
 }
@@ -41,15 +45,79 @@ function rulesFor(text, selector) {
     .map((r) => r.decls);
 }
 
-export function ringed(text, selector, offset = '3px') {
-  const decls = rulesFor(text, selector).join(';');
-  const hasOutline = /outline\s*:\s*2px solid var\(--sf-accent\)/.test(decls);
-  const hasOffset = new RegExp(`outline-offset\\s*:\\s*${offset}\\b`).test(decls);
-  return hasOutline && hasOffset;
+// CSS length tokens, including absolute, font, viewport and container units.
+// Unitless zero is also a valid length. Do not accept a zero percentage or
+// arbitrary suffix as a CSS outline length.
+const lengthUnit = /^(?:px|cm|mm|q|in|pc|pt|em|rem|ex|rex|ch|rch|cap|rcap|ic|ric|lh|rlh|[sld]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max))$/i;
+function cssLength(value) {
+  const match = value.match(/^([+-]?(?:\d*\.\d+|\d+)(?:e[+-]?\d+)?)([a-z]*)$/i);
+  if (!match) return null;
+  const number = Number(match[1]);
+  const unit = match[2].toLowerCase();
+  return Number.isFinite(number) && (lengthUnit.test(unit) || (!unit && number === 0))
+    ? { number, unit } : null;
+}
+function accentColor(value) {
+  // The CSS function name is case-insensitive, the custom property is not.
+  return /^[vV][aA][rR]\(\s*--sf-accent\s*\)$/.test(value);
+}
+function compliantWidth(value) {
+  const length = cssLength(value || '');
+  return length?.unit === 'px' && length.number >= 2;
+}
+function visibleShorthand(value) {
+  // CSS outline components can appear in any order. Require exactly one
+  // width, one solid style and the design token; no duplicate or unknown
+  // components can prove a valid ring.
+  const tokens = postcss.list.space(value);
+  if (tokens.length !== 3) return null;
+  const width = tokens.filter(compliantWidth);
+  const style = tokens.filter(token => token.toLowerCase() === 'solid');
+  const color = tokens.filter(accentColor);
+  if (width.length !== 1 || style.length !== 1 || color.length !== 1) return null;
+  return { width: width[0], style: 'solid', color: 'var(--sf-accent)' };
 }
 
-const OUTLINE_REMOVAL_RE = /\boutline\s*:\s*(none|0(?:px)?)\b/i;
-const SOLID_OUTLINE_RE = /\boutline\s*:\s*[2-9](?:\.\d+)?px\s+solid\s+var\(--sf-accent\)\s*(?:!important\s*)?(?:;|$)/i;
+// Evaluate the effective outline declaration at equal selector specificity.
+// Each shorthand resets its three longhands; importance wins before order.
+// Unknown shorthand values fail closed rather than proving a visible ring.
+function outlineState(declarations) {
+  const state = new Map();
+  function put(prop, value, important) {
+    if (!state.get(prop)?.important || important) state.set(prop, { value, important });
+  }
+  for (const decl of declarations) {
+    const prop = decl.prop.toLowerCase();
+    const value = decl.value.trim().replace(/\s+/g, ' ');
+    if (prop === 'outline') {
+      const compliant = visibleShorthand(value);
+      put('outline-width', compliant?.width ?? '', decl.important);
+      put('outline-style', compliant?.style ?? '', decl.important);
+      put('outline-color', compliant?.color ?? '', decl.important);
+    } else if (['outline-width', 'outline-style', 'outline-color', 'outline-offset'].includes(prop)) {
+      put(prop, value, decl.important);
+    }
+  }
+  return prop => state.get(prop)?.value;
+}
+function compliantOutline(get) {
+  return compliantWidth(get('outline-width')) &&
+    (get('outline-style') || '').toLowerCase() === 'solid' && accentColor(get('outline-color') || '');
+}
+export function ringed(text, selector, offset = '3px') {
+  const get = outlineState(parseRules(text).filter(r => r.selectors.includes(selector)).flatMap(r => r.declarations));
+  return compliantOutline(get) && cssLength(get('outline-width')).number === 2 && get('outline-offset') === offset;
+}
+function removesOutline(decl) {
+  const prop = decl.prop.toLowerCase();
+  const value = decl.value.trim();
+  const zero = token => cssLength(token)?.number === 0;
+  return (prop === 'outline' && postcss.list.space(value).some(token =>
+    /^(?:none|hidden|transparent)$/i.test(token) || zero(token))) ||
+    (prop === 'outline-width' && (zero(value) || /^none$/i.test(value))) ||
+    (prop === 'outline-style' && /^(none|hidden)$/i.test(value)) ||
+    (prop === 'outline-color' && /^transparent$/i.test(value));
+}
 
 // True when a selector actively targets :focus or :focus-visible (and is NOT
 // merely :not(:focus) or mouse-only :focus:not(:focus-visible)).
@@ -72,12 +140,13 @@ export function findOutlineViolations(text, fileRel = '<inline>') {
   const violations = [];
 
   for (const rule of rules) {
-    if (!OUTLINE_REMOVAL_RE.test(rule.decls)) continue;
+    if (!rule.declarations.some(removesOutline)) continue;
     for (const sel of rule.selectors) {
       if (!targetsKeyboardFocus(sel)) continue;
 
-      // If this rule itself declares a solid outline after removal, allow it.
-      if (SOLID_OUTLINE_RE.test(rule.decls)) continue;
+      // Allow an intermediate removal only when the final effective outline
+      // in this declaration block is actually a compliant visible ring.
+      if (compliantOutline(outlineState(rule.declarations))) continue;
 
       // Check for a verified container-delegated :focus-within solid ring.
       const delegatedParent = DELEGATED_FOCUS_PARENTS.get(`${fileRel}::${sel}`);
@@ -109,11 +178,6 @@ const UNIFIED_3PX_CASES = [
   ['css/components/navbar.css', '.mobile-rail-link:focus-visible'],
   ['css/components/scroll-reveal.css', '.stepper-dot:focus-visible'],
   ['css/components/scroll-reveal.css', '.stepper-dot.active:focus-visible'],
-  ['css/components/consent-banner.css', '.consent-btn-accept:focus-visible'],
-  ['css/components/consent-banner.css', '.consent-btn-decline:focus-visible'],
-  ['css/components/consent-banner.css', '.consent-btn-settings:focus-visible'],
-  ['css/components/consent-banner.css', '.consent-banner-close:focus-visible'],
-  ['css/components/consent-banner.css', '.consent-settings-toggle:focus-visible'],
   ['css/components/consent-banner.css', '.consent-settings-dialog-close:focus-visible'],
 ];
 
@@ -235,6 +299,26 @@ test('focus, negative control: an outline:none focus rule is caught', () => {
   assert.deepEqual(findOutlineViolations('.x:not(:focus-visible):focus { outline: none; }', 'test.css'), []);
   assert.equal(ringed('.x:focus-visible { transform: scale(1.08); outline: none; }', '.x:focus-visible'), false);
   assert.equal(ringed('.x:focus-visible { outline: 2px solid var(--sf-accent); outline-offset: 3px; }', '.x:focus-visible'), true);
+  const focus = body => '.x:focus-visible { ' + body + '; outline-offset: 3px; }';
+  for (const body of [
+    'outline: 2px solid var(--sf-accent); outline: none',
+    'outline: 2px solid var(--sf-accent); outline: none !important',
+    'outline: none !important; outline: 2px solid var(--sf-accent)',
+    'outline: 2px solid var(--sf-accent); outline-width: 0',
+    'outline: 2px solid var(--sf-accent); outline-style: none',
+    'outline: 2px solid var(--sf-accent); outline-color: transparent',
+  ]) {
+    assert.deepEqual(findOutlineViolations(focus(body), 'test.css'), ['test.css .x:focus-visible'], body);
+    assert.equal(ringed(focus(body), '.x:focus-visible'), false, body);
+  }
+  for (const body of [
+    'outline: none; outline: 2px solid var(--sf-accent)',
+    'outline: 2px solid var(--sf-accent) !important; outline: none',
+  ]) {
+    assert.deepEqual(findOutlineViolations(focus(body), 'test.css'), [], body);
+    assert.equal(ringed(focus(body), '.x:focus-visible'), true, body);
+  }
+  assert.equal(ringed(focus('outline: 2px solid var(--sf-accent)') + '.x:focus-visible { outline: none; }', '.x:focus-visible'), false);
   assert.deepEqual(
     findOutlineViolations('.btn:focus { outline: none; }', 'test.css'),
     ['test.css .btn:focus'],
@@ -250,6 +334,59 @@ test('focus, negative control: an outline:none focus rule is caught', () => {
     ),
     [],
   );
+});
+
+test('focus: all six valid outline shorthand orders restore the visible ring', () => {
+  const pieces = ['2px', 'solid', 'var(--sf-accent)'];
+  const focus = body => '.x:focus-visible { ' + body + '; outline-offset: 3px; }';
+  for (const a of pieces) for (const b of pieces.filter(x => x !== a)) {
+    const c = pieces.find(x => x !== a && x !== b);
+    const shorthand = [a, b, c].join(' ');
+    const text = focus('outline: none; outline: ' + shorthand);
+    assert.deepEqual(findOutlineViolations(text, 'test.css'), [], shorthand);
+    assert.equal(ringed(text, '.x:focus-visible'), true, shorthand);
+  }
+  for (const bad of [
+    'solid 2px var(--sf-accent) solid',
+    '2px 3px solid var(--sf-accent)',
+    'solid 2px var(--sf-accent) transparent',
+    'solid 2px var(--SF-accent)',
+    'solid 2px var(--sf-accent) garbage',
+    'solid 2px var(--other-accent)',
+    'solid bogus var(--sf-accent)',
+  ]) {
+    const text = focus('outline: none; outline: ' + bad);
+    assert.deepEqual(findOutlineViolations(text, 'test.css'), ['test.css .x:focus-visible'], bad);
+    assert.equal(ringed(text, '.x:focus-visible'), false, bad);
+  }
+});
+
+test('focus: zero outline widths in CSS length units are caught, even out of order', () => {
+  const zeroes = ['0','-0','+.0','0.0','0e0',
+    '0px','0em','0rem','0ex','0rex','0ch','0rch','0cap','0rcap','0ic','0ric','0lh','0rlh',
+    '0cm','0mm','0q','0in','0pc','0pt',
+    '0vw','0vh','0vi','0vb','0vmin','0vmax','0svw','0svh','0svi','0svb','0svmin','0svmax',
+    '0lvw','0lvh','0lvi','0lvb','0lvmin','0lvmax','0dvw','0dvh','0dvi','0dvb','0dvmin','0dvmax',
+    '0cqw','0cqh','0cqi','0cqb','0cqmin','0cqmax','+0.0REM','-0e2em'];
+  const focus = body => '.x:focus-visible { ' + body + '; outline-offset: 3px; }';
+  for (const zero of zeroes) for (const declaration of [
+    'outline-width: ' + zero,
+    'outline: ' + zero + ' solid var(--sf-accent)',
+    'outline: solid var(--sf-accent) ' + zero,
+  ]) {
+    const text = focus('outline: 2px solid var(--sf-accent); ' + declaration);
+    assert.deepEqual(findOutlineViolations(text, 'test.css'), ['test.css .x:focus-visible'], declaration);
+    assert.equal(ringed(text, '.x:focus-visible'), false, declaration);
+    const restored = focus(declaration + '; outline: solid var(--sf-accent) 2px');
+    assert.deepEqual(findOutlineViolations(restored, 'test.css'), [], declaration + ' then restored');
+    assert.equal(ringed(restored, '.x:focus-visible'), true, declaration + ' then restored');
+  }
+  const held = focus('outline: solid 2px var(--sf-accent) !important; outline-width: 0em');
+  assert.deepEqual(findOutlineViolations(held, 'test.css'), []);
+  assert.equal(ringed(held, '.x:focus-visible'), true);
+  const hidden = focus('outline: solid 2px var(--sf-accent); outline-width: 0em !important');
+  assert.deepEqual(findOutlineViolations(hidden, 'test.css'), ['test.css .x:focus-visible']);
+  assert.equal(ringed(hidden, '.x:focus-visible'), false);
 });
 
 test('focus: Aviz Health scrollable code block is keyboard focusable with region semantics', () => {

@@ -59,7 +59,6 @@ function deployToGitHubPages({ execFileSync: exec = execFileSync } = {}) {
     if (changes) throw new Error('dist differs from committed HEAD; refusing to publish stale output.');
     log.info('Pushing committed dist to gh-pages branch...');
     exec('git', ['subtree', 'push', '--prefix', 'dist', 'origin', 'gh-pages'], { stdio: 'inherit' });
-
     log.success('Successfully deployed to GitHub Pages!');
     console.log(`\n${colors.cyan}Your site will be available at:${colors.reset}`);
     console.log(`${colors.bright}https://jayptl-me.github.io/jayptl.me/${colors.reset}\n`);
@@ -73,13 +72,13 @@ function deployToGitHubPages({ execFileSync: exec = execFileSync } = {}) {
 /**
  * Deploy to Netlify
  */
-function deployToNetlify() {
+function deployToNetlify({ execSync: exec = execSync } = {}) {
   log.info('Deploying to Netlify...');
   
   try {
     // Check if Netlify CLI is installed
     try {
-      execSync('netlify --version', { stdio: 'ignore' });
+      exec('netlify --version', { stdio: 'ignore' });
     } catch {
       log.error('Netlify CLI not installed. Run: bun add -g netlify-cli');
       throw new Error('Netlify CLI not found');
@@ -87,7 +86,7 @@ function deployToNetlify() {
     
     // Deploy
     log.info('Running Netlify deploy...');
-    execSync('netlify deploy --prod --dir=dist', { stdio: 'inherit' });
+    exec('netlify deploy --prod --dir=dist', { stdio: 'inherit' });
     
     log.success('Successfully deployed to Netlify!');
     
@@ -100,13 +99,13 @@ function deployToNetlify() {
 /**
  * Deploy to Vercel
  */
-function deployToVercel() {
+function deployToVercel({ execSync: exec = execSync } = {}) {
   log.info('Deploying to Vercel...');
   
   try {
     // Check if Vercel CLI is installed
     try {
-      execSync('vercel --version', { stdio: 'ignore' });
+      exec('vercel --version', { stdio: 'ignore' });
     } catch {
       log.error('Vercel CLI not installed. Run: bun add -g vercel');
       throw new Error('Vercel CLI not found');
@@ -114,7 +113,7 @@ function deployToVercel() {
     
     // Deploy
     log.info('Running Vercel deploy...');
-    execSync('vercel --prod dist', { stdio: 'inherit' });
+    exec('vercel --prod dist', { stdio: 'inherit' });
     
     log.success('Successfully deployed to Vercel!');
     
@@ -145,7 +144,6 @@ function deployViaRsync({ execFileSync: exec = execFileSync, env = process.env }
   }
   try {
     exec('rsync', ['-avz', '--delete', '--', 'dist/', USER + '@' + SERVER + ':' + TARGET], { stdio: 'inherit' });
-
     log.success('Successfully deployed via rsync!');
     
   } catch (error) {
@@ -189,35 +187,44 @@ function showManualInstructions() {
 /**
  * Main deployment function
  */
-async function deploy() {
+async function deploy({
+  distDir = config.distDir,
+  deploymentType = process.env.DEPLOY_TYPE || config.deploymentType,
+  execSync: exec = execSync,
+  execFileSync: execFile = execFileSync,
+  env = process.env,
+  fsPromises = fs,
+  exit = (code) => process.exit(code)
+} = {}) {
   const startTime = Date.now();
   
   console.log(`\n${colors.bright}Starting Deployment${colors.reset}\n`);
   
   try {
     // Check dist directory
-    const distExists = await checkDistDirectory();
+    const distExists = await checkDistDirectory({ distDir, fsPromises });
     if (!distExists) {
-      process.exit(1);
+      exit(1);
+      return false;
     }
     
     // Deploy based on type
-    switch (config.deploymentType.toLowerCase()) {
+    switch (deploymentType.toLowerCase()) {
       case 'github':
       case 'gh-pages':
-        deployToGitHubPages();
+        deployToGitHubPages({ execFileSync: execFile });
         break;
         
       case 'netlify':
-        deployToNetlify();
+        deployToNetlify({ execSync: exec });
         break;
         
       case 'vercel':
-        deployToVercel();
+        deployToVercel({ execSync: exec });
         break;
         
       case 'rsync':
-        deployViaRsync();
+        deployViaRsync({ execFileSync: execFile, env });
         break;
         
       case 'manual':
@@ -229,10 +236,12 @@ async function deploy() {
     
     const duration = ((Date.now() - startTime) / 1000).toFixed(2);
     console.log(`\n${colors.green}${colors.bright}Deployment process completed in ${duration}s${colors.reset}\n`);
+    return true;
     
   } catch (error) {
     log.error(`Deployment failed: ${error.message}`);
-    process.exit(1);
+    exit(1);
+    return false;
   }
 }
 
@@ -241,4 +250,12 @@ if (require.main === module) {
   deploy();
 }
 
-module.exports = { deploy, checkDistDirectory, deployToGitHubPages, deployViaRsync };
+module.exports = {
+  deploy,
+  checkDistDirectory,
+  deployToGitHubPages,
+  deployToNetlify,
+  deployToVercel,
+  deployViaRsync,
+  showManualInstructions
+};

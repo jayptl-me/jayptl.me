@@ -781,11 +781,14 @@ test('audio modal: outside dismiss restores opener without permitting background
   env.btn.click();
   assert.equal(outside.hasAttribute('inert'), true, 'a real pointer click cannot activate an inert control');
   assert.equal(env.document.activeElement, env.master);
-  // Real browsers retarget a click on an inert sibling to the outside
-  // document. Do not ask happy-dom to focus an impossible inert button.
+  // A real pointer press on inert background blurs the focused switch
+  // before the document click event. Reproduce that ordering (not an
+  // impossible focus on an inert background button).
+  env.master.blur();
+  assert.equal(env.document.activeElement.id, '', 'focus has moved to the document/body');
   env.document.body.click();
   assert.equal(env.panel.hidden, true);
-  assert.equal(env.document.activeElement, env.btn);
+  assert.equal(env.document.activeElement.id, 'audioToggle', 'modal dismiss restores opener despite pointer blur');
   assert.equal(outside.hasAttribute('inert'), false);
 });
 

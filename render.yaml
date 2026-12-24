@@ -7,8 +7,6 @@ services:
     runtime: static
     branch: main
     autoDeployTrigger: commit
-    # Serve the site at jayptl.me only: the spare onrender.com address is a second full copy.
-    renderSubdomainPolicy: disabled
     # Build, minify, validate, then run the test suite against the minified output.
     # --frozen-lockfile installs exactly what the lockfile pins.
     # The prune runs last: config files for other hosts and the build stamp are never published.

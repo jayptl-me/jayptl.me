@@ -33,9 +33,69 @@
     ].join(',');
 
     var stack = [];
+    var modalScope = null;
 
     function topState() {
         return stack.length ? stack[stack.length - 1] : null;
+    }
+
+    // Only explicitly opted-in, body-portalled dialogs acquire inert siblings.
+    // Suspend that ownership when a different (higher) dialog activates; its
+    // own existing focus manager can then run without an inert ancestor.
+    function releaseModalScope() {
+        if (!modalScope) return;
+        var scope = modalScope;
+        modalScope = null;
+        if (scope.observer) scope.observer.disconnect();
+        scope.marked.forEach(function (prior, el) {
+            // An intervening owner may have hidden this sibling independently.
+            // Keep that owner's inert marker rather than reopening it.
+            if (el.hasAttribute('data-nav-inert')) return;
+            if (prior !== 'true' && el.getAttribute('aria-hidden') === 'true') return;
+            el.removeAttribute('inert');
+        });
+        if (scope.priorModal === null) scope.dialog.removeAttribute('aria-modal');
+        else scope.dialog.setAttribute('aria-modal', scope.priorModal);
+    }
+
+    function syncModalScope() {
+        var top = topState();
+        var dialog = top && top.modal && top.dialog && top.dialog.isConnected
+            ? top.dialog : null;
+        if (modalScope && modalScope.dialog !== dialog) releaseModalScope();
+        if (!dialog) return;
+
+        if (!modalScope) {
+            modalScope = {
+                dialog: dialog,
+                priorModal: dialog.getAttribute('aria-modal'),
+                marked: new Map(),
+                observer: null
+            };
+            dialog.setAttribute('aria-modal', 'true');
+            if (typeof window.MutationObserver === 'function') {
+                modalScope.observer = new window.MutationObserver(function (changes) {
+                    if (changes.some(function (change) {
+                        return change.target === document.body ||
+                            (change.type === 'attributes' && change.target.parentElement === document.body);
+                    })) syncModalScope();
+                });
+                modalScope.observer.observe(document.body, {
+                    childList: true,
+                    subtree: true,
+                    attributes: true,
+                    attributeFilter: ['inert']
+                });
+            }
+        }
+        var children = document.body.children;
+        for (var i = 0; i < children.length; i++) {
+            var el = children[i];
+            if (el === dialog || el.contains(dialog) || /^(SCRIPT|STYLE|LINK|TEMPLATE)$/.test(el.tagName) ||
+                    el.hasAttribute('inert')) continue;
+            if (!modalScope.marked.has(el)) modalScope.marked.set(el, el.getAttribute('aria-hidden'));
+            el.setAttribute('inert', '');
+        }
     }
 
     // One listener for the whole stack: it always acts on the top dialog, so
@@ -88,6 +148,7 @@
         var dialog = state.dialog;
         if (!dialog || !dialog.isConnected) {
             stack.pop();
+            syncModalScope();
             return;
         }
 
@@ -141,14 +202,18 @@
         if (existing >= 0) {
             if (opts.opener) stack[existing].opener = opts.opener;
             if (typeof opts.onClose === 'function') stack[existing].onClose = opts.onClose;
+            if (typeof opts.modal === 'boolean') stack[existing].modal = opts.modal;
         } else {
             if (opts.opener) opener = opts.opener;
             stack.push({
                 dialog: dialogEl,
                 opener: opener,
+                modal: opts.modal === true,
                 onClose: typeof opts.onClose === 'function' ? opts.onClose : null
             });
         }
+
+        syncModalScope();
 
         if (opts.initialFocus) {
             var target = typeof opts.initialFocus === 'function'
@@ -177,6 +242,8 @@
         var entry = stack.splice(idx, 1)[0];
         var opener = entry.opener;
         var top = topState();
+        // Restore background ownership before attempting to focus an opener.
+        syncModalScope();
 
         // Only the closing dialog's own exit moves focus: the top entry
         // returns focus to its opener (or into the dialog below); a lower

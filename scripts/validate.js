@@ -168,6 +168,10 @@ async function validateHTML() {
         config.errors.push(`${file}: Failed to read file`);
         log.error(`Failed to read ${file}`);
       }
+    } else {
+      const problem = `Missing required HTML file: ${file}`;
+      config.errors.push(problem);
+      log.error(problem);
     }
   }
 }

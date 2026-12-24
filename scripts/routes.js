@@ -74,6 +74,19 @@ function buildPermanentRedirects(pages) {
 
 const PERMANENT_REDIRECTS = buildPermanentRedirects(PAGES);
 
+// Static hosts intentionally publish only direct HTML paths and top-level HTML
+// aliases. Node additionally handles extensionless file paths and markdown
+// aliases; preserve each host's established behavior, not a fictitious parity.
+const STATIC_PERMANENT_REDIRECTS = Object.fromEntries(
+  PAGES.filter((page) => page.route !== '/').flatMap((page) => [
+    ...(!page.route.slice(1).includes('/') ? [[`${page.route}.html`, page.route]] : []),
+    [`/${page.html}`, page.route]
+  ])
+);
+const NODE_ONLY_PERMANENT_REDIRECTS = Object.fromEntries(
+  Object.entries(PERMANENT_REDIRECTS).filter(([source]) => !Object.hasOwn(STATIC_PERMANENT_REDIRECTS, source))
+);
+
 // Every shipped HTML file relative to dist/ (17 canonical pages + 2 error pages)
 const HTML_FILES = [
   ...PAGES.map((page) => page.html),
@@ -100,6 +113,8 @@ module.exports = {
   ROUTES,
   MD_ROUTES,
   PERMANENT_REDIRECTS,
+  STATIC_PERMANENT_REDIRECTS,
+  NODE_ONLY_PERMANENT_REDIRECTS,
   HTML_FILES,
   MD_COMPANIONS,
   LLMS_FULL_DOCUMENTS,

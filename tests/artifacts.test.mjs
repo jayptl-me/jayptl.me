@@ -4,6 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
@@ -13,6 +15,8 @@ const {
   ROUTES,
   MD_ROUTES,
   PERMANENT_REDIRECTS,
+  STATIC_PERMANENT_REDIRECTS,
+  NODE_ONLY_PERMANENT_REDIRECTS,
   HTML_FILES,
   MD_COMPANIONS,
   LLMS_FULL_DOCUMENTS,
@@ -341,57 +345,58 @@ test('clean markdown companions exist in dist for direct static access', () => {
 
 /* ------------------- shared route manifest parity ---------------------- */
 
-function escapeRegExp(str) {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// The deployed hosts differ intentionally. These checks compare the entire
+// explicit static rule volumes, not simply the common subset of Node aliases.
+const resumeTracks = ['fde', 'fullstack', 'frontend', 'backend', 'mobile', 'ai', 'web3'];
+const resumeRules = resumeTracks.map((track) => [`/resumes/${track}.pdf`, `/assets/resumes/${track}.pdf`]);
+
+function renderRules(yaml) {
+  const rules = yaml.split(/\r?\n/).filter((line) => !line.trim().startsWith('#')).join('\n');
+  return [...rules.matchAll(/- type: (rewrite|redirect)\s+source: (\S+)\s+destination: (\S+)/g)]
+    .map((m) => [m[1], m[2], m[3]]);
 }
-
-function renderYamlRouteMismatches(yaml) {
-  const problems = [];
-  const hasRule = (type, source, destination) => {
-    const re = new RegExp(
-      `- type: ${type}\\n\\s+source: ${escapeRegExp(source)}\\n\\s+destination: ${escapeRegExp(destination)}(?:\\n|$)`
-    );
-    return re.test(yaml);
-  };
-
-  for (const [route, target] of Object.entries(ROUTES)) {
-    if (!hasRule('rewrite', route, `${route}/index.html`)) {
-      problems.push(`render.yaml is missing clean URL rewrite: ${route} -> ${route}/index.html`);
-    }
-    const isTopLevel = !route.slice(1).includes('/');
-    if (isTopLevel && !hasRule('redirect', `${route}.html`, route)) {
-      problems.push(`render.yaml is missing legacy .html redirect: ${route}.html -> ${route}`);
-    }
-    if (!hasRule('redirect', target, route)) {
-      problems.push(`render.yaml is missing direct /pages/ redirect: ${target} -> ${route}`);
-    }
-  }
-  return problems;
+function redirectRules(content) {
+  return content.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith('#'))
+    .map((line) => {
+      const [source, destination, status] = line.split(/\s+/);
+      return [status, source, destination];
+    });
 }
-
-function redirectsFileMismatches(content) {
-  const rules = new Set(
-    content
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter((line) => line && !line.startsWith('#'))
-      .map((line) => line.split(/\s+/).slice(0, 3).join(' '))
-  );
-  const problems = [];
-
-  for (const [route, target] of Object.entries(ROUTES)) {
-    if (!rules.has(`${route} ${target} 200`)) {
-      problems.push(`_redirects is missing clean URL rewrite: ${route} ${target} 200`);
-    }
-    const isTopLevel = !route.slice(1).includes('/');
-    if (isTopLevel && !rules.has(`${route}.html ${route} 301!`)) {
-      problems.push(`_redirects is missing legacy .html redirect: ${route}.html ${route} 301!`);
-    }
-    if (!rules.has(`${target} ${route} 301!`)) {
-      problems.push(`_redirects is missing direct /pages/ redirect: ${target} ${route} 301!`);
-    }
-  }
-  return problems;
+function expectedRenderRules() {
+  return [
+    ...Object.keys(ROUTES).map((route) => ['rewrite', route, `${route}/index.html`]),
+    ...resumeRules.map(([source, target]) => ['rewrite', source, target]),
+    ...Object.entries(STATIC_PERMANENT_REDIRECTS).map(([source, target]) => ['redirect', source, target])
+  ];
+}
+function expectedRedirectRules() {
+  return [
+    ...Object.entries(ROUTES).map(([source, target]) => ['200', source, target]),
+    ...resumeRules.map(([source, target]) => ['200', source, target]),
+    ...Object.entries(STATIC_PERMANENT_REDIRECTS).map(([source, target]) => ['301!', source, target]),
+    ['404', '/*', '/pages/404.html']
+  ];
+}
+function sortedRules(rules) {
+  // Exact multiset equality catches missing, duplicate and changed rules.
+  return rules.map((rule) => JSON.stringify(rule)).sort();
+}
+function rewriteDirectives(content) {
+  return content.split(/\r?\n/).map((line) => line.trim()).filter((line) => /^Rewrite(?:Cond|Rule)\s/.test(line));
+}
+function expectedApacheDirectives() {
+  return [
+    'RewriteCond %{HTTPS} off',
+    'RewriteRule ^(.*)$ https://jayptl.me%{REQUEST_URI} [L,R=301]',
+    ...PAGES.filter((page) => page.md).flatMap((page) => [
+      'RewriteCond %{HTTP:Accept} text/markdown',
+      `RewriteRule ^${page.route.slice(1)}$ ${page.md} [T=text/markdown; charset=utf-8,L]`
+    ]),
+    ...Object.entries(ROUTES).map(([route, target]) => `RewriteRule ^${route.slice(1)}$ ${target} [L]`),
+    'RewriteRule ^about\\.html$ /pages/about.html [R=301,L]',
+    'RewriteRule ^privacy\\.html$ /pages/privacy.html [R=301,L]',
+    'RewriteRule ^projects\\.html$ /pages/projects/index.html [R=301,L]'
+  ];
 }
 
 test('scripts/routes.js exports complete, consistent route manifests and server.js re-exports them', () => {
@@ -401,37 +406,63 @@ test('scripts/routes.js exports complete, consistent route manifests and server.
   assert.equal(STATIC_CLEAN_ROUTES.length, 16, 'all 16 static clean URL routes');
   assert.equal(Object.keys(ROUTES).length, 16, 'all 16 clean subpage routes');
   assert.equal(Object.keys(MD_ROUTES).length, 16, 'all 16 direct markdown routes');
-  assert.equal(Object.keys(PERMANENT_REDIRECTS).length, 62, 'all 62 permanent redirects');
+  assert.equal(Object.keys(PERMANENT_REDIRECTS).length, 62, 'all 62 Node permanent redirects');
+  assert.equal(Object.keys(STATIC_PERMANENT_REDIRECTS).length, 28, 'all 28 published static redirects');
+  assert.equal(Object.keys(NODE_ONLY_PERMANENT_REDIRECTS).length, 34, '34 Node-only aliases are intentional');
+  assert.deepEqual({...STATIC_PERMANENT_REDIRECTS, ...NODE_ONLY_PERMANENT_REDIRECTS}, PERMANENT_REDIRECTS);
   assert.deepEqual(SERVER_ROUTES, ROUTES, 'server.js exports ROUTES from scripts/routes.js');
   assert.deepEqual(SERVER_MD_ROUTES, MD_ROUTES, 'server.js exports MD_ROUTES from scripts/routes.js');
 });
 
-test('render.yaml covers every canonical route and redirect in scripts/routes.js', () => {
+test('render.yaml explicitly covers all 16 static rewrites, seven PDFs, and 28 static aliases', () => {
   const yaml = fs.readFileSync(path.join(root, 'render.yaml'), 'utf8');
-  assert.deepEqual(renderYamlRouteMismatches(yaml), []);
+  assert.deepEqual(sortedRules(renderRules(yaml)), sortedRules(expectedRenderRules()));
 });
 
-test('_redirects covers every canonical route and redirect in scripts/routes.js', () => {
+test('_redirects explicitly covers all 16 static rewrites, seven PDFs, 28 static aliases, and one fallback', () => {
   const redirects = fs.readFileSync(path.join(root, '_redirects'), 'utf8');
-  assert.deepEqual(redirectsFileMismatches(redirects), []);
+  assert.deepEqual(sortedRules(redirectRules(redirects)), sortedRules(expectedRedirectRules()));
+  assert.deepEqual(redirectRules(redirects).at(-1), ['404', '/*', '/pages/404.html'], 'fallback must stay last');
 });
 
-test('negative control: missing routes or redirects in render.yaml and _redirects are caught', () => {
+test('generated and source .htaccess preserve every ordered HTTPS, markdown, clean URL, and legacy rule', () => {
+  const expected = expectedApacheDirectives();
+  assert.deepEqual(rewriteDirectives(read('.htaccess')), expected);
+  assert.deepEqual(rewriteDirectives(fs.readFileSync(path.join(root, '.htaccess'), 'utf8')), expected);
+});
+
+test('negative controls catch missing rewrites and dropped or changed redirects', () => {
   const yaml = fs.readFileSync(path.join(root, 'render.yaml'), 'utf8');
-  const staleYaml = yaml.replace('        source: /resume\n        destination: /resume/index.html\n', '');
-  assert.ok(
-    renderYamlRouteMismatches(staleYaml).some((msg) => msg.includes('/resume -> /resume/index.html')),
-    'renderYamlRouteMismatches catches a dropped rewrite'
-  );
-
+  const droppedRewrite = yaml.replace(/\s*- type: rewrite\s+source: \/resume\s+destination: \/resume\/index\.html/, '');
+  const droppedAlias = yaml.replace(/\s*- type: redirect\s+source: \/resume\.html\s+destination: \/resume/, '');
+  assert.notDeepEqual(sortedRules(renderRules(droppedRewrite)), sortedRules(expectedRenderRules()));
+  assert.notDeepEqual(sortedRules(renderRules(droppedAlias)), sortedRules(expectedRenderRules()));
   const redirects = fs.readFileSync(path.join(root, '_redirects'), 'utf8');
-  const staleRedirects = redirects.replace(/^\/resume\s+\/pages\/resume\.html\s+200$/m, '');
-  assert.ok(
-    redirectsFileMismatches(staleRedirects).some((msg) => msg.includes('/resume /pages/resume.html 200')),
-    'redirectsFileMismatches catches a dropped rewrite'
-  );
+  const wrongTarget = redirects.replace(/^(\/resume\.html\s+)\/resume(\s+301!)$/m, '$1/about$2');
+  const missingDirect = redirects.replace(/^\/pages\/resume\.html\s+\/resume\s+301!$/m, '');
+  assert.notDeepEqual(sortedRules(redirectRules(wrongTarget)), sortedRules(expectedRedirectRules()));
+  assert.notDeepEqual(sortedRules(redirectRules(missingDirect)), sortedRules(expectedRedirectRules()));
+  const apache = read('.htaccess');
+  assert.notDeepEqual(rewriteDirectives(apache.replace(/^\s*RewriteRule \^resume\$ \/pages\/resume\.html \[L\]$/m, '')), expectedApacheDirectives());
 });
 
+test('actual validator rejects a missing required HTML page', () => {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'portfolio-validation-'));
+  const missing = 'pages/projects/vini-tini.html';
+  try {
+    // Use a private dist copy so the real build is never mutated.
+    const copied = path.join(scratch, 'dist');
+    fs.cpSync(dist, copied, { recursive: true });
+    fs.unlinkSync(path.join(copied, missing));
+    const check = spawnSync(process.execPath, [path.join(root, 'scripts/validate.js')], {
+      cwd: scratch, encoding: 'utf8'
+    });
+    assert.equal(check.status, 1);
+    assert.ok(check.stdout.includes(`Missing required HTML file: ${missing}`));
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});
 
 /* --------------------------- resume downloads --------------------------- */
 

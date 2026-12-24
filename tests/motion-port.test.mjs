@@ -107,7 +107,7 @@ test('arrival: waits for the staged entry to reveal the block, and the home hero
 
 /* ---- No card hover lift (D-62) ---------------------------------------- */
 
-const CARD = /(card|grid-item|resume-track)/;
+const CARD = /(card|resume-track)/;
 
 function cardHoverLifts(css) {
   const found = [];

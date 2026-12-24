@@ -349,3 +349,17 @@ test('navbar: .nav-deck-chip uses sr-only label, aria-hidden shortcut hint, and 
     assert.equal(computeAccessibleName(chip), 'Open command deck');
   }
 });
+
+test('navbar: .dropdown-card-desc uses --theme-text-muted at full opacity for WCAG 1.4.3 contrast', () => {
+  const css = fs.readFileSync(path.join(root, 'css/components/navbar.css'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  const baseMatch = css.match(/(?:^|\n)\.dropdown-card-desc\s*\{([^}]*)\}/);
+  assert.ok(baseMatch, 'base .dropdown-card-desc rule must exist in css/components/navbar.css');
+  assert.match(baseMatch[1], /color:\s*var\(--theme-text-muted\)/, '.dropdown-card-desc must use var(--theme-text-muted)');
+  assert.doesNotMatch(baseMatch[1], /opacity\s*:/, '.dropdown-card-desc must not reduce opacity');
+  assert.doesNotMatch(
+    css,
+    /html\[data-theme="(?:light|dark)"\]\s+\.dropdown-card-desc\s*\{/,
+    '.dropdown-card-desc should inherit var(--theme-text-muted) without redundant theme overrides'
+  );
+});

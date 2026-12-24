@@ -617,6 +617,82 @@ test('audio panel: volume buttons update aria-pressed when master is off and def
   assert.equal(noManager.btn.getAttribute('aria-label'), 'Sound options (off)');
 });
 
+test('audio panel, contrast: light-mode active toggle, switch, and segment buttons use --theme-primary and clear 4.5:1', () => {
+  const audioCss = fs.readFileSync(path.join(root, 'css/components/audio-toggle.css'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  const themeCss = fs.readFileSync(path.join(root, 'css/base/theme.css'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  const varsCss = fs.readFileSync(path.join(root, 'css/base/variables.css'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+
+  const ruleBody = (css, selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const m = css.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`));
+    return m ? m[1] : '';
+  };
+
+  const toggleRule = ruleBody(audioCss, 'html[data-theme="light"] .audio-toggle.is-on');
+  const switchRule = ruleBody(audioCss, 'html[data-theme="light"] .audio-switch.is-on:not([aria-disabled="true"])');
+  const segRule = ruleBody(audioCss, 'html[data-theme="light"] .audio-seg-btn.is-on');
+
+  assert.ok(toggleRule, 'missing light .audio-toggle.is-on rule');
+  assert.ok(switchRule, 'missing light .audio-switch.is-on:not([aria-disabled="true"]) rule');
+  assert.ok(segRule, 'missing light .audio-seg-btn.is-on rule');
+
+  assert.match(toggleRule, /color:\s*var\(--theme-primary\)/);
+  assert.match(switchRule, /background:\s*var\(--theme-primary\)/);
+  assert.match(switchRule, /border-color:\s*var\(--theme-primary-hover\)/);
+  assert.match(switchRule, /color:\s*var\(--white\)/);
+  assert.match(segRule, /color:\s*var\(--theme-primary\)/);
+
+  // Verify semantic mapping in theme.css
+  assert.match(themeCss, /html\[data-theme="light"\]\s*\{[\s\S]*?--theme-primary:\s*var\(--primary-800\)/);
+  assert.match(themeCss, /html\[data-theme="light"\]\s*\{[\s\S]*?--theme-primary-hover:\s*var\(--primary-900\)/);
+
+  const hexFor = (token) => {
+    const m = varsCss.match(new RegExp(`${token}:\\s*(#[0-9a-fA-F]{6})`));
+    assert.ok(m, `missing token ${token} in variables.css`);
+    return m[1];
+  };
+  const rgbFor = (token) => {
+    const m = varsCss.match(new RegExp(`${token}:\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)`));
+    assert.ok(m, `missing RGB token ${token} in variables.css`);
+    return [Number(m[1]), Number(m[2]), Number(m[3])];
+  };
+
+  const parseHex = (hex) => [0, 2, 4].map((i) => parseInt(hex.slice(1 + i, 3 + i), 16));
+  const lum = (rgb) => {
+    const chan = rgb.map((v) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * chan[0] + 0.7152 * chan[1] + 0.0722 * chan[2];
+  };
+  const ratio = (a, b) => {
+    const la = lum(a);
+    const lb = lum(b);
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  };
+  const composite = (fg, alpha, bg) => fg.map((c, i) => c * alpha + bg[i] * (1 - alpha));
+
+  const white = [255, 255, 255];
+  const primary800 = parseHex(hexFor('--primary-800'));
+  const primary500Rgb = rgbFor('--primary-500-rgb');
+  const tintBg = composite(primary500Rgb, 0.14, white);
+
+  const switchRatio = ratio(white, primary800);
+  const segRatio = ratio(primary800, tintBg);
+
+  assert.ok(switchRatio >= 4.5, `.audio-switch.is-on light contrast ${switchRatio.toFixed(2)}:1 must be >= 4.5:1`);
+  assert.ok(segRatio >= 4.5, `.audio-seg-btn.is-on / .audio-toggle.is-on light contrast ${segRatio.toFixed(2)}:1 must be >= 4.5:1`);
+
+  // Negative control: the old --primary-500 fill and --primary-600 tint text fail 4.5:1.
+  const primary500 = parseHex(hexFor('--primary-500'));
+  const primary600 = parseHex(hexFor('--primary-600'));
+  assert.ok(ratio(white, primary500) < 4.5, 'negative control: old --primary-500 switch fill must fail 4.5:1');
+  assert.ok(ratio(primary600, tintBg) < 4.5, 'negative control: old --primary-600 segment ink must fail 4.5:1');
+});
+
 test('audio panel: portals onto document.body while keeping #audioToggle inside #glassNav .nav-controls', (t) => {
   const env = setup({ withDialogFocus: true });
   t.after(() => env.cleanup());

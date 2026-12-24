@@ -31,6 +31,12 @@
         return (Math.floor(n * 1000) / 10).toFixed(1) + '%';
     }
 
+    function degradedDescription(s) {
+        if (!s.ok && !s.redis) return 'API health check failed and heartbeat storage is unavailable. Refresh to try again or check back later.';
+        if (!s.ok) return 'API health check failed. Refresh to try again or check back later.';
+        return 'The service responded, but its heartbeat storage is unavailable. Refresh to try again or check back later.';
+    }
+
     function normalize(result, now) {
         if (!result || !result.ok) {
             return unavailable(result && result.reason === 'disabled'
@@ -42,7 +48,7 @@
             return unavailable('The API returned an incomplete health response.');
         }
         if (!s.ok || !s.redis) {
-            return { kind: 'degraded', label: 'API degraded', description: 'The service responded, but its heartbeat storage is unavailable.' };
+            return { kind: 'degraded', label: 'API degraded', description: degradedDescription(s) };
         }
         if (!Array.isArray(s.days)) return unavailable('Daily history is not available in the health response.');
         if (s.lastTick === null && s.days.length === 0) {
@@ -130,9 +136,11 @@
         el.appendChild(dot);
         el.appendChild(node('span', '', model.label));
         el.hidden = false;
+        el.removeAttribute('aria-busy');
     }
 
     function mountDot(el) {
+        el.setAttribute('aria-busy', 'true');
         status(false).then(function (model) { renderDot(el, model); });
         return null;
     }
@@ -277,6 +285,7 @@
             el.setAttribute('aria-busy', 'true');
             status(true).then(apply);
         }
+        el.setAttribute('aria-busy', 'true');
         status(false).then(apply);
         return state;
     }

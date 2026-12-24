@@ -176,3 +176,75 @@ test('navigation keys use named, decorative site arrows and respect endpoint dis
   assert.equal(detail.textContent, today + ': 100.0% uptime');
   assert.equal(newer.getAttribute('aria-disabled'), 'true');
 });
+
+test('marks dot and strip aria-busy while initial request is pending and clears on settlement', async () => {
+  const t = setup(success(fresh()));
+  assert.equal(t.dot.getAttribute('aria-busy'), 'true');
+  assert.equal(t.strip.getAttribute('aria-busy'), 'true');
+  await flush();
+  assert.equal(t.dot.hasAttribute('aria-busy'), false);
+  assert.equal(t.strip.hasAttribute('aria-busy'), false);
+});
+
+test('degraded description distinguishes API, heartbeat storage, and combined failures', async () => {
+  const cases = [
+    { ok: false, redis: true, expectRe: /API health check failed\. Refresh to try again/i },
+    { ok: true, redis: false, expectRe: /heartbeat storage is unavailable\. Refresh to try again/i },
+    { ok: false, redis: false, expectRe: /API health check failed and heartbeat storage is unavailable/i }
+  ];
+  for (const c of cases) {
+    const t = setup(success({ ok: c.ok, redis: c.redis, lastTick: null, uptime24h: 0, uptime30d: 0, days: [] }));
+    await flush();
+    assert.match(t.dot.textContent, /API degraded/);
+    assert.match(t.strip.textContent, c.expectRe);
+  }
+});
+
+test('rejected status request resets cache, deduplicates rapid refresh clicks, and recovers', async () => {
+  const window = new Window({ url: 'https://jayptl.me/colophon' });
+  const { document } = window;
+  document.body.innerHTML = html.match(/<section id="uptime"[\s\S]*?<\/section>/)[0];
+  const reads = [];
+  const registrations = {};
+  let resolveSecond;
+  window.SiteApi = {
+    enabled: () => true,
+    getResult: (path) => {
+      reads.push(path);
+      if (reads.length === 1) return Promise.reject(new Error('network down'));
+      return new Promise((res) => { resolveSecond = res; });
+    }
+  };
+  window.Mount = { register: (name, spec) => { registrations[name] = spec; } };
+  new Function('window', 'document', source)(window, document);
+  const dot = document.querySelector('[data-component="api-dot"]');
+  const strip = document.querySelector('[data-component="uptime-strip"]');
+  registrations['api-dot'].mount(dot);
+  registrations['uptime-strip'].mount(strip);
+  await flush();
+
+  assert.equal(reads.length, 1);
+  assert.match(dot.textContent, /unavailable/);
+  const button = strip.querySelector('.uptime-refresh');
+  button.click();
+  button.click();
+  await flush();
+  assert.equal(reads.length, 2, 'duplicate refresh clicks while in flight do not send extra requests');
+  assert.equal(strip.getAttribute('aria-busy'), 'true');
+
+  resolveSecond(success(fresh()));
+  await flush();
+  assert.equal(strip.hasAttribute('aria-busy'), false);
+  assert.match(dot.textContent, /API reachable/);
+  assert.equal(strip.querySelectorAll('.uptime-bar').length, 30);
+});
+
+test('disconnected dot and strip are not mutated when status settles', async () => {
+  const t = setup(success(fresh()));
+  t.dot.remove();
+  t.strip.remove();
+  await flush();
+  assert.equal(t.dot.getAttribute('aria-busy'), 'true');
+  assert.equal(t.strip.getAttribute('aria-busy'), 'true');
+  assert.equal(t.strip.querySelector('.uptime-bars'), null);
+});

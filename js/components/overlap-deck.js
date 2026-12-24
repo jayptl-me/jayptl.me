@@ -344,16 +344,20 @@
                 this.pills[p].classList.toggle('is-active', on);
             }
 
-            // The accessible path the dropped counter used to carry.
-            if (this.live && (this.semanticIndex === null || next === this.semanticIndex)) {
-                var title = this.sheets[next].getAttribute('data-title') || 'Project';
-                var when = this.sheets[next].getAttribute('data-when') || '';
-                this.live.textContent = when
-                    ? title + ', sheet ' + (next + 1) + ' of ' + this.total + ', ' + when
-                    : title + ', sheet ' + (next + 1) + ' of ' + this.total;
-            }
-
+            this.announceActive(next);
             this.playThrottledTick();
+        }
+
+        announceActive(index) {
+            // Keep the live region on the selected destination, not every
+            // intermediate visual sheet crossed by an animation.
+            if (!this.live || (this.semanticIndex !== null && index !== this.semanticIndex)) return;
+            var title = this.sheets[index].getAttribute('data-title') || 'Project';
+            var when = this.sheets[index].getAttribute('data-when') || '';
+            var message = when
+                ? title + ', sheet ' + (index + 1) + ' of ' + this.total + ', ' + when
+                : title + ', sheet ' + (index + 1) + ' of ' + this.total;
+            if (this.live.textContent !== message) this.live.textContent = message;
         }
 
         playThrottledTick() {
@@ -371,6 +375,9 @@
             this.velocity = 0;
             this.semanticIndex = this.isStacked() ? next : null;
             this.syncInert();
+            // A retarget can select the sheet already under the animation.
+            // setActive will not run again when the visual index stays the same.
+            if (next === this.activeIndex) this.announceActive(next);
             if (this.reducedMotion) {
                 // The end state with no journey: the CSS row is the layout, so
                 // this moves by state alone and writes no transform at all.

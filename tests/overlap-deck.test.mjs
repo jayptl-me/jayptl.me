@@ -890,3 +890,18 @@ test('deck a11y: same-root refresh keeps one handler and ordinary mobile roles',
   assert.equal(activeIndex(api), 2);
   assert.equal(old.target, 0, 'destroyed instance receives no stale click');
 });
+
+test('deck live status: selecting the current visual sheet during motion announces it without waiting for another index change', () => {
+  const api = deckEnv();
+  api.pills[3].click();
+  for (let frame = 0; frame < 60 && activeIndex(api) !== 1; frame++) api.flush(16);
+  assert.equal(activeIndex(api), 1, 'animation crossed sheet two while targeting four');
+  assert.equal(api.pills[3].getAttribute('aria-selected'), 'true');
+  assert.match(api.live.textContent, /Aviz Health, sheet 1 of 4/, 'no transient announcement of intermediate index');
+  api.pills[1].click();
+  assert.equal(api.pills[1].getAttribute('aria-selected'), 'true');
+  assert.match(api.live.textContent, /Swalook CRM, sheet 2 of 4/, 'announces selected visual sheet immediately');
+  api.flush(16, 80);
+  assert.equal(activeIndex(api), 1);
+  assert.match(api.live.textContent, /Swalook CRM, sheet 2 of 4/, 'announcement remains at settled selection');
+});

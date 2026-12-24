@@ -88,6 +88,114 @@ test('mount: global chrome mounts once and refreshes on page:ready', () => {
   assert.equal(refreshes, 2);
 });
 
+function footerLoaderFixture({ existing = false, noObserver = false } = {}) {
+  const { window, document } = makeWindow();
+  document.body.innerHTML = '<footer><figure data-component="footer-landscape"></figure></footer>';
+  if (existing) document.head.innerHTML = '<script defer src="/js/components/footer-landscape.js"></script>';
+  const observers = [];
+  window.IntersectionObserver = noObserver ? undefined : class {
+    constructor(callback, options) {
+      this.callback = callback;
+      this.options = options;
+      this.observed = [];
+      this.unobserved = [];
+      observers.push(this);
+    }
+    observe(el) { this.observed.push(el); }
+    unobserve(el) { this.unobserved.push(el); }
+    disconnect() { this.disconnected = true; }
+  };
+  const injected = [];
+  const append = document.head.appendChild.bind(document.head);
+  document.head.appendChild = (el) => {
+    if (el.tagName === 'SCRIPT') { injected.push(el); return el; }
+    return append(el);
+  };
+  run(window, 'js/components/mount.js');
+  // Real deferred shells execute before DOMContentLoaded, sometimes with
+  // readyState=interactive. Dispatch the initial event explicitly.
+  document.dispatchEvent(new window.Event('DOMContentLoaded'));
+  return { window, document, observers, injected };
+}
+
+test('mount: footer requests only on intersection and registers exactly once', () => {
+  const { window, document, observers, injected } = footerLoaderFixture();
+  const host = document.querySelector('figure');
+  assert.equal(observers.length, 1);
+  assert.deepEqual(observers[0].observed, [host]);
+  assert.equal(observers[0].options.rootMargin, '300px 0px');
+  assert.equal(injected.length, 0);
+  observers[0].callback([{ target: host, isIntersecting: false }]);
+  assert.equal(injected.length, 0);
+  observers[0].callback([{ target: host, isIntersecting: true }]);
+  observers[0].callback([{ target: host, isIntersecting: true }]);
+  assert.equal(injected.length, 1);
+  assert.equal(injected[0].getAttribute('src'), '/js/components/footer-landscape.js');
+  assert.equal(injected[0].async, false);
+  let mounts = 0, unmounts = 0;
+  window.Mount.register('footer-landscape', {
+    mount(el) { assert.ok(el.isConnected); mounts++; return 'state'; },
+    unmount(_el, state) { assert.equal(state, 'state'); unmounts++; }
+  });
+  injected[0].onload();
+  assert.ok(observers[0].disconnected);
+  window.Mount.scan(document);
+  assert.equal(mounts, 1);
+  document.body.innerHTML = '<footer><figure data-component="footer-landscape"></figure></footer>';
+  window.dispatchEvent(new window.Event('page:ready'));
+  assert.equal(mounts, 2);
+  assert.equal(unmounts, 1);
+  assert.equal(injected.length, 1);
+});
+
+test('mount: a stale pre-swap footer callback cannot initiate a request', () => {
+  const { document, window, observers, injected } = footerLoaderFixture();
+  const old = document.querySelector('figure');
+  document.body.innerHTML = '<footer><figure data-component="footer-landscape"></figure></footer>';
+  window.dispatchEvent(new window.Event('page:ready'));
+  const current = document.querySelector('figure');
+  assert.deepEqual(observers[0].unobserved, [old]);
+  assert.deepEqual(observers[0].observed, [old, current]);
+  observers[0].callback([{ target: old, isIntersecting: true }]);
+  assert.equal(injected.length, 0);
+  observers[0].callback([{ target: current, isIntersecting: true }]);
+  assert.equal(injected.length, 1);
+  // Swap during the in-flight load: only the newly connected host mounts.
+  document.body.innerHTML = '<footer><figure data-component="footer-landscape"></figure></footer>';
+  window.dispatchEvent(new window.Event('page:ready'));
+  const latest = document.querySelector('figure');
+  observers[0].callback([{ target: latest, isIntersecting: true }]);
+  assert.equal(injected.length, 1);
+  const mounted = [];
+  window.Mount.register('footer-landscape', { mount(el) { mounted.push(el); } });
+  assert.deepEqual(mounted, [latest]);
+});
+
+test('mount: failed footer request keeps fallback and can be retried', () => {
+  const { document, observers, injected } = footerLoaderFixture();
+  const host = document.querySelector('figure');
+  observers[0].callback([{ target: host, isIntersecting: true }]);
+  injected[0].onerror();
+  assert.equal(injected.length, 1);
+  observers[0].callback([{ target: host, isIntersecting: false }]);
+  observers[0].callback([{ target: host, isIntersecting: true }]);
+  assert.equal(injected.length, 2);
+  // A load event without registration is also treated as a failed module.
+  injected[1].onload();
+  observers[0].callback([{ target: host, isIntersecting: true }]);
+  assert.equal(injected.length, 3);
+});
+
+test('mount: existing source tag is not injected twice; no observer falls back eagerly', () => {
+  const withSource = footerLoaderFixture({ existing: true });
+  const sourceHost = withSource.document.querySelector('figure');
+  withSource.observers[0].callback([{ target: sourceHost, isIntersecting: true }]);
+  assert.equal(withSource.injected.length, 0);
+  const fallback = footerLoaderFixture({ noObserver: true });
+  assert.equal(fallback.injected.length, 1);
+  assert.equal(fallback.injected[0].getAttribute('src'), '/js/components/footer-landscape.js');
+});
+
 /* ---- Ink Mark --------------------------------------------------------- */
 
 test('ink mark: every mark renders an aria-hidden, draw-ready svg with its default placement', () => {
@@ -695,4 +803,32 @@ test('dialog focus: all 19 HTML pages load dialog-focus.js with defer before con
     assert.ok(dfIdx < cbIdx, `${file} must load dialog-focus.js before consent-banner.js`);
     assert.ok(dfIdx < cdIdx, `${file} must load dialog-focus.js before command-deck.js`);
   }
+});
+
+
+test('command deck: opening over audio closes its popover before capturing opener focus', (t) => {
+  const { window, document } = makeWindow({ reduced: true });
+  Object.defineProperty(document, 'readyState', { get: () => 'complete', configurable: true });
+  document.body.innerHTML = '<nav id="glassNav"><div class="nav-controls"><button class="theme-toggle">Theme</button></div></nav><main><h1>About</h1></main>';
+  run(window, 'js/components/dialog-focus.js');
+  run(window, 'js/components/audio-toggle.js');
+  run(window, 'js/components/command-deck.js');
+  const audio = document.getElementById('audioPanel'), opener = document.getElementById('audioToggle');
+  t.after(() => {
+    window.CommandDeck.close(false);
+    window.DialogFocus.deactivate(false, audio);
+    window.close();
+  });
+  opener.focus();
+  opener.click();
+  assert.equal(audio.hidden, false);
+  assert.equal(document.activeElement.id, 'audioMasterSwitch');
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
+  const deck = document.querySelector('#commandDeck');
+  assert.equal(deck.hidden, false);
+  assert.equal(audio.hidden, true, 'the old portal cannot cover the new modal');
+  assert.equal(opener.getAttribute('aria-expanded'), 'false');
+  assert.equal(document.activeElement.id, 'deckInput');
+  window.CommandDeck.close(false);
+  assert.equal(document.activeElement, opener, 'closing deck returns focus to the sound trigger, not hidden content');
 });

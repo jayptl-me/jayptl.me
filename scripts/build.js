@@ -24,23 +24,9 @@ const { bundleCssInDist } = require('./css-bundle');
 const { bundleJsInDist } = require('./js-bundle');
 const { injectFontPreloadsInDist } = require('./font-preloads');
 const { ships: assetShips } = require('./asset-policy');
-
-// ANSI color codes for terminal output
-const colors = {
-  reset: '\x1b[0m',
-  bright: '\x1b[1m',
-  green: '\x1b[32m',
-  blue: '\x1b[34m',
-  yellow: '\x1b[33m',
-  red: '\x1b[31m'
-};
-
-const log = {
-  info: (msg) => console.log(`${colors.blue}[INFO]${colors.reset} ${msg}`),
-  success: (msg) => console.log(`${colors.green}[OK]${colors.reset} ${msg}`),
-  warn: (msg) => console.log(`${colors.yellow}[WARN]${colors.reset} ${msg}`),
-  error: (msg) => console.log(`${colors.red}[ERROR]${colors.reset} ${msg}`)
-};
+const { PAGES, ROUTES, LLMS_FULL_DOCUMENTS } = require('./routes');
+const { colors, log } = require('./lib/cli-log');
+const { walkFiles } = require('./lib/fs-walk');
 
 // Build configuration
 const config = {
@@ -73,6 +59,7 @@ const config = {
     'package.json',
     'package-lock.json',
     'README.md',
+    'DESIGN.md',
     'LICENSE'
   ]
 };
@@ -118,29 +105,22 @@ async function copyAssets() {
   let shipped = 0;
   let withheld = 0;
 
-  async function walk(dir, rel) {
-    const entries = await fs.readdir(dir, { withFileTypes: true });
-    for (const entry of entries) {
-      const entryRel = rel ? `${rel}/${entry.name}` : entry.name;
-      const srcPath = path.join(dir, entry.name);
-      if (shouldExclude(srcPath)) continue;
-      if (entry.isDirectory()) {
-        await walk(srcPath, entryRel);
-        continue;
-      }
-      if (!assetShips(entryRel)) {
+  try {
+    const files = await walkFiles(base, {
+      skipDir: (dirPath) => shouldExclude(dirPath),
+      filter: (filePath) => !shouldExclude(filePath),
+      includeMeta: true
+    });
+    for (const file of files) {
+      if (!assetShips(file.relativePath)) {
         withheld += 1;
         continue;
       }
-      const destPath = path.join(config.distDir, 'assets', entryRel);
+      const destPath = path.join(config.distDir, 'assets', file.relativePath);
       await fs.mkdir(path.dirname(destPath), { recursive: true });
-      await fs.copyFile(srcPath, destPath);
+      await fs.copyFile(file.path, destPath);
       shipped += 1;
     }
-  }
-
-  try {
-    await walk(base, '');
     log.success(`Copied ${shipped} assets, withheld ${withheld} not named in scripts/asset-policy.js`);
   } catch (error) {
     log.warn(`Could not copy assets: ${error.message}`);
@@ -232,6 +212,18 @@ async function copyErrorPages() {
  * Create .htaccess file for Apache configuration
  */
 async function createHtaccess() {
+  const markdownNegotiationRules = PAGES
+    .filter((page) => page.md)
+    .map((page) => {
+      const pattern = page.route === '/' ? '^$' : `^${page.route.slice(1)}$`;
+      return `    RewriteCond %{HTTP:Accept} text/markdown\n    RewriteRule ${pattern} ${page.md} [T=text/markdown; charset=utf-8,L]`;
+    })
+    .join('\n');
+
+  const cleanUrlRules = Object.entries(ROUTES)
+    .map(([route, target]) => `    RewriteRule ^${route.slice(1)}$ ${target} [L]`)
+    .join('\n');
+
   const htaccessContent = `# Apache Configuration for Production
 
   # Enable Rewrite Engine
@@ -246,56 +238,10 @@ async function createHtaccess() {
     # companion when the client's Accept header prefers text/markdown.
     # Primary implementation is scripts/server.js; these rules give the
     # Apache fallback host the same behavior.
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^$ index.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^about$ pages/about.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^resume$ pages/resume.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^privacy$ pages/privacy.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^projects$ pages/projects/index.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^projects/aviz-health$ pages/projects/aviz-health.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^projects/swalook$ pages/projects/swalook.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^projects/genuinest$ pages/projects/genuinest.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^projects/vini-tini$ pages/projects/vini-tini.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^contact$ pages/contact.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^book$ pages/book.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^now$ pages/now.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^uses$ pages/uses.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^colophon$ pages/colophon.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^changelog$ pages/changelog.md [T=text/markdown; charset=utf-8,L]
-    RewriteCond %{HTTP:Accept} text/markdown
-    RewriteRule ^ai$ pages/ai.md [T=text/markdown; charset=utf-8,L]
+${markdownNegotiationRules}
 
     # Clean URLs - Rewrite to pages folder
-    RewriteRule ^about$ /pages/about.html [L]
-  RewriteRule ^resume$ /pages/resume.html [L]
-  RewriteRule ^privacy$ /pages/privacy.html [L]
-  RewriteRule ^design-system$ /pages/design-system.html [L]
-  RewriteRule ^projects$ /pages/projects/index.html [L]
-  RewriteRule ^projects/aviz-health$ /pages/projects/aviz-health.html [L]
-  RewriteRule ^projects/swalook$ /pages/projects/swalook.html [L]
-  RewriteRule ^projects/genuinest$ /pages/projects/genuinest.html [L]
-  RewriteRule ^projects/vini-tini$ /pages/projects/vini-tini.html [L]
-  RewriteRule ^contact$ /pages/contact.html [L]
-  RewriteRule ^book$ /pages/book.html [L]
-  RewriteRule ^now$ /pages/now.html [L]
-  RewriteRule ^uses$ /pages/uses.html [L]
-  RewriteRule ^colophon$ /pages/colophon.html [L]
-  RewriteRule ^changelog$ /pages/changelog.html [L]
-  RewriteRule ^ai$ /pages/ai.html [L]
+${cleanUrlRules}
   
   # Legacy redirects
   RewriteRule ^about\\.html$ /pages/about.html [R=301,L]
@@ -403,27 +349,8 @@ async function createBuildInfo() {
 async function createLlmsFull() {
   log.info('Generating llms-full.txt...');
 
-  const documents = [
-    'index.md',
-    'pages/about.md',
-    'pages/resume.md',
-    'pages/projects/index.md',
-    'pages/projects/aviz-health.md',
-    'pages/projects/swalook.md',
-    'pages/projects/genuinest.md',
-    'pages/projects/vini-tini.md',
-    'pages/contact.md',
-    'pages/book.md',
-    'pages/now.md',
-    'pages/uses.md',
-    'pages/colophon.md',
-    'pages/changelog.md',
-    'pages/ai.md',
-    'pages/privacy.md'
-  ];
-
   const sections = [];
-  for (const doc of documents) {
+  for (const doc of LLMS_FULL_DOCUMENTS) {
     try {
       const content = await fs.readFile(path.join(config.distDir, doc), 'utf8');
       const body = content.replace(/\s+$/, '');
@@ -626,29 +553,24 @@ async function applyCspMeta() {
     hashed += inlineScripts(html).length;
   }
 
-  async function walk(dir) {
-    const entries = await fs.readdir(dir, { withFileTypes: true });
-    for (const entry of entries) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        await walk(full);
-      } else if (entry.name.endsWith('.html')) {
-        const html = await fs.readFile(full, 'utf8');
-        if (!/<head[^>]*>/i.test(html)) continue;
-        checkInlineScripts(html, path.relative(config.distDir, full).split(path.sep).join('/'));
-        const next = existing.test(html)
-          ? html.replace(existing, tag)
-          : html.replace(/<meta charset="[^"]*"\s*\/?>/i, (m) => `${m}\n    ${tag}`);
-        if (next === html && !existing.test(html)) {
-          throw new Error(`No <meta charset> to anchor the CSP tag in ${path.relative(config.distDir, full)}`);
-        }
-        await fs.writeFile(full, next);
-        count++;
-      }
+  const htmlFiles = await walkFiles(config.distDir, {
+    extensions: ['.html'],
+    includeMeta: true
+  });
+  for (const file of htmlFiles) {
+    const html = await fs.readFile(file.path, 'utf8');
+    if (!/<head[^>]*>/i.test(html)) continue;
+    checkInlineScripts(html, file.relativePath);
+    const next = existing.test(html)
+      ? html.replace(existing, tag)
+      : html.replace(/<meta charset="[^"]*"\s*\/?>/i, (m) => `${m}\n    ${tag}`);
+    if (next === html && !existing.test(html)) {
+      throw new Error(`No <meta charset> to anchor the CSP tag in ${path.relative(config.distDir, file.path)}`);
     }
+    await fs.writeFile(file.path, next);
+    count++;
   }
 
-  await walk(config.distDir);
   log.success(`Applied CSP meta tag to ${count} HTML files (${hashed} inline script(s), each allowed by its hash)`);
 }
 

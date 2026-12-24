@@ -11,6 +11,10 @@
 
 const { hashToObject } = require('../../core/redis-shapes');
 
+const SITE_HIT_LUA =
+  "if redis.call('HEXISTS', KEYS[1], ARGV[1]) == 0 and redis.call('HLEN', KEYS[1]) >= tonumber(ARGV[2]) then return nil end\n" +
+  "return { redis.call('HINCRBY', KEYS[1], ARGV[1], 1), redis.call('INCR', KEYS[2]) }";
+
 function createViewsStore(redis) {
   return {
     async hit(path) {
@@ -23,14 +27,11 @@ function createViewsStore(redis) {
 
     /** null when the path is new and the site already holds maxPaths paths. */
     async siteHit(site, path, maxPaths) {
-      const key = 'v:site:' + site;
-      const [known, size] = await redis.pipeline([['HEXISTS', key, path], ['HLEN', key]]);
-      if (!Number(known) && Number(size) >= maxPaths) return null;
-      const [views, total] = await redis.pipeline([
-        ['HINCRBY', key, path, 1],
-        ['INCR', 'v:total:' + site]
+      const res = await redis.command([
+        'EVAL', SITE_HIT_LUA, 2, 'v:site:' + site, 'v:total:' + site, path, maxPaths
       ]);
-      return { views: Number(views), total: Number(total) };
+      if (res === null) return null;
+      return { views: Number(res[0]), total: Number(res[1]) };
     },
 
     async views(path) {

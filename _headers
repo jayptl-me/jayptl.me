@@ -35,3 +35,97 @@
 /assets/resumes/*.pdf
   X-Robots-Tag: noindex
   Link: <https://jayptl.me/resume>; rel="canonical"
+
+# Markdown copies name the real page as canonical, like the resume PDFs above.
+/index.md
+  Link: <https://jayptl.me/>; rel="canonical"
+
+/about.md
+  Link: <https://jayptl.me/about>; rel="canonical"
+
+/pages/about.md
+  Link: <https://jayptl.me/about>; rel="canonical"
+
+/ai.md
+  Link: <https://jayptl.me/ai>; rel="canonical"
+
+/pages/ai.md
+  Link: <https://jayptl.me/ai>; rel="canonical"
+
+/book.md
+  Link: <https://jayptl.me/book>; rel="canonical"
+
+/pages/book.md
+  Link: <https://jayptl.me/book>; rel="canonical"
+
+/changelog.md
+  Link: <https://jayptl.me/changelog>; rel="canonical"
+
+/pages/changelog.md
+  Link: <https://jayptl.me/changelog>; rel="canonical"
+
+/colophon.md
+  Link: <https://jayptl.me/colophon>; rel="canonical"
+
+/pages/colophon.md
+  Link: <https://jayptl.me/colophon>; rel="canonical"
+
+/contact.md
+  Link: <https://jayptl.me/contact>; rel="canonical"
+
+/pages/contact.md
+  Link: <https://jayptl.me/contact>; rel="canonical"
+
+/now.md
+  Link: <https://jayptl.me/now>; rel="canonical"
+
+/pages/now.md
+  Link: <https://jayptl.me/now>; rel="canonical"
+
+/privacy.md
+  Link: <https://jayptl.me/privacy>; rel="canonical"
+
+/pages/privacy.md
+  Link: <https://jayptl.me/privacy>; rel="canonical"
+
+/projects.md
+  Link: <https://jayptl.me/projects>; rel="canonical"
+
+/pages/projects/index.md
+  Link: <https://jayptl.me/projects>; rel="canonical"
+
+/projects/aviz-health.md
+  Link: <https://jayptl.me/projects/aviz-health>; rel="canonical"
+
+/pages/projects/aviz-health.md
+  Link: <https://jayptl.me/projects/aviz-health>; rel="canonical"
+
+/projects/genuinest.md
+  Link: <https://jayptl.me/projects/genuinest>; rel="canonical"
+
+/pages/projects/genuinest.md
+  Link: <https://jayptl.me/projects/genuinest>; rel="canonical"
+
+/projects/swalook.md
+  Link: <https://jayptl.me/projects/swalook>; rel="canonical"
+
+/pages/projects/swalook.md
+  Link: <https://jayptl.me/projects/swalook>; rel="canonical"
+
+/projects/vini-tini.md
+  Link: <https://jayptl.me/projects/vini-tini>; rel="canonical"
+
+/pages/projects/vini-tini.md
+  Link: <https://jayptl.me/projects/vini-tini>; rel="canonical"
+
+/resume.md
+  Link: <https://jayptl.me/resume>; rel="canonical"
+
+/pages/resume.md
+  Link: <https://jayptl.me/resume>; rel="canonical"
+
+/uses.md
+  Link: <https://jayptl.me/uses>; rel="canonical"
+
+/pages/uses.md
+  Link: <https://jayptl.me/uses>; rel="canonical"

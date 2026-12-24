@@ -498,6 +498,11 @@
             input.focus();
             return;
         }
+        // Hand off from other shell popovers before capturing this dialog's
+        // opener. The sound portal may otherwise remain above the deck.
+        try {
+            window.dispatchEvent(new CustomEvent('nav:popover-open', { detail: { source: 'command-deck' } }));
+        } catch { /* noop */ }
         isOpen = true;
         if (window.DialogFocus) {
             window.DialogFocus.activate(root.querySelector('.deck-panel') || root, {

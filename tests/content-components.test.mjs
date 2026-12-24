@@ -269,12 +269,10 @@ test('ink spark: one burst at a time, none with reduced motion', async () => {
   assert.equal(calm.document.querySelectorAll('.ink-spark').length, 0);
 });
 
-test('glow follow never overrides a host that positions itself (scroll-stack cards)', () => {
+test('glow follow never overrides a host that positions itself', () => {
   const css = src('css/components/pointer-play.css');
   assert.match(css, /:where\(\.glow-follow\)\s*\{[^}]*position: relative/, 'glow host rule has zero specificity');
   assert.doesNotMatch(css, /^\.glow-follow\s*\{/m);
-  const home = src('index.html');
-  assert.doesNotMatch(home, /class="scroll-stack-card[^"]*"[^>]*data-glow/, 'stack cards carry no glow');
 });
 
 test('pill links keep their text color on hover (global a:hover would hide it)', () => {
@@ -290,4 +288,27 @@ test('every class the new home sections use has a style rule', () => {
     'home-closing-note', 'home-closing-chip', 'site-footer-grid', 'site-footer-brand', 'site-footer-bar', 'sticker-reset']) {
     assert.match(css, new RegExp('\\.' + cls + '\\b'), `home.css styles .${cls}`);
   }
+});
+
+// The retired grid/scroll-stack scripts must not return through a refresh hook
+// or a global CSS import. Keep the guard focused on shipped runtime inputs.
+const RETIRED_PATHS = [
+  'js/components/featured-work.js', 'js/components/scroll-stack.js',
+  'css/components/scroll-stack.css', 'css/components/forms.css',
+  'css/components/grid.css', 'css/components/site-grid.css', 'css/noscript.css',
+  'css/utilities/glass.css', 'css/utilities/light-dark.css'
+];
+const retiredHooks = (source) => /\b(?:FeaturedWork(?:Instance|Refresh)?|ScrollStack(?:Refresh)?|scrollStack(?:Container)?|gridDip)\b/.test(source);
+test('retired components are absent and cannot be reintroduced by their old runtime callbacks', () => {
+  for (const rel of RETIRED_PATHS) assert.equal(fs.existsSync(path.join(root, rel)), false, rel);
+  for (const rel of [
+    'js/components/page-router.js', 'js/components/scroll-glide.js',
+    'js/components/scroll-reveal.js', 'js/main.js'
+  ]) assert.equal(retiredHooks(src(rel)), false, rel);
+  for (const rel of RETIRED_PATHS.filter((file) => file.startsWith('css/'))) {
+    assert.equal(src('css/main.css').includes(rel.slice(4)), false, rel);
+  }
+  assert.equal(retiredHooks('window.FeaturedWorkRefresh()'), true, 'detect stale featured-work hook');
+  assert.equal(retiredHooks('window.ScrollStackRefresh()'), true, 'detect stale scroll-stack hook');
+  assert.equal(retiredHooks('window.OverlapDeckRefresh()'), false, 'retain active overlap-deck hook');
 });

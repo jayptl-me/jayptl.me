@@ -34,7 +34,8 @@
         if (!data || !data.game) return '';
         if (data.now) return 'playing ' + data.game + ' right now';
         var line = 'last played ' + data.game;
-        if (data.at) line += ', ' + ago(data.at);
+        var when = data.at ? ago(data.at) : '';
+        if (when) line += ', ' + when;
         if (data.recentMinutes) line += ' \u00b7 ' + hours(data.recentMinutes) + ' these two weeks';
         return line;
     }

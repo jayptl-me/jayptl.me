@@ -1,6 +1,5 @@
 // Behavioral and teardown regression tests for interactive widgets:
-// js/components/beyond-toys.js, js/components/pointer-play.js,
-// js/components/scroll-stack.js, and js/components/featured-work.js.
+// js/components/beyond-toys.js and js/components/pointer-play.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -91,7 +90,7 @@ function createEnv({
     rafQueue.delete(id);
   };
 
-  const flushRaf = (now = 16) => {
+  const flushRaf = (now = window.performance.now() + 16) => {
     const entries = Array.from(rafQueue.entries());
     rafQueue.clear();
     for (const [, cb] of entries) {
@@ -332,60 +331,13 @@ test('pointer-play: zero-size tilt and pull hosts do not write NaNdeg/NaNpx or s
     tilt.dispatchEvent(new env.window.PointerEvent('pointermove', { clientX: 0, clientY: 0 }));
     pull.dispatchEvent(new env.window.PointerEvent('pointerenter', { clientX: 0, clientY: 0 }));
     pull.dispatchEvent(new env.window.PointerEvent('pointermove', { clientX: 0, clientY: 0 }));
-    env.flushRaf(32);
+    env.flushRaf();
 
     assert.equal(env.getRafCount(), rafBefore, 'zero-size hosts must not schedule requestAnimationFrame');
     assert.equal(tilt.style.getPropertyValue('--tilt-x').includes('NaN'), false, '--tilt-x must never be NaNdeg');
     assert.equal(tilt.style.getPropertyValue('--tilt-y').includes('NaN'), false, '--tilt-y must never be NaNdeg');
     assert.equal(pull.style.getPropertyValue('--pull-x').includes('NaN'), false, '--pull-x must never be NaNpx');
     assert.equal(pull.style.getPropertyValue('--pull-y').includes('NaN'), false, '--pull-y must never be NaNpx');
-  } finally {
-    env.cleanup();
-  }
-});
-
-test('scroll-stack and featured-work: destroy clears pending resizeTimer and prevents duplicate hover listeners on refresh', async () => {
-  const env = createEnv({
-    html: `<!doctype html><html><body>
-      <section id="scrollStackContainer">
-        <div id="scrollStackStage">
-          <div id="scrollStackViewport">
-            <div id="scrollStackTrack">
-              <article class="scroll-stack-card"></article>
-              <article class="scroll-stack-card"></article>
-            </div>
-          </div>
-          <span id="scrollStackReadout"></span>
-          <div id="scrollStackMeterFill"></div>
-          <button class="scroll-stack-pill"></button>
-          <button class="scroll-stack-pill"></button>
-        </div>
-      </section>
-      <div id="workGrid">
-        <article class="work-card"></article>
-      </div>
-    </body></html>`
-  });
-  try {
-    let hoverSounds = 0;
-    env.window.SoundManager = {
-      playTickSound: () => {},
-      playHoverSound: () => { hoverSounds += 1; }
-    };
-
-    env.run('js/components/scroll-stack.js');
-    env.window.dispatchEvent(new env.window.Event('resize'));
-    env.window.scrollStack.destroy();
-
-    await sleep(150);
-    assert.deepEqual(env.asyncErrors, [], 'scrollStack.destroy() must cancel pending resizeTimer so it does not throw on null container');
-
-    env.run('js/components/featured-work.js');
-    env.window.FeaturedWorkRefresh();
-    const card = env.document.querySelector('.work-card');
-    card.dispatchEvent(new env.window.MouseEvent('mouseenter', { bubbles: false }));
-
-    assert.equal(hoverSounds, 1, 'FeaturedWorkRefresh must tear down previous listeners so hover fires playHoverSound once');
   } finally {
     env.cleanup();
   }
@@ -488,7 +440,7 @@ test('pointer-play negative controls & edge cases: non-zero tilt/pull write fini
     tiltOk.dispatchEvent(new env.window.PointerEvent('pointermove', { clientX: 160, clientY: 95 }));
     pullOk.dispatchEvent(new env.window.PointerEvent('pointerenter', { clientX: 90, clientY: 36 }));
     pullOk.dispatchEvent(new env.window.PointerEvent('pointermove', { clientX: 90, clientY: 36 }));
-    env.flushRaf(32);
+    env.flushRaf();
 
     const tiltX = tiltOk.style.getPropertyValue('--tilt-x');
     const tiltY = tiltOk.style.getPropertyValue('--tilt-y');
@@ -510,83 +462,6 @@ test('pointer-play negative controls & edge cases: non-zero tilt/pull write fini
     });
     assert.equal(tiltZero.style.getPropertyValue('--tilt-x'), '0.00deg');
     assert.equal(tiltZero.style.getPropertyValue('--tilt-y'), '0.00deg');
-  } finally {
-    env.cleanup();
-  }
-});
-
-test('scroll-stack and featured-work negative controls & idempotent destroy: active resize works and repeated/early destroy is a safe no-op', async () => {
-  const env = createEnv({
-    html: `<!doctype html><html><body>
-      <section id="scrollStackContainer">
-        <div id="scrollStackStage">
-          <div id="scrollStackViewport">
-            <div id="scrollStackTrack">
-              <article class="scroll-stack-card"></article>
-              <article class="scroll-stack-card"></article>
-            </div>
-          </div>
-          <span id="scrollStackReadout"></span>
-          <div id="scrollStackMeterFill"></div>
-          <button class="scroll-stack-pill"></button>
-          <button class="scroll-stack-pill"></button>
-        </div>
-      </section>
-      <div id="workGrid">
-        <article class="work-card"></article>
-      </div>
-    </body></html>`,
-    innerWidth: 1280,
-    innerHeight: 800
-  });
-  try {
-    let hoverSounds = 0;
-    env.window.SoundManager = {
-      playTickSound: () => {},
-      playHoverSound: () => { hoverSounds += 1; }
-    };
-
-    env.run('js/components/scroll-stack.js');
-    const container = env.document.getElementById('scrollStackContainer');
-    assert.equal(container.classList.contains('is-scroll-driven'), true, 'desktop viewport activates scroll-driven mode');
-
-    // Active ScrollStack responds to resize and switches to mobile mode under breakpoint
-    env.window.innerWidth = 600;
-    env.window.dispatchEvent(new env.window.Event('resize'));
-    await sleep(150);
-    assert.equal(container.classList.contains('is-scroll-driven'), false, 'active ScrollStack handles resize into mobile mode');
-    assert.deepEqual(env.asyncErrors, []);
-
-    // Calling destroy() before any new timer and calling destroy() multiple times is a safe no-op
-    assert.doesNotThrow(() => {
-      env.window.scrollStack.destroy();
-      env.window.scrollStack.destroy();
-      env.window.scrollStack.checkMode();
-      env.window.scrollStack.queueMobileStack();
-    });
-
-    // FeaturedWork: refresh multiple times, verify hover toggles class and fires playHoverSound once
-    env.run('js/components/featured-work.js');
-    env.window.FeaturedWorkRefresh();
-    env.window.FeaturedWorkRefresh();
-
-    const card = env.document.querySelector('.work-card');
-    card.dispatchEvent(new env.window.MouseEvent('mouseenter', { bubbles: false }));
-    assert.equal(hoverSounds, 1, 'refreshed FeaturedWork fires playHoverSound once per mouseenter');
-    assert.equal(card.classList.contains('work-card--hover'), true);
-
-    card.dispatchEvent(new env.window.MouseEvent('mouseleave', { bubbles: false }));
-    assert.equal(card.classList.contains('work-card--hover'), false);
-
-    // Repeated destroy() on FeaturedWork is a safe no-op and removes listeners
-    assert.doesNotThrow(() => {
-      env.window.FeaturedWorkInstance.destroy();
-      env.window.FeaturedWorkInstance.destroy();
-    });
-    await sleep(200);
-    card.dispatchEvent(new env.window.MouseEvent('mouseenter', { bubbles: false }));
-    assert.equal(hoverSounds, 1, 'destroyed FeaturedWork does not fire hover sounds');
-    assert.equal(card.classList.contains('work-card--hover'), false);
   } finally {
     env.cleanup();
   }

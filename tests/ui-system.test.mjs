@@ -37,7 +37,7 @@ const LEGACY = {
   'css/components/audio-toggle.css': 1,
   'css/components/command-deck.css': 3,
   'css/components/commit-field.css': 1,
-  'css/components/consent-banner.css': 2,
+  'css/components/consent-banner.css': 1,
   'css/components/control-dock.css': 1,
   'css/components/custom-cursor.css': 1,
   'css/components/custom-scrollbar.css': 4,

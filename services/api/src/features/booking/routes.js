@@ -64,6 +64,7 @@ function createBooking(ctx) {
   let busyCache = { at: 0, value: null };
   let busyInflight = null;
   let busyGeneration = 0;
+  const meetInFlight = new Set();
   const emailKey = (email) => keyedHash(email, config.tokenSecret);
 
   function invalidateBusyCache() {
@@ -168,15 +169,25 @@ function createBooking(ctx) {
     const lead = config.booking.meetLeadMinutes * 60000;
     const len = config.booking.slotMinutes * 60000;
     const soon = await store.bookingsBetween(t - len + 1, t + lead);
-    const pending = soon.filter((b) => !b.meet);
+    // Old versions persisted 'added' even when Google had not produced a URL.
+    const pending = soon.filter((b) => !b.meet || b.meet === 'added');
     await runConcurrent(pending, JOB_CONCURRENCY, async (b) => {
+      if (meetInFlight.has(b.id)) return;
+      meetInFlight.add(b.id);
       try {
+        // A previous tick or cancellation may have changed this booking
+        // since the index read. Avoid repeating its write from stale data.
+        const current = await store.booking(b.id);
+        if (!current || current.eventId !== b.eventId || (current.meet && current.meet !== 'added')) return;
         const link = await google.addMeet(b.eventId, 'jayptl-' + b.id);
+        if (!link) return; // Google is still creating it; check on the next tick.
         await store.setMeet(b, link);
         result.meetLinks++;
       } catch (e) {
         log('meet link failed', b.id, e.message);
         result.errors++;
+      } finally {
+        meetInFlight.delete(b.id);
       }
     });
   }

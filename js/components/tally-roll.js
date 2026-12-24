@@ -58,15 +58,18 @@
         return text + (el.getAttribute('data-tally-suffix') || '');
     }
 
-    function play(el, target) {
+    function play(el, target, state) {
         var start = performance.now();
         function frame(now) {
+            state.raf = 0;
+            if (state.stopped) return;
             var p = Math.min(1, (now - start) / DURATION);
-            el.textContent = format(target * snap(p), el);
-            if (p < 1) requestAnimationFrame(frame);
-            else el.textContent = format(target, el);
+            var text = format(p < 1 ? target * snap(p) : target, el);
+            // Small counters often display the same digit for many frames.
+            if (el.textContent !== text) el.textContent = text;
+            if (p < 1) state.raf = requestAnimationFrame(frame);
         }
-        requestAnimationFrame(frame);
+        state.raf = requestAnimationFrame(frame);
     }
 
     function mount(el) {
@@ -79,19 +82,25 @@
             return null;
         }
         el.textContent = format(0, el);
-        var io = new IntersectionObserver(function (entries) {
+        var state = { observer: null, raf: 0, started: false, stopped: false };
+        state.observer = new IntersectionObserver(function (entries) {
             entries.forEach(function (entry) {
-                if (!entry.isIntersecting) return;
-                io.disconnect();
-                play(el, target);
+                if (!entry.isIntersecting || state.started || state.stopped) return;
+                state.started = true;
+                state.observer.disconnect();
+                play(el, target, state);
             });
         }, { threshold: 0.4 });
-        io.observe(el);
-        return io;
+        state.observer.observe(el);
+        return state;
     }
 
-    function unmount(el, io) {
-        if (io) io.disconnect();
+    function unmount(el, state) {
+        if (!state) return;
+        state.stopped = true;
+        state.observer.disconnect();
+        if (state.raf) cancelAnimationFrame(state.raf);
+        state.raf = 0;
     }
 
     try {

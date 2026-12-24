@@ -99,8 +99,11 @@ function createBookingStore(redis, { keepDays = 30 } = {}) {
      * booking a moment earlier, the leftover field still goes away.
      */
     async setMeet(b, link) {
+      if (typeof link !== 'string' || !link.trim() || link === 'added') {
+        throw new Error('A confirmed Meet link is required');
+      }
       await redis.pipeline([
-        ['HSET', 'bk:' + b.id, 'meet', link || 'added'],
+        ['HSET', 'bk:' + b.id, 'meet', link],
         ['PEXPIREAT', 'bk:' + b.id, b.end + keepDays * DAY_MS]
       ]);
     },

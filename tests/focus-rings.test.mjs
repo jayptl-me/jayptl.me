@@ -178,11 +178,6 @@ const UNIFIED_3PX_CASES = [
   ['css/components/navbar.css', '.mobile-rail-link:focus-visible'],
   ['css/components/scroll-reveal.css', '.stepper-dot:focus-visible'],
   ['css/components/scroll-reveal.css', '.stepper-dot.active:focus-visible'],
-  ['css/components/consent-banner.css', '.consent-btn-accept:focus-visible'],
-  ['css/components/consent-banner.css', '.consent-btn-decline:focus-visible'],
-  ['css/components/consent-banner.css', '.consent-btn-settings:focus-visible'],
-  ['css/components/consent-banner.css', '.consent-banner-close:focus-visible'],
-  ['css/components/consent-banner.css', '.consent-settings-toggle:focus-visible'],
   ['css/components/consent-banner.css', '.consent-settings-dialog-close:focus-visible'],
 ];
 

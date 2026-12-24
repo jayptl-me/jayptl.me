@@ -180,7 +180,7 @@ test('token refresh failure throws with upstream error or status', async () => {
   await assert.rejects(g2.busy(0, 1000, 'UTC'), /Google token refresh failed: 200/);
 });
 
-test('busy parses intervals, falls back to first calendar entry, and throws on calendar errors', async () => {
+test('busy parses intervals, rejects wrong explicit calendar and throws on calendar errors', async () => {
   const responses = [
     jsonRes(200, {
       calendars: {
@@ -211,9 +211,7 @@ test('busy parses intervals, falls back to first calendar entry, and throws on c
   assert.deepEqual(await google.busy(0, 1000, 'Asia/Kolkata'), [
     { start: Date.parse('2026-09-28T05:00:00Z'), end: Date.parse('2026-09-28T05:30:00Z') }
   ]);
-  assert.deepEqual(await google.busy(0, 1000, 'Asia/Kolkata'), [
-    { start: Date.parse('2026-09-28T06:00:00Z'), end: Date.parse('2026-09-28T06:15:00Z') }
-  ]);
+  await assert.rejects(google.busy(0, 1000, 'Asia/Kolkata'), /requested calendar/);
   await assert.rejects(google.busy(0, 1000, 'Asia/Kolkata'), /Google free\/busy returned errors/);
 });
 
@@ -228,16 +226,19 @@ test('createEvent, addMeet, attendance statuses, deleteEvent, and HTTP 204', asy
     if (opts.method === 'POST' && u.includes('/events?sendUpdates=all')) {
       return jsonRes(200, { id: 'evt-99' });
     }
+    if (opts.method === 'GET' && ['evt-99', 'evt-ep', 'evt-empty'].some(id => u.endsWith('/events/' + id))) {
+      return jsonRes(200, { id: u.split('/').at(-1), status: 'confirmed' });
+    }
     if (opts.method === 'PATCH' && u.includes('/events/evt-99')) {
-      return jsonRes(200, { hangoutLink: 'https://meet.google.com/abc-defg-hij' });
+      return jsonRes(200, { id: 'evt-99', hangoutLink: 'https://meet.google.com/abc-defg-hij' });
     }
     if (opts.method === 'PATCH' && u.includes('/events/evt-ep')) {
       return jsonRes(200, {
-        conferenceData: { entryPoints: [{ entryPointType: 'video', uri: 'https://meet.google.com/vid-only' }] }
+        id: 'evt-ep', conferenceData: { entryPoints: [{ entryPointType: 'video', uri: 'https://meet.google.com/vid-only' }] }
       });
     }
     if (opts.method === 'PATCH' && u.includes('/events/evt-empty')) {
-      return jsonRes(200, {});
+      return jsonRes(200, { id: 'evt-empty', conferenceData: { createRequest: { requestId: 'req-3', status: { statusCode: 'pending' } } } });
     }
     if (opts.method === 'GET' && u.includes('/events/evt-ok')) {
       return jsonRes(200, { status: 'confirmed', attendees: [{ email: 'g@e.com', responseStatus: 'accepted' }] });

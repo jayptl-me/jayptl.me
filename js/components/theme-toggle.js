@@ -38,9 +38,14 @@ function storedTheme() {
 function syncThemeColor(theme) {
     if (theme !== 'light' && theme !== 'dark') return;
     const color = theme === 'dark' ? '#000000' : '#ffffff';
-    document.querySelectorAll('meta[name="theme-color"]').forEach(tag => {
-        if (tag.getAttribute('content') !== color) tag.setAttribute('content', color);
-    });
+    // This browser-chrome enhancement must never prevent the core theme or
+    // js/no-js bootstrap from completing in a restricted or minimal DOM.
+    if (typeof document.querySelectorAll !== 'function') return;
+    try {
+        document.querySelectorAll('meta[name="theme-color"]').forEach(tag => {
+            if (tag.getAttribute('content') !== color) tag.setAttribute('content', color);
+        });
+    } catch { /* optional browser chrome; keep the selected theme */ }
 }
 
 function applyHeadScriptFallback() {
@@ -53,11 +58,11 @@ function applyHeadScriptFallback() {
         root.setAttribute('data-theme', theme);
         root.style.colorScheme = theme;
     }
-    syncThemeColor(root.getAttribute('data-theme'));
     if (root.classList.contains('no-js')) {
         root.classList.remove('no-js');
         root.classList.add('js');
     }
+    syncThemeColor(root.getAttribute('data-theme'));
 }
 
 applyHeadScriptFallback();

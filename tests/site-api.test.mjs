@@ -203,7 +203,7 @@ for (const method of ['getResult', 'postResult']) {
   });
 }
 
-test('SiteApi.get legacy wrapper returns data on success and null on all failures', async () => {
+test('SiteApi.get legacy wrapper preserves successful HTTP parse fallback and null on transport failures', async () => {
   const okApi = loadSiteApi({
     fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ slots: ['a'] }) })
   });
@@ -219,7 +219,7 @@ test('SiteApi.get legacy wrapper returns data on success and null on all failure
   assert.equal(await httpErrApi.get('/v1/slots'), null);
 
   const parseErrApi = loadSiteApi({ fetchImpl: async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('bad'); } }) });
-  assert.equal(await parseErrApi.get('/v1/slots'), null);
+  assert.deepEqual(await parseErrApi.get('/v1/slots'), {});
 
   const timers = makeFastTimers();
   const timeoutApi = loadSiteApi({
@@ -290,14 +290,27 @@ test('SiteApi.post legacy wrapper resolves data on success, null on disabled, an
   const parseErrApi = loadSiteApi({
     fetchImpl: async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('bad json'); } })
   });
-  await assert.rejects(
-    () => parseErrApi.post('/v1/book', { name: 'Jay' }),
-    (err) => {
-      assert.ok(err instanceof Error);
-      assert.equal(err.status, 200);
-      assert.equal(err.data, null);
-      assert.equal(err.reason, 'parse_error');
-      return true;
-    }
-  );
+  assert.deepEqual(await parseErrApi.post('/v1/book', { name: 'Jay' }), {});
+});
+
+test('structured deadline covers a stalled body even after response headers arrive', async () => {
+  const timers = makeFastTimers();
+  const api = loadSiteApi({ ...timers, fetchImpl: async () => ({ ok: true, status: 200, json: () => new Promise(() => {}) }) });
+  const result = await Promise.race([api.getResult('/v1/slots'), new Promise(resolve => setTimeout(() => resolve({ reason: 'hung' }), 40))]);
+  assert.equal(result.reason, 'timeout');
+  assert.equal(timers.scheduled.length, 1);
+  assert.deepEqual(timers.cleared, [timers.scheduled[0].id]);
+});
+
+test('structured deadline still works with no AbortController', async () => {
+  const timers = makeFastTimers();
+  const api = loadSiteApi({ ...timers, AbortControllerImpl: undefined, fetchImpl: () => new Promise(() => {}) });
+  const result = await Promise.race([api.getResult('/v1/slots'), new Promise(resolve => setTimeout(() => resolve({ reason: 'hung' }), 40))]);
+  assert.equal(result.reason, 'timeout');
+});
+
+test('structured failures do not change legacy successful-HTTP malformed-body semantics', async () => {
+  const api = loadSiteApi({ fetchImpl: async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('bad'); } }) });
+  assert.equal((await api.postResult('/v1/book', {})).reason, 'parse_error');
+  assert.deepEqual(await api.post('/v1/book', {}), {});
 });

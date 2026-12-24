@@ -56,6 +56,7 @@
             this.viewport = root.querySelector('[data-workdeck-viewport]');
             this.track = root.querySelector('[data-workdeck-track]');
             this.sheets = this.track ? Array.from(this.track.querySelectorAll('[data-workdeck-sheet]')) : [];
+            this.tablist = root.querySelector('.work-deck-pills');
             this.pills = Array.from(root.querySelectorAll('[data-workdeck-pill]'));
             this.live = root.querySelector('[data-workdeck-live]');
 
@@ -68,6 +69,7 @@
             this.inView = false;
             this.stepPx = 140;
             this.activeIndex = -1;
+            this.semanticIndex = null;
             this.lastSoundTime = 0;
             this.dragging = false;
             this.dragStartX = 0;
@@ -86,6 +88,7 @@
             this.frame = this.frame.bind(this);
             this._onWheel = this._onWheel.bind(this);
             this._onKeyDown = this._onKeyDown.bind(this);
+            this._onTabKeyDown = this._onTabKeyDown.bind(this);
             this._onPointerDown = this._onPointerDown.bind(this);
             this._onPointerMove = this._onPointerMove.bind(this);
             this._onPointerUp = this._onPointerUp.bind(this);
@@ -129,10 +132,14 @@
             this.viewport.addEventListener('pointercancel', this._onPointerUp);
             this.viewport.addEventListener('click', this._onClickCapture, true);
 
-            this.pills.forEach(function (pill, idx) {
-                pill.addEventListener('click', function () {
-                    self.goTo(idx);
-                });
+            if (this.tablist) {
+                this.tablist.addEventListener('keydown', this._onTabKeyDown);
+            }
+
+            this._pillClicks = this.pills.map(function (pill, idx) {
+                var onClick = function () { self.goTo(idx); };
+                pill.addEventListener('click', onClick);
+                return onClick;
             });
 
             window.addEventListener('resize', this._onResize, { passive: true });
@@ -165,7 +172,9 @@
 
         syncInert() {
             var stacked = this.isStacked();
-            var active = this.activeIndex >= 0 ? this.activeIndex : clamp(Math.round(this.target), 0, this.total - 1);
+            var active = this.semanticIndex !== null ? this.semanticIndex
+                : this.activeIndex >= 0 ? this.activeIndex : clamp(Math.round(this.target), 0, this.total - 1);
+            this.syncTabSemantics(stacked, active);
             var activeEl = null;
             try { activeEl = document.activeElement; } catch { /* noop */ }
 
@@ -181,6 +190,49 @@
                     try { activeEl = document.activeElement; } catch { /* noop */ }
                 }
                 sheet.inert = shouldBeInert;
+            }
+        }
+
+        // In a stack the explicit target is selected immediately, even while
+        // the artwork is animating. In a flat list all projects remain normal
+        // interactive content, not four simultaneously visible tabpanels.
+        syncTabSemantics(stacked, active) {
+            if (!this.tablist) return;
+            var wasStacked = this.tablist.getAttribute('role') === 'tablist';
+            this.tablist.setAttribute('role', stacked ? 'tablist' : 'group');
+            if (this.viewport) {
+                if (stacked) {
+                    this.viewport.setAttribute('aria-roledescription', 'carousel');
+                    this.viewport.setAttribute('aria-label', 'Selected work, use the arrow keys to move between projects');
+                } else {
+                    this.viewport.removeAttribute('aria-roledescription');
+                    this.viewport.setAttribute('aria-label', 'Selected work');
+                }
+            }
+            for (var i = 0; i < this.pills.length; i++) {
+                var pill = this.pills[i];
+                var panel = this.sheets[i];
+                if (stacked) {
+                    pill.setAttribute('role', 'tab');
+                    pill.setAttribute('aria-selected', i === active ? 'true' : 'false');
+                    pill.setAttribute('tabindex', i === active ? '0' : '-1');
+                    if (panel) {
+                        panel.setAttribute('role', 'tabpanel');
+                        if (pill.id) panel.setAttribute('aria-labelledby', pill.id);
+                    }
+                } else {
+                    pill.removeAttribute('role');
+                    pill.removeAttribute('aria-selected');
+                    pill.removeAttribute('tabindex');
+                    if (panel) {
+                        panel.removeAttribute('role');
+                        panel.removeAttribute('aria-labelledby');
+                    }
+                }
+            }
+            if (stacked && !wasStacked && this.pills.includes(document.activeElement)
+                    && this.pills[active] && document.activeElement !== this.pills[active]) {
+                this.pills[active].focus({ preventScroll: true });
             }
         }
 
@@ -216,6 +268,8 @@
             if (Math.abs(diff) < 0.0005) {
                 this.pos = this.target;
                 this.render(this.pos);
+                this.semanticIndex = null;
+                this.syncInert();
                 this.animating = false;
                 return;
             }
@@ -234,6 +288,7 @@
             var active = Math.round(clamp(pos, 0, this.total - 1));
             if (active !== this.activeIndex) this.setActive(active);
 
+            var stacked = this.isStacked();
             for (var i = 0; i < this.total; i++) {
                 var sheet = this.sheets[i];
                 var delta = i - pos;
@@ -250,7 +305,7 @@
                     sheet._wdZ = z;
                     sheet.style.zIndex = String(z);
                 }
-                var pe = distance < 0.4 ? 'auto' : 'none';
+                var pe = !stacked || distance < 0.4 ? 'auto' : 'none';
                 if (sheet._wdPE !== pe) {
                     sheet._wdPE = pe;
                     sheet.style.pointerEvents = pe;
@@ -287,19 +342,22 @@
             for (var p = 0; p < this.pills.length; p++) {
                 var on = p === next;
                 this.pills[p].classList.toggle('is-active', on);
-                this.pills[p].setAttribute('aria-selected', on ? 'true' : 'false');
             }
 
-            // The accessible path the dropped counter used to carry.
-            if (this.live) {
-                var title = this.sheets[next].getAttribute('data-title') || 'Project';
-                var when = this.sheets[next].getAttribute('data-when') || '';
-                this.live.textContent = when
-                    ? title + ', sheet ' + (next + 1) + ' of ' + this.total + ', ' + when
-                    : title + ', sheet ' + (next + 1) + ' of ' + this.total;
-            }
-
+            this.announceActive(next);
             this.playThrottledTick();
+        }
+
+        announceActive(index) {
+            // Keep the live region on the selected destination, not every
+            // intermediate visual sheet crossed by an animation.
+            if (!this.live || (this.semanticIndex !== null && index !== this.semanticIndex)) return;
+            var title = this.sheets[index].getAttribute('data-title') || 'Project';
+            var when = this.sheets[index].getAttribute('data-when') || '';
+            var message = when
+                ? title + ', sheet ' + (index + 1) + ' of ' + this.total + ', ' + when
+                : title + ', sheet ' + (index + 1) + ' of ' + this.total;
+            if (this.live.textContent !== message) this.live.textContent = message;
         }
 
         playThrottledTick() {
@@ -315,6 +373,11 @@
             var next = clamp(index, 0, this.total - 1);
             this.target = next;
             this.velocity = 0;
+            this.semanticIndex = this.isStacked() ? next : null;
+            this.syncInert();
+            // A retarget can select the sheet already under the animation.
+            // setActive will not run again when the visual index stays the same.
+            if (next === this.activeIndex) this.announceActive(next);
             if (this.reducedMotion) {
                 // The end state with no journey: the CSS row is the layout, so
                 // this moves by state alone and writes no transform at all.
@@ -328,7 +391,7 @@
         /* ---- Wheel: sideways intent drives the deck ----------------------- */
 
         _onWheel(e) {
-            if (this.reducedMotion || e.defaultPrevented || e.ctrlKey || e.metaKey) return;
+            if (!this.isStacked() || e.defaultPrevented || e.ctrlKey || e.metaKey) return;
             // Sideways only when sideways travel dominates: a trackpad scroll that
             // drifts a little sideways stays with the page (D-152 wheel fix).
             var sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
@@ -345,6 +408,8 @@
             if (atEdge) return;                  // let the page have it at the ends
 
             e.preventDefault();
+            this.semanticIndex = null;
+            this.syncInert();
             // One sheet step of pointer travel is one sheet; a mouse wheel notch
             // is coarser than a trackpad pixel, so the units are shared.
             this.target = clamp(this.target + px / this.stepPx, 0, this.total - 1);
@@ -354,6 +419,7 @@
         /* ---- Keyboard ----------------------------------------------------- */
 
         _onKeyDown(e) {
+            if (!this.isStacked()) return;
             if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
             var key = e.key;
             if (key === 'ArrowRight' || key === 'ArrowDown') {
@@ -371,6 +437,34 @@
             }
         }
 
+        _onTabKeyDown(e) {
+            if (!this.isStacked()) return;
+            if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+            var pill = e.target && e.target.closest ? e.target.closest('[data-workdeck-pill]') : null;
+            var currentIndex = pill ? this.pills.indexOf(pill) : -1;
+            if (currentIndex < 0 || this.pills.length === 0) return;
+
+            var key = e.key;
+            var nextIndex = -1;
+            if (key === 'ArrowRight') {
+                nextIndex = (currentIndex + 1) % this.pills.length;
+            } else if (key === 'ArrowLeft') {
+                nextIndex = (currentIndex - 1 + this.pills.length) % this.pills.length;
+            } else if (key === 'Home') {
+                nextIndex = 0;
+            } else if (key === 'End') {
+                nextIndex = this.pills.length - 1;
+            } else {
+                return;
+            }
+
+            e.preventDefault();
+            this.goTo(nextIndex);
+            if (this.pills[nextIndex] && typeof this.pills[nextIndex].focus === 'function') {
+                this.pills[nextIndex].focus();
+            }
+        }
+
         step(direction) {
             var from = this.reducedMotion ? this.activeIndex : Math.round(this.target);
             this.goTo(from + direction);
@@ -379,8 +473,10 @@
         /* ---- Pointer drag with inertia ------------------------------------ */
 
         _onPointerDown(e) {
-            if (this.reducedMotion) return;
+            if (!this.isStacked()) return;
             if (e.pointerType === 'mouse' && e.button !== 0) return;
+            this.semanticIndex = null;
+            this.syncInert();
             this.dragging = true;
             this.suppressClick = false;
             this.dragStartX = e.clientX;
@@ -456,6 +552,7 @@
             if (this.reducedMotion) {
                 this.animating = false;
                 try { window.cancelAnimationFrame(this._rafId); } catch { /* noop */ }
+                this.semanticIndex = null;
                 this.resetStyles();
                 this.setActive(Math.round(this.target));
                 this.syncInert();
@@ -489,6 +586,21 @@
             } catch { /* noop */ }
             this.observer = null;
             try {
+                if (this.tablist) {
+                    this.tablist.removeEventListener('keydown', this._onTabKeyDown);
+                }
+                if (this.viewport) {
+                    this.viewport.removeEventListener('wheel', this._onWheel);
+                    this.viewport.removeEventListener('keydown', this._onKeyDown);
+                    this.viewport.removeEventListener('pointerdown', this._onPointerDown);
+                    this.viewport.removeEventListener('pointermove', this._onPointerMove);
+                    this.viewport.removeEventListener('pointerup', this._onPointerUp);
+                    this.viewport.removeEventListener('pointercancel', this._onPointerUp);
+                    this.viewport.removeEventListener('click', this._onClickCapture, true);
+                }
+                if (this._pillClicks) {
+                    this.pills.forEach((pill, i) => pill.removeEventListener('click', this._pillClicks[i]));
+                }
                 window.removeEventListener('resize', this._onResize);
                 if (this._motionQuery && this._onMotionChange) {
                     if (this._motionQuery.removeEventListener) this._motionQuery.removeEventListener('change', this._onMotionChange);
@@ -499,6 +611,7 @@
             this.root = null;
             this.viewport = null;
             this.track = null;
+            this.tablist = null;
             this.sheets = [];
             this.pills = [];
             this.live = null;

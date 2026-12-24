@@ -256,7 +256,15 @@ test('way back: a quiet hooked link sits above the title on each case study and 
     assert.ok(back > 0, `${file} has the way back`);
     assert.ok(back < html.indexOf('<h1'), `${file}: above the title`);
   }
-  assert.match(src('pages/projects/vini-tini.html'), /pill-btn pill-btn--quiet">Back to all projects/, 'the end pill stays');
+  // Match the actual semantic link, not an incidental text-node position.
+  // Responsive presentation splits the action label into prefix and title.
+  const { window } = makeWindow();
+  const document = new window.DOMParser().parseFromString(src('pages/projects/vini-tini.html'), 'text/html');
+  const end = document.querySelector('.case-next > a.pill-btn.pill-btn--quiet[href="/projects"]');
+  assert.ok(end, 'the end pill stays and points back to projects');
+  assert.equal(end.textContent.replace(/\s+/g, ' ').trim(), 'Back to all projects', 'the visible label retains its full meaning');
+  assert.equal(end.getAttribute('aria-label'), 'Back to all projects', 'the accessible action name matches the label');
+  assert.ok(end.querySelector('.arrow[aria-hidden="true"]'), 'the decorative arrow remains hidden from assistive technology');
 });
 
 /* ---- Squish (D-71) ---------------------------------------------------- */

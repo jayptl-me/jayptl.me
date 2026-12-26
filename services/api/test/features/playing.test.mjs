@@ -142,3 +142,34 @@ test('warm Steam and manual reads cost one Redis round trip with no stale cross-
     await a.close(); await b.close();
   }
 });
+
+test('now playing: skips play:steam and Steam API when Steam is not configured', async () => {
+  const steam = fakeSteam({ game: 'Hades II', now: true, at: '2026-09-27T18:00:00.000Z', recentMinutes: 300 });
+  const t = await boot({ steam, steamEnv: false });
+  try {
+    t.redis.kv.set('play:manual', JSON.stringify({ game: 'Celeste', platform: 'Switch', at: '2026-09-28T02:00:00.000Z', now: true }));
+
+    const seenKeys = [];
+    const origCommand = t.redis.command;
+    const origPipeline = t.redis.pipeline;
+    t.redis.command = async (args) => {
+      seenKeys.push(args.join(':'));
+      return origCommand(args);
+    };
+    t.redis.pipeline = async (list) => {
+      for (const args of list) seenKeys.push(args.join(':'));
+      return origPipeline(list);
+    };
+
+    const before = t.redis.calls;
+    const res = await t.call('GET', '/v1/playing');
+    assert.equal(res.status, 200);
+    assert.equal(res.body.game, 'Celeste');
+    assert.equal(res.body.source, 'manual');
+    assert.equal(t.redis.calls - before, 1);
+    assert.equal(steam.calls, 0);
+    assert.deepEqual(seenKeys, ['GET:play:manual']);
+  } finally {
+    await t.close();
+  }
+});

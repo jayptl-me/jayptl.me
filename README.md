@@ -6,7 +6,7 @@ Live site: [jayptl.me](https://jayptl.me)
 
 ## Run locally
 
-Requires [Bun](https://bun.sh) 1.4.4+ and [Node](https://nodejs.org) 26+.
+Requires [Bun](https://bun.sh) 1.4.4+ and [Node](https://nodejs.org) 26.
 
 ```bash
 bun install

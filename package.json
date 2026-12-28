@@ -21,10 +21,10 @@
     "commits:refresh": "node scripts/fetch-commits.js"
   },
   "devDependencies": {
-    "cssnano": "10.1.1",
+    "cssnano": "10.2.0",
     "happy-dom": "^21.0.4",
     "html-minifier-terser": "^7.2.0",
-    "oxlint": "^1.97.0",
+    "oxlint": "^1.99.0",
     "postcss": "^8.5.35",
     "terser": "^5.51.4"
   },

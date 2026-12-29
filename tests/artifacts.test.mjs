@@ -921,3 +921,5 @@ test('artifacts, negative control: clean URL routes, resume artifacts, and asset
     assert.equal(policyProblems.length, 2);
   });
 });
+
+await import("./structured-data.suite.mjs");

@@ -811,3 +811,5 @@ test('router: hash-only native click stays native, while Back/Forward restores a
   assert.equal(input.value,'preserve');
   assert.equal(fetchCalls.length,0);
 });
+
+await import("./page-router-perf.suite.mjs");

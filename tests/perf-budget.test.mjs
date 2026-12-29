@@ -160,3 +160,7 @@ test('perf budget: missing font preload, unknown preloaded font, or missing fall
   assert.equal(r3.code, 1, r3.out);
   assert.match(r3.out, /missing size-adjust descriptor/);
 });
+
+await import("./font-faces.suite.mjs");
+
+await import("./perf-budget-media.suite.mjs");

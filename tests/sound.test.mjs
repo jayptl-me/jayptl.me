@@ -1147,3 +1147,5 @@ test('sound: in dark mode a recorded press plays the night recording, not the li
   assert.equal(src.buffer, env.sm.baked['feltNight|press'], 'dark played a recording other than the night press');
   assert.notEqual(env.sm.baked['feltNight|press'], env.sm.baked['felt|press']);
 });
+
+await import("./sound-bake-compat.suite.mjs");

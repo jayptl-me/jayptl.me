@@ -103,3 +103,5 @@ test('hero grid: the endless pan slides a layer with transform, never background
   assert.ok(/transform:\s*translate3d\(50px,\s*50px,\s*0\)/.test(frames), frames);
   assert.ok(/inset:\s*-50px 0 0 -50px/.test(block(css, '.text-reveal-container::before')), 'the layer is not one cell larger, the pan would show an edge');
 });
+
+await import("./particle-loop.suite.mjs");

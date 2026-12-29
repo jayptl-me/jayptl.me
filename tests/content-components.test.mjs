@@ -312,3 +312,5 @@ test('retired components are absent and cannot be reintroduced by their old runt
   assert.equal(retiredHooks('window.ScrollStackRefresh()'), true, 'detect stale scroll-stack hook');
   assert.equal(retiredHooks('window.OverlapDeckRefresh()'), false, 'retain active overlap-deck hook');
 });
+
+await import("./tally-roll.suite.mjs");

@@ -772,3 +772,5 @@ test('route-completeness guard flags redirect sources shadowing canonical routes
   assert.ok(issues.includes('redirect shadows canonical route: /about -> /resume'));
   assert.ok(issues.includes('redirect shadows canonical route: /book.md -> /resume.md'));
 });
+
+await import("./negotiation.suite.mjs");

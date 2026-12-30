@@ -35,9 +35,6 @@ services:
       - path: "/assets/*"
         name: Cache-Control
         value: "public, max-age=604800"
-      - path: "/assets/resumes/*"
-        name: X-Robots-Tag
-        value: "noindex"
       - path: "/css/*"
         name: Cache-Control
         value: "public, max-age=3600"
@@ -47,6 +44,48 @@ services:
       - path: "/index.md"
         name: Link
         value: "<https://jayptl.me/>; rel=\"canonical\""
+      - path: "/assets/resumes/fde.pdf"
+        name: X-Robots-Tag
+        value: "noindex"
+      - path: "/assets/resumes/fde.pdf"
+        name: Link
+        value: "<https://jayptl.me/resume>; rel=\"canonical\""
+      - path: "/assets/resumes/fullstack.pdf"
+        name: X-Robots-Tag
+        value: "noindex"
+      - path: "/assets/resumes/fullstack.pdf"
+        name: Link
+        value: "<https://jayptl.me/resume>; rel=\"canonical\""
+      - path: "/assets/resumes/frontend.pdf"
+        name: X-Robots-Tag
+        value: "noindex"
+      - path: "/assets/resumes/frontend.pdf"
+        name: Link
+        value: "<https://jayptl.me/resume>; rel=\"canonical\""
+      - path: "/assets/resumes/backend.pdf"
+        name: X-Robots-Tag
+        value: "noindex"
+      - path: "/assets/resumes/backend.pdf"
+        name: Link
+        value: "<https://jayptl.me/resume>; rel=\"canonical\""
+      - path: "/assets/resumes/mobile.pdf"
+        name: X-Robots-Tag
+        value: "noindex"
+      - path: "/assets/resumes/mobile.pdf"
+        name: Link
+        value: "<https://jayptl.me/resume>; rel=\"canonical\""
+      - path: "/assets/resumes/ai.pdf"
+        name: X-Robots-Tag
+        value: "noindex"
+      - path: "/assets/resumes/ai.pdf"
+        name: Link
+        value: "<https://jayptl.me/resume>; rel=\"canonical\""
+      - path: "/assets/resumes/web3.pdf"
+        name: X-Robots-Tag
+        value: "noindex"
+      - path: "/assets/resumes/web3.pdf"
+        name: Link
+        value: "<https://jayptl.me/resume>; rel=\"canonical\""
       - path: "/about.md"
         name: Link
         value: "<https://jayptl.me/about>; rel=\"canonical\""
@@ -118,6 +157,9 @@ services:
         source: /work.html
         destination: /projects
       - type: redirect
+        source: /pages/work.html
+        destination: /projects
+      - type: redirect
         source: /projects.html
         destination: /projects
       - type: redirect
@@ -163,6 +205,9 @@ services:
         source: /markdown/index.md
         destination: /index.md
       - type: redirect
+        source: /pages/index.md
+        destination: /index.md
+      - type: redirect
         source: /markdown/pages/projects/index.md
         destination: /projects.md
       - type: redirect
@@ -205,6 +250,12 @@ services:
         source: /pages/contact.md
         destination: /contact.md
       - type: redirect
+        source: /markdown/pages/design-system.md
+        destination: /design-system.md
+      - type: redirect
+        source: /pages/design-system.md
+        destination: /design-system.md
+      - type: redirect
         source: /markdown/pages/now.md
         destination: /now.md
       - type: redirect
@@ -222,6 +273,12 @@ services:
       - type: redirect
         source: /pages/resume.md
         destination: /resume.md
+      - type: redirect
+        source: /markdown/pages/terms.md
+        destination: /terms.md
+      - type: redirect
+        source: /pages/terms.md
+        destination: /terms.md
       - type: redirect
         source: /markdown/pages/uses.md
         destination: /uses.md
@@ -253,6 +310,24 @@ services:
         source: /pages/projects/vini-tini.md
         destination: /projects/vini-tini.md
       - type: redirect
+        source: /markdown/pages/projects/arms.md
+        destination: /projects/arms.md
+      - type: redirect
+        source: /pages/projects/arms.md
+        destination: /projects/arms.md
+      - type: redirect
+        source: /markdown/pages/projects/mintcool.md
+        destination: /projects/mintcool.md
+      - type: redirect
+        source: /pages/projects/mintcool.md
+        destination: /projects/mintcool.md
+      - type: redirect
+        source: /markdown/pages/projects/sickcv.md
+        destination: /projects/sickcv.md
+      - type: redirect
+        source: /pages/projects/sickcv.md
+        destination: /projects/sickcv.md
+      - type: redirect
         source: /about.html
         destination: /about
       - type: redirect
@@ -270,6 +345,12 @@ services:
       - type: redirect
         source: /pages/privacy.html
         destination: /privacy
+      - type: redirect
+        source: /terms.html
+        destination: /terms
+      - type: redirect
+        source: /pages/terms.html
+        destination: /terms
       - type: redirect
         source: /design-system.html
         destination: /design-system
@@ -319,17 +400,47 @@ services:
         source: /pages/ai.html
         destination: /ai
       - type: redirect
+        source: /projects/aviz-health.html
+        destination: /projects/aviz-health
+      - type: redirect
         source: /pages/projects/aviz-health.html
         destination: /projects/aviz-health
+      - type: redirect
+        source: /projects/swalook.html
+        destination: /projects/swalook
       - type: redirect
         source: /pages/projects/swalook.html
         destination: /projects/swalook
       - type: redirect
+        source: /projects/genuinest.html
+        destination: /projects/genuinest
+      - type: redirect
         source: /pages/projects/genuinest.html
         destination: /projects/genuinest
       - type: redirect
+        source: /projects/vini-tini.html
+        destination: /projects/vini-tini
+      - type: redirect
         source: /pages/projects/vini-tini.html
         destination: /projects/vini-tini
+      - type: redirect
+        source: /projects/arms.html
+        destination: /projects/arms
+      - type: redirect
+        source: /pages/projects/arms.html
+        destination: /projects/arms
+      - type: redirect
+        source: /projects/mintcool.html
+        destination: /projects/mintcool
+      - type: redirect
+        source: /pages/projects/mintcool.html
+        destination: /projects/mintcool
+      - type: redirect
+        source: /projects/sickcv.html
+        destination: /projects/sickcv
+      - type: redirect
+        source: /pages/projects/sickcv.html
+        destination: /projects/sickcv
       - type: rewrite
         source: /about
         destination: /about/index.html

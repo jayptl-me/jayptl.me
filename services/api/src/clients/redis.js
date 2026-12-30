@@ -273,7 +273,7 @@ function parseUrl(url) {
   }
   return {
     tls: u.protocol === 'rediss:',
-    host: u.hostname,
+    host: u.hostname.replace(/^\[|\]$/g, ''), // [::1] is written with brackets, but dialled without
     port: Number(u.port || 6379),
     username: decodeURIComponent(u.username || ''),
     password: decodeURIComponent(u.password || ''),

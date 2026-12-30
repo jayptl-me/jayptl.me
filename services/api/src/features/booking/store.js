@@ -12,9 +12,8 @@ const { hashToObject, DAY_MS } = require('../../core/redis-shapes');
 
 // Check and write in one step: a booking cancelled a moment earlier must
 // not come back as a half-empty record.
-const SET_MEET = `if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
-redis.call('HSET', KEYS[1], 'meet', ARGV[1])
-return 1`;
+const SET_MEET_LUA = "if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end\n" +
+  "redis.call('HSET', KEYS[1], 'meet', ARGV[1]) return 1";
 
 function toBooking(reply) {
   const h = hashToObject(reply);
@@ -22,6 +21,14 @@ function toBooking(reply) {
   h.start = Number(h.start);
   h.end = Number(h.end);
   return h;
+}
+
+function toWindow(reply) {
+  if (!Array.isArray(reply) || reply[0] == null || reply[1] == null || reply[0] === '' || reply[1] === '') return null;
+  const start = Number(reply[0]);
+  const end = Number(reply[1]);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+  return { start, end };
 }
 
 /**
@@ -75,6 +82,13 @@ function createBookingStore(redis, { keepDays = 30 } = {}) {
       return many(await redis.command(['ZRANGEBYSCORE', 'bk:start', fromMs, toMs]));
     },
 
+    async bookingWindowsBetween(fromMs, toMs) {
+      const ids = await redis.command(['ZRANGEBYSCORE', 'bk:start', fromMs, toMs]);
+      if (!ids || !ids.length) return [];
+      const replies = await redis.pipeline(ids.map((id) => ['HMGET', 'bk:' + id, 'start', 'end']));
+      return replies.map(toWindow).filter(Boolean);
+    },
+
     async upcomingForEmail(emailHash, nowMs) {
       const list = await many(await redis.command(['SMEMBERS', 'bk:email:' + emailHash]));
       return list.filter((b) => b.end > nowMs).length;
@@ -86,8 +100,11 @@ function createBookingStore(redis, { keepDays = 30 } = {}) {
     },
 
     /** Save the link; false when the booking is gone. Its expiry stays as it was. */
-    async setMeet(id, link) {
-      return (await redis.command(['EVAL', SET_MEET, 1, 'bk:' + id, link])) === 1;
+    async setMeet(b, link) {
+      if (typeof link !== 'string' || !link.trim() || link === 'added') {
+        throw new Error('A confirmed Meet link is required');
+      }
+      return Number(await redis.command(['EVAL', SET_MEET_LUA, 1, 'bk:' + b.id, link])) === 1;
     },
 
     async deleteBooking(b, emailHash) {
@@ -113,4 +130,4 @@ function createBookingStore(redis, { keepDays = 30 } = {}) {
   };
 }
 
-module.exports = { createBookingStore };
+module.exports = { createBookingStore, SET_MEET_LUA };

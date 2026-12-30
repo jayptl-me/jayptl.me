@@ -6,9 +6,8 @@ function createPlaying(ctx) {
   const { store, steam, on, log, need, limit } = ctx;
   let steamInflight = null;
 
-  async function fetchSteam() {
+  async function fetchSteam(cached) {
     if (steamInflight) return steamInflight;
-    const cached = await store.cachedSteam();
     if (cached !== undefined) return cached;
     if (!steamInflight) {
       steamInflight = (async () => {
@@ -27,8 +26,13 @@ function createPlaying(ctx) {
   }
 
   async function current() {
-    const manual = await store.manualPlaying();
-    const fromSteam = on.steam ? await fetchSteam() : null;
+    // Read manual and shared Steam cache together, without a process-local TTL
+    // that could conceal an admin write made by another instance.
+    const state = on.steam
+      ? await store.playingState()
+      : { manual: await store.manualPlaying() };
+    const manual = state.manual;
+    const fromSteam = on.steam ? await fetchSteam(state.steam) : null;
     const pick = [fromSteam && { ...fromSteam, platform: 'Steam', source: 'steam' },
       manual && { ...manual, now: Boolean(manual.now), source: 'manual' }]
       .filter(Boolean)

@@ -1,0 +1,55 @@
+<!--{"title":"Book a call","search":"Book a 15-Minute Call with Jay Patel","desc":"Fifteen minutes with Jay Patel, no slides. Send two or three times that suit you.","type":"WebPage","sky":"sea","scripts":["parts.js","site-api.js","slot-picker.js"]}-->
+<header class="head"><span data-cloud aria-hidden="true" style="position:absolute;right:3%;top:16%;width:clamp(120px,15vw,200px);aspect-ratio:1"></span><h1><span class="w" style="--i:0">Fifteen</span> <span class="w" style="--i:1">minutes,</span> <span class="w" style="--i:2">no</span> <span class="w" style="--i:3">slides.</span></h1><p>Send me two or three times that suit you, and your time zone. I answer within a day with an invite and a link.</p><a class="on-down" href="#next" aria-label="Go on"><svg viewBox="0 0 44 64" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path pathLength="1" d="M23 3c-7 9 8 15 1 26-4 7-2 15-2 28"/><path pathLength="1" d="M11 46c4 4 8 8 11 13 3-6 6-10 11-14"/></svg></a></header>
+<span id="next"></span><section class="book" id="bookPage" data-component="slot-picker" aria-labelledby="bookTitle">
+            <h2 class="sr-only" id="bookTitle">Pick a time</h2>
+
+            <div class="book-off">
+                <p class="book-off-lead">Write to
+                    <a href="mailto:hello@jayptl.me?subject=15%20minute%20call">hello@jayptl.me</a> with two or three
+                    times that suit you, and your time zone.</p>
+                <div class="row"><a class="btn" href="mailto:hello@jayptl.me?subject=15%20minute%20call">Write to me</a><button class="btn q" type="button" data-copy="hello@jayptl.me">Copy my email</button></div>
+            </div>
+
+            <div class="book-on" hidden>
+                <fieldset class="slot-field">
+                    <legend class="hud-label">1 · Pick a day</legend>
+                    <div class="slot-days"></div>
+                </fieldset>
+                <fieldset class="slot-field">
+                    <legend class="hud-label">2 · Pick a time</legend>
+                    <p class="slot-tz hud-readout"></p>
+                    <div class="slot-times"></div>
+                </fieldset>
+
+                <form class="book-form" hidden novalidate>
+                    <p class="hud-label">3 · Who is coming</p>
+                    <p class="book-picked hand hand--md"></p>
+                    <label class="book-label">Name <input name="name" type="text" autocomplete="name" required maxlength="80" /></label>
+                    <label class="book-label">Email <input name="email" type="email" autocomplete="email" required maxlength="120" /></label>
+                    <label class="book-label">What should we talk about? <span class="book-optional">optional</span>
+                        <textarea name="note" rows="3" maxlength="500"></textarea></label>
+                    <div class="book-trap" aria-hidden="true"><label>Company <input name="company" type="text" tabindex="-1" autocomplete="off" /></label></div>
+                    <button class="pill-btn pill-btn--filled" type="submit">Book it</button>
+                    <p class="book-fine hud-readout">For adults, 18 and over. <a href="/privacy#booking">What happens to your details</a> · <a href="/terms#calls">Terms</a></p>
+                </form>
+            </div>
+
+            <p class="book-status" role="status" aria-live="polite"></p>
+
+            <div class="book-done" hidden tabindex="-1">
+                <p class="hud-label">Booked </p>
+                <p class="book-when-line">See you <strong class="book-when"></strong>.</p>
+                <p>Google is emailing you the invite. If the Meet link is not in it yet, it may come in a second one. If it has not arrived an hour before the call, write to <a href="mailto:hello@jayptl.me">hello@jayptl.me</a>.</p>
+                <p class="book-fine hud-readout">Plans changed? <a class="book-cancel-link" href="/book">Cancel this call</a>. The same link is in your invite.</p>
+            </div>
+
+            <div class="book-cancel" hidden>
+                <p class="book-cancel-msg">Cancel your call? The invite disappears from both calendars.</p>
+                <div class="book-cancel-actions" data-confirm-group>
+                    <button class="pill-btn pill-btn--outline" type="button" data-hold-confirm data-confirm-label="Yes, cancel call">Cancel this call</button>
+                    <button class="pill-btn pill-btn--quiet book-cancel-keep" type="button" data-confirm-disarm>Keep my call</button>
+                </div>
+                <p class="book-cancel-hint">Activate again to cancel, or choose Keep my call. Escape also keeps it.</p>
+            </div>
+        </section>
+<br><br><br><section class="book-lead-off"> <h2>How it works</h2> <ol class="steps"> <li><strong>Write in.</strong> Email <a href="mailto:hello@jayptl.me?subject=15%20minute%20call">hello@jayptl.me</a> with two or three times that suit you, and your time zone.</li> <li><strong>Get the invite.</strong> I reply within a day with a calendar invite and a Google Meet link.</li> <li><strong>Plans change.</strong> Reply to the thread or decline the invite; no need to explain.</li> </ol></section>

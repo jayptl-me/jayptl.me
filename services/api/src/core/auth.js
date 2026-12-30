@@ -25,7 +25,7 @@ function sign(payload, secret) {
 }
 
 function verify(token, secret) {
-  if (typeof token !== 'string' || !secret) return null;
+  if (typeof token !== 'string' || typeof secret !== 'string' || !secret) return null;
   const i = token.lastIndexOf('.');
   if (i <= 0) return null;
   const payload = token.slice(0, i);

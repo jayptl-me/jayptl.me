@@ -17,11 +17,17 @@ function int(value, fallback) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function stripTrailingSlashes(value) {
+  let s = String(value);
+  while (s.endsWith('/')) s = s.slice(0, -1);
+  return s;
+}
+
 function loadConfig(env = process.env) {
   const config = {
     port: int(env.PORT, 8787),
     allowedOrigins: list(env.ALLOWED_ORIGIN, ['https://jayptl.me']),
-    siteUrl: (env.SITE_URL || 'https://jayptl.me').replace(/\/+$/, ''),
+    siteUrl: stripTrailingSlashes(env.SITE_URL || 'https://jayptl.me'),
     sitemapUrl: env.SITEMAP_URL || 'https://jayptl.me/sitemap.xml',
     extraPaths: list(env.EXTRA_PATHS, ['/']),
     // Where the visitor's address comes from, for rate limits only. See
@@ -43,6 +49,12 @@ function loadConfig(env = process.env) {
     // Distinct paths kept per reporting site, so a leaked HIT_SECRET cannot
     // fill the free database with made-up paths.
     hitSiteMaxPaths: Math.max(1, int(env.HIT_SITE_MAX_PATHS, 2000)),
+    // The workbench. The owner's login is checked by core/access.js; the other
+    // two keys open one door each. Without all of them it stays shut.
+    workbenchUrl: stripTrailingSlashes(env.WORKBENCH_URL || ''),
+    draftSecret: env.DRAFT_SECRET || '',
+    publishSecret: env.PUBLISH_SECRET || '',
+    access: { team: env.ACCESS_TEAM_DOMAIN || '', aud: env.ACCESS_AUD || '', email: env.WORKBENCH_EMAIL || '' },
     // A tick within this many minutes of the last one also marks the minutes
     // between as up (1 = only the minute of each tick). See uptime/store.js.
     tickFillMinutes: Math.min(60, Math.max(1, Math.floor(int(env.TICK_FILL_MINUTES, 1)))),
@@ -84,6 +96,31 @@ function loadConfig(env = process.env) {
   return config;
 }
 
+/** Remote stores always use TLS; loopback is allowed for development and tests. */
+function checkRedisUrl(value) {
+  if (!value) return;
+  // Said without the address: Node's own error for a bad one prints it whole, password included.
+  if (!URL.canParse(value)) throw new Error('REDIS_URL is not a valid address');
+  const { protocol, hostname } = new URL(value);
+  if (protocol !== 'rediss:' && !['127.0.0.1', 'localhost', '[::1]'].includes(hostname)) throw new Error('REDIS_URL must use rediss://; plain redis:// is only for loopback in development and tests');
+}
+
+/** A value that opens one door must never also open another. */
+function checkSecrets(config) {
+  const named = [
+    ['TICK_SECRET', config.tickSecret], ['ADMIN_SECRET', config.adminSecret],
+    ['TOKEN_SECRET', config.tokenSecret], ['HIT_SECRET', config.hitSecret],
+    ['GOOGLE_CLIENT_SECRET', config.google.clientSecret], ['GOOGLE_REFRESH_TOKEN', config.google.refreshToken],
+    ['STEAM_API_KEY', config.steam.apiKey], ['DRAFT_SECRET', config.draftSecret], ['PUBLISH_SECRET', config.publishSecret]
+  ];
+  const used = new Map();
+  for (const [name, value] of named) {
+    if (!value) continue;
+    if (used.has(value)) throw new Error(`${used.get(value)} and ${name} must not be the same`);
+    used.set(value, name);
+  }
+}
+
 /** Which features can run with the current settings. */
 function features(config) {
   return {
@@ -95,8 +132,10 @@ function features(config) {
     tick: Boolean(config.redisUrl && config.tickSecret),
     serverHit: Boolean(config.redisUrl && config.hitSecret),
     steam: Boolean(config.steam.apiKey && config.steam.steamId),
-    admin: Boolean(config.redisUrl && config.adminSecret)
+    admin: Boolean(config.redisUrl && config.adminSecret),
+    workbench: Boolean(config.redisUrl && config.workbenchUrl && config.draftSecret && config.publishSecret &&
+      config.draftSecret !== config.publishSecret && config.access.team && config.access.aud && config.access.email)
   };
 }
 
-module.exports = { loadConfig, features };
+module.exports = { loadConfig, features, checkRedisUrl, checkSecrets };

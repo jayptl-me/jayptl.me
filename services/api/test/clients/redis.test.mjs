@@ -22,6 +22,10 @@ test('encode and parse round-trip every reply type', () => {
   assert.match(p.next().value.message, /nope/);
 });
 
+test('parseUrl takes the brackets off an IPv6 address', () => {
+  assert.equal(parseUrl('redis://[::1]:6379').host, '::1');
+});
+
 test('parseUrl reads TLS, auth and db from the URL', () => {
   assert.deepEqual(parseUrl('rediss://default:p%40ss@redis-1.cloud:12345/2'), {
     tls: true, host: 'redis-1.cloud', port: 12345, username: 'default', password: 'p@ss', db: 2

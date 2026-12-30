@@ -5,6 +5,9 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { encode, Parser, RedisError } = require('../../src/clients/redis.js');
+const { SITE_HIT_LUA } = require('../../src/features/views/store.js');
+const { SET_MEET_LUA } = require('../../src/features/booking/store.js');
+const { ADD_LUA, SWAP_LUA, DELETE_LUA, TIDY_LUA } = require('../../src/features/workbench/store.js');
 
 export function fakeRedis() {
   const kv = new Map();     // string values
@@ -12,6 +15,7 @@ export function fakeRedis() {
   const sets = new Map();   // key -> Set
   const zsets = new Map();  // key -> Map(member -> score)
   const bits = new Map();   // key -> Set of bit offsets
+  const lists = new Map();  // key -> array, newest first
   const expiresAt = new Map(); // key -> absolute ms, from PEXPIREAT (recorded, not enforced)
   let calls = 0;            // round trips: one per command() or pipeline()
 
@@ -59,7 +63,12 @@ export function fakeRedis() {
         hashes.set(a[0], h);
         return 1;
       }
+      case 'HMGET': return a.slice(1).map((field) => (hashes.get(a[0]) || new Map()).get(field) ?? null);
       case 'HGETALL': return [...(hashes.get(a[0]) || new Map())].flat();
+      case 'HDEL': return (hashes.get(a[0]) || new Map()).delete(a[1]) ? 1 : 0;
+      case 'LPUSH': lists.set(a[0], [a[1], ...(lists.get(a[0]) || [])]); return lists.get(a[0]).length;
+      case 'LTRIM': lists.set(a[0], (lists.get(a[0]) || []).slice(Number(a[1]), Number(a[2]) + 1)); return 'OK';
+      case 'LRANGE': return (lists.get(a[0]) || []).slice(Number(a[1]), Number(a[2]) + 1);
       case 'SADD': {
         const s = sets.get(a[0]) || new Set();
         a.slice(1).forEach((m) => s.add(m));
@@ -113,7 +122,9 @@ export function fakeRedis() {
         }
         const keys = a.slice(2, 2 + numkeys);
         const argv = a.slice(2 + numkeys);
-        if (keys.length === 2 && argv.length === 2 && a[0].includes('HEXISTS') && a[0].includes('HLEN')) {
+        // Known scripts only, by their exact text; lua.test.mjs holds these
+        // imitations against a real Redis.
+        if (a[0] === SITE_HIT_LUA) {
           const [siteKey, totalKey] = keys;
           const [path, maxPaths] = argv;
           const h = hashes.get(siteKey) || new Map();
@@ -125,10 +136,35 @@ export function fakeRedis() {
           kv.set(totalKey, String(total));
           return [views, total];
         }
-        if (keys.length === 1 && argv.length === 1 && a[0].includes("'EXISTS'") && a[0].includes("'meet'")) {
+        if (a[0] === SET_MEET_LUA) {
           const h = hashes.get(keys[0]);
           if (!h) return 0;
           h.set('meet', argv[0]);
+          return 1;
+        }
+        if (a[0] === TIDY_LUA) {
+          const [at, waiting, decided] = argv.map(Number), h = hashes.get(keys[0]) || new Map();
+          let gone = 0;
+          for (const [id, raw] of h) {
+            const item = JSON.parse(raw), age = at - item.at;
+            if ((item.state === 'waiting' && age >= waiting) || (item.state !== 'waiting' && item.state !== 'approved' && age > decided)) { h.delete(id); gone++; }
+          }
+          return gone;
+        }
+        if (a[0] === ADD_LUA || a[0] === SWAP_LUA || a[0] === DELETE_LUA) {
+          const h = hashes.get(keys[0]) || new Map();
+          const [field, x, y] = argv;
+          if (a[0] === ADD_LUA) {
+            if (h.size >= Number(y) || h.has(field)) return 0;
+            h.set(field, x);
+          } else if (a[0] === SWAP_LUA) {
+            if (h.get(field) !== x) return 0;
+            h.set(field, y);
+          } else {
+            if (h.get(field) !== x) return 0;
+            h.delete(field);
+          }
+          hashes.set(keys[0], h);
           return 1;
         }
         throw new RedisError('ERR fake redis does not support this EVAL script');

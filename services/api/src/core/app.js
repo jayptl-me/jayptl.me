@@ -14,6 +14,7 @@
  * Secret:  POST /v1/hit/server (HIT_SECRET), POST /v1/tick (TICK_SECRET), GET /v1/export (ADMIN_SECRET),
  *          POST|DELETE /v1/admin/playing, GET /v1/admin/ip-check
  *          (ADMIN_SECRET), GET /admin (page)
+ * Owner:   /workbench and /v1/workbench*, see features/workbench/routes.js
  */
 
 const { HttpError } = require('./errors');
@@ -29,6 +30,7 @@ const { createBooking } = require('../features/booking/routes');
 const { createPlaying } = require('../features/playing/routes');
 const { createAdmin } = require('../features/admin/routes');
 const { createTick } = require('../features/tick/routes');
+const { createWorkbench } = require('../features/workbench/routes');
 
 // Wrong secrets: 10 tries per address per 15 minutes, then locked out
 // until the window passes, even with the right one.
@@ -74,6 +76,7 @@ function createApp({ config, store, google, steam, fetch = globalThis.fetch, now
   const playing = createPlaying(ctx);
   const admin = createAdmin(ctx);
   const tick = createTick(ctx, { uptime, booking });
+  const workbench = createWorkbench(ctx);
 
   const routes = {
     ...health.routes,
@@ -82,10 +85,11 @@ function createApp({ config, store, google, steam, fetch = globalThis.fetch, now
     ...booking.routes,
     ...playing.routes,
     ...tick.routes,
-    ...admin.routes
+    ...admin.routes,
+    ...workbench.routes
   };
 
-  const app = createRouter({ routes, pages: admin.pages, config, now, log });
+  const app = createRouter({ routes, pages: { ...admin.pages, ...workbench.pages }, config, now, log });
   /** Pick up what the last run left open. */
   app.start = () => { if (on.booking) booking.jobs.chaseLinks(); };
   return app;

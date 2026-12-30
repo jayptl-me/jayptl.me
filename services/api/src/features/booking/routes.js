@@ -66,6 +66,7 @@ function createBooking(ctx) {
   let busyCache = { at: 0, value: null };
   let busyInflight = null;
   let busyGeneration = 0;
+  const meetInFlight = new Set();
   let chaseTimer = null;
   let chasing = false;
   const emailKey = (email) => keyedHash(email, config.tokenSecret);
@@ -131,7 +132,7 @@ function createBooking(ctx) {
     const rules = config.booking;
     const [busy, ours] = await Promise.all([
       live ? google.busy(fromMs, toMs, rules.timeZone) : cachedBusy(),
-      store.bookingsBetween(fromMs - DAY_MS, toMs + DAY_MS)
+      store.bookingWindowsBetween(fromMs - DAY_MS, toMs + DAY_MS)
     ]);
     // Our own bookings block their slots at once, even before the
     // calendar's free/busy reflects the new event.
@@ -171,11 +172,18 @@ function createBooking(ctx) {
   async function addMeetLinks(t, result) {
     const len = config.booking.slotMinutes * 60000;
     const open = await store.bookingsBetween(t - len + 1, t + (config.booking.horizonDays + 1) * DAY_MS);
-    const pending = open.filter((b) => !b.meet);
+    // Old versions persisted 'added' even when Google had not produced a URL.
+    const pending = open.filter((b) => !b.meet || b.meet === 'added');
     let left = pending.length;
     await runConcurrent(pending, JOB_CONCURRENCY, async (b) => {
+      if (meetInFlight.has(b.id)) return;
+      meetInFlight.add(b.id);
       try {
-        const link = await google.finishMeet(b.eventId);
+        // A previous tick or cancellation may have changed this booking
+        // since the index read. Avoid repeating its write from stale data.
+        const current = await store.booking(b.id);
+        if (!current || current.eventId !== b.eventId || (current.meet && current.meet !== 'added')) { left--; return; }
+        const link = await google.addMeet(b.eventId, 'jayptl-' + b.id);
         if (link === null) {
           // Deleted from the calendar by hand: nothing left to wait for.
           await store.deleteBooking(b, emailKey(b.email));
@@ -185,11 +193,13 @@ function createBooking(ctx) {
           return;
         }
         if (!link) return; // still being made: the next look asks again
-        if (await store.setMeet(b.id, link)) result.meetLinks++;
+        if (await store.setMeet(b, link)) result.meetLinks++;
         left--;
       } catch (e) {
         log('meet link failed', b.id, e.message);
         result.errors++;
+      } finally {
+        meetInFlight.delete(b.id);
       }
     });
     return left;

@@ -22,8 +22,9 @@ export function fakeGoogle() {
       events.set(id, { ...e, id, meet });
       return { id, meet };
     },
-    async finishMeet(id) {
+    async addMeet(id) {
       const e = events.get(id);
+      if (!e) return null;
       if (meetPending) return '';
       e.meet = 'https://meet.google.com/abc-defg-hij';
       return e.meet;

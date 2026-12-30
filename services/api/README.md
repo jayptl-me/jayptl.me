@@ -145,12 +145,11 @@ with your real address. The answer goes to you only; nothing is logged.
 
 ## Storage
 
-The free database plan (30 MB, 30 connections, 100 commands a second) has
-**no TLS and no persistence**. Without TLS the password and every value,
-guest names and emails included, cross the internet in plain text between
-the host and the database. Weigh that before switching booking on; TLS
-comes with a paid plan (`rediss://` URL, no code change). The export is
-the only backup.
+The database is a free Aiven for Valkey (the open copy of Redis), reached over
+TLS. The server **refuses to start** with a plain `redis://` address, except
+on the same machine for development and tests: without TLS the password, guest
+names, emails and approved texts could be read or changed on the way. The
+export is the only backup.
 
 What the API keeps, at most: views about 2 KB (one hash field per sitemap
 page), uptime about 10 KB (one 180 byte bitmap per day, kept 40 days),
@@ -162,8 +161,8 @@ pipeline). The uptime math uses `BITCOUNT ... BIT` and the email index uses
 
 ## Your setup
 
-1. **Redis Cloud**: create a free database, copy its `redis://` URL (see
-   "Storage": the free plan has no TLS).
+1. **Aiven**: create a free Valkey service, copy its `rediss://` address (see
+   "Storage"; a plain `redis://` one is refused).
 2. **Google**: in a Google Cloud project, enable the Google Calendar API.
    Configure the OAuth consent screen (External, scopes `calendar.events`
    and `calendar.freebusy`) and **publish it "In production"**: in
@@ -218,3 +217,20 @@ Node; the code uses only built-ins that both Node and Bun provide.
 
 For local runs against the site preview on port 8000, add
 `http://localhost:8000` to `ALLOWED_ORIGIN`.
+
+## Workbench
+
+A private page where the owner reads what agents wrote and decides. Nothing goes out without that yes.
+
+| Method | Path | Access | What it does |
+| --- | --- | --- | --- |
+| GET | `/workbench` | owner | The page. |
+| GET | `/v1/workbench` | owner | Everything on the bench, and what happened. |
+| POST | `/v1/workbench/decide` | owner | `{ id, print, decision }`: `approve`, `decline`, `edit` or `undo`. |
+| POST | `/v1/workbench/drafts` | `DRAFT_SECRET` | Hand in `{ kind, title, summary, body, from, why }`. Kinds: `article`, `x`, `linkedin`. |
+| GET | `/v1/workbench/approved` | `PUBLISH_SECRET` | What may go out. |
+| POST | `/v1/workbench/sent` | `PUBLISH_SECRET` | `sending`, then `sent` or `failed`. In that order, so nothing is posted twice. |
+
+The owner signs in at Cloudflare Access; `core/access.js` checks the signed pass on every request, because the edge alone can be walked around. `print` is the fingerprint of the text on the screen: if the text has changed, the yes does not count.
+
+Settings: `WORKBENCH_URL`, `WORKBENCH_EMAIL`, `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `DRAFT_SECRET`, `PUBLISH_SECRET`. If one is missing, or the two keys are the same, the workbench stays shut.

@@ -1,299 +1,323 @@
-# Blueprint deployment specification for jayptl.me
-# Pure static site deployment served by global edge CDN (no cold starts, no server spin-down)
+# Written by "bun run build --sync". Change scripts/build.mjs, not this file.
 services:
   - type: web
-    # Must match the live service name on the host dashboard so sync adopts it.
     name: jayptl.me
     runtime: static
     branch: main
     autoDeployTrigger: commit
-    # Build, minify, validate, then run the test suite against the minified output.
-    # --frozen-lockfile installs exactly what the lockfile pins.
-    # The prune runs last: config files for other hosts and the build stamp are never published.
-    buildCommand: bun install --frozen-lockfile && bun run test:deploy && node scripts/prune-public.js
+    buildCommand: bun install --frozen-lockfile && bun run test:deploy
     staticPublishPath: ./dist
-
     headers:
-      # Security headers: keep in sync with scripts/security-headers.js
-      # (tests/security-headers.test.mjs enforces it).
-      - path: /*
+      - path: "/*"
         name: Content-Security-Policy
-        value: "default-src 'self'; script-src 'self' 'sha256-ghyghmLKFnhGAR1csg1kblQ4nvbmd5PQ72ClEMA1cIQ=' 'sha256-4O+nBebz5Rg2fn5QRXsdkzYyLKUhqZfFEJ78gHUpcug=' https://www.googletagmanager.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://*.google-analytics.com https://*.googletagmanager.com; connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://cloudflareinsights.com https://api.jayptl.me; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
-      - path: /*
+        value: "default-src 'none'; script-src 'self' 'sha256-3BkDaWA9jzNTMs41/Hrfc7OWZOjEysnmpYUr2o956eE=' 'sha256-Yl0+ll69CaNgbG6iLKoxyo80LATVNzT/cPS3BRGYtvo=' 'sha256-eQwFYgTP7aAgA/moL8r3hAlCJnGnSEYNzGF+kkY+7Hk=' 'sha256-oqjlO2d1s152dCNshVZMYKQL5b23No7YSmed19eCizA=' 'sha256-u+iCGryXhskqIBupeNRhtQH4SVCBZ3tJ1VTJGMEtMJM=' https://www.googletagmanager.com https://static.cloudflareinsights.com https://eu-assets.i.posthog.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://www.google-analytics.com https://www.googletagmanager.com; font-src 'self'; media-src 'self'; connect-src 'self' https://api.jayptl.me https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://cloudflareinsights.com https://eu.i.posthog.com https://eu-assets.i.posthog.com; manifest-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors 'self'; upgrade-insecure-requests"
+      - path: "/*"
         name: Strict-Transport-Security
         value: "max-age=31536000"
-      - path: /*
+      - path: "/*"
         name: X-Frame-Options
-        value: DENY
-      - path: /*
+        value: "SAMEORIGIN"
+      - path: "/*"
         name: X-Content-Type-Options
-        value: nosniff
-      - path: /*
-        name: X-XSS-Protection
-        value: "0"
-      - path: /*
+        value: "nosniff"
+      - path: "/*"
         name: Referrer-Policy
-        value: strict-origin-when-cross-origin
-      - path: /*
+        value: "strict-origin-when-cross-origin"
+      - path: "/*"
         name: Permissions-Policy
-        value: accelerometer=(), browsing-topics=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()
-      - path: /*
+        value: "accelerometer=(), browsing-topics=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
+      - path: "/*"
         name: Cross-Origin-Opener-Policy
-        value: same-origin
-      - path: /*
+        value: "same-origin"
+      - path: "/*"
         name: Cross-Origin-Resource-Policy
-        value: same-site
-      - path: /assets/resumes/*
+        value: "same-site"
+      - path: "/assets/*"
         name: Cache-Control
-        value: public, max-age=3600, must-revalidate
-      - path: /assets/*
+        value: "public, max-age=604800"
+      - path: "/assets/resumes/*"
+        name: X-Robots-Tag
+        value: "noindex"
+      - path: "/css/*"
         name: Cache-Control
-        value: public, max-age=31536000, immutable
-      - path: /css/*
+        value: "public, max-age=3600"
+      - path: "/js/*"
         name: Cache-Control
-        value: public, max-age=2592000
-      - path: /js/*
-        name: Cache-Control
-        value: public, max-age=2592000
-      - path: /*.html
-        name: Cache-Control
-        value: public, max-age=0, must-revalidate
-      - path: /llms.txt
-        name: Cache-Control
-        value: public, max-age=3600
-      - path: /llms-full.txt
-        name: Cache-Control
-        value: public, max-age=3600
-      - path: /openapi.json
-        name: Cache-Control
-        value: public, max-age=3600
-      - path: /robots.txt
-        name: Cache-Control
-        value: public, max-age=3600
-      - path: /sitemap.xml
-        name: Cache-Control
-        value: public, max-age=3600
-      # Markdown copies name the real page as canonical (tests/markdown-canonical.test.mjs).
-      - path: /index.md
+        value: "public, max-age=3600"
+      - path: "/index.md"
         name: Link
-        value: '<https://jayptl.me/>; rel="canonical"'
-      - path: /about.md
+        value: "<https://jayptl.me/>; rel=\"canonical\""
+      - path: "/about.md"
         name: Link
-        value: '<https://jayptl.me/about>; rel="canonical"'
-      - path: /pages/about.md
+        value: "<https://jayptl.me/about>; rel=\"canonical\""
+      - path: "/ai.md"
         name: Link
-        value: '<https://jayptl.me/about>; rel="canonical"'
-      - path: /ai.md
+        value: "<https://jayptl.me/ai>; rel=\"canonical\""
+      - path: "/book.md"
         name: Link
-        value: '<https://jayptl.me/ai>; rel="canonical"'
-      - path: /pages/ai.md
+        value: "<https://jayptl.me/book>; rel=\"canonical\""
+      - path: "/changelog.md"
         name: Link
-        value: '<https://jayptl.me/ai>; rel="canonical"'
-      - path: /book.md
+        value: "<https://jayptl.me/changelog>; rel=\"canonical\""
+      - path: "/colophon.md"
         name: Link
-        value: '<https://jayptl.me/book>; rel="canonical"'
-      - path: /pages/book.md
+        value: "<https://jayptl.me/colophon>; rel=\"canonical\""
+      - path: "/contact.md"
         name: Link
-        value: '<https://jayptl.me/book>; rel="canonical"'
-      - path: /changelog.md
+        value: "<https://jayptl.me/contact>; rel=\"canonical\""
+      - path: "/design-system.md"
         name: Link
-        value: '<https://jayptl.me/changelog>; rel="canonical"'
-      - path: /pages/changelog.md
+        value: "<https://jayptl.me/design-system>; rel=\"canonical\""
+      - path: "/now.md"
         name: Link
-        value: '<https://jayptl.me/changelog>; rel="canonical"'
-      - path: /colophon.md
+        value: "<https://jayptl.me/now>; rel=\"canonical\""
+      - path: "/privacy.md"
         name: Link
-        value: '<https://jayptl.me/colophon>; rel="canonical"'
-      - path: /pages/colophon.md
+        value: "<https://jayptl.me/privacy>; rel=\"canonical\""
+      - path: "/projects/arms.md"
         name: Link
-        value: '<https://jayptl.me/colophon>; rel="canonical"'
-      - path: /contact.md
+        value: "<https://jayptl.me/projects/arms>; rel=\"canonical\""
+      - path: "/projects/aviz-health.md"
         name: Link
-        value: '<https://jayptl.me/contact>; rel="canonical"'
-      - path: /pages/contact.md
+        value: "<https://jayptl.me/projects/aviz-health>; rel=\"canonical\""
+      - path: "/projects/genuinest.md"
         name: Link
-        value: '<https://jayptl.me/contact>; rel="canonical"'
-      - path: /now.md
+        value: "<https://jayptl.me/projects/genuinest>; rel=\"canonical\""
+      - path: "/projects/mintcool.md"
         name: Link
-        value: '<https://jayptl.me/now>; rel="canonical"'
-      - path: /pages/now.md
+        value: "<https://jayptl.me/projects/mintcool>; rel=\"canonical\""
+      - path: "/projects/sickcv.md"
         name: Link
-        value: '<https://jayptl.me/now>; rel="canonical"'
-      - path: /privacy.md
+        value: "<https://jayptl.me/projects/sickcv>; rel=\"canonical\""
+      - path: "/projects/swalook.md"
         name: Link
-        value: '<https://jayptl.me/privacy>; rel="canonical"'
-      - path: /pages/privacy.md
+        value: "<https://jayptl.me/projects/swalook>; rel=\"canonical\""
+      - path: "/projects/vini-tini.md"
         name: Link
-        value: '<https://jayptl.me/privacy>; rel="canonical"'
-      - path: /projects.md
+        value: "<https://jayptl.me/projects/vini-tini>; rel=\"canonical\""
+      - path: "/resume.md"
         name: Link
-        value: '<https://jayptl.me/projects>; rel="canonical"'
-      - path: /pages/projects/index.md
+        value: "<https://jayptl.me/resume>; rel=\"canonical\""
+      - path: "/terms.md"
         name: Link
-        value: '<https://jayptl.me/projects>; rel="canonical"'
-      - path: /projects/aviz-health.md
+        value: "<https://jayptl.me/terms>; rel=\"canonical\""
+      - path: "/uses.md"
         name: Link
-        value: '<https://jayptl.me/projects/aviz-health>; rel="canonical"'
-      - path: /pages/projects/aviz-health.md
+        value: "<https://jayptl.me/uses>; rel=\"canonical\""
+      - path: "/projects.md"
         name: Link
-        value: '<https://jayptl.me/projects/aviz-health>; rel="canonical"'
-      - path: /projects/genuinest.md
-        name: Link
-        value: '<https://jayptl.me/projects/genuinest>; rel="canonical"'
-      - path: /pages/projects/genuinest.md
-        name: Link
-        value: '<https://jayptl.me/projects/genuinest>; rel="canonical"'
-      - path: /projects/swalook.md
-        name: Link
-        value: '<https://jayptl.me/projects/swalook>; rel="canonical"'
-      - path: /pages/projects/swalook.md
-        name: Link
-        value: '<https://jayptl.me/projects/swalook>; rel="canonical"'
-      - path: /projects/vini-tini.md
-        name: Link
-        value: '<https://jayptl.me/projects/vini-tini>; rel="canonical"'
-      - path: /pages/projects/vini-tini.md
-        name: Link
-        value: '<https://jayptl.me/projects/vini-tini>; rel="canonical"'
-      - path: /resume.md
-        name: Link
-        value: '<https://jayptl.me/resume>; rel="canonical"'
-      - path: /pages/resume.md
-        name: Link
-        value: '<https://jayptl.me/resume>; rel="canonical"'
-      - path: /uses.md
-        name: Link
-        value: '<https://jayptl.me/uses>; rel="canonical"'
-      - path: /pages/uses.md
-        name: Link
-        value: '<https://jayptl.me/uses>; rel="canonical"'
-
+        value: "<https://jayptl.me/projects>; rel=\"canonical\""
     routes:
-      # Clean URL rewrites (defense-in-depth alongside physical dist/ directory indexes)
-      - type: rewrite
-        source: /about
-        destination: /about/index.html
-      - type: rewrite
-        source: /resume
-        destination: /resume/index.html
-      - type: rewrite
-        source: /privacy
-        destination: /privacy/index.html
-      - type: rewrite
-        source: /design-system
-        destination: /design-system/index.html
-      - type: rewrite
-        source: /projects
-        destination: /projects/index.html
-      - type: rewrite
-        source: /projects/aviz-health
-        destination: /projects/aviz-health/index.html
-      - type: rewrite
-        source: /projects/swalook
-        destination: /projects/swalook/index.html
-      - type: rewrite
-        source: /projects/genuinest
-        destination: /projects/genuinest/index.html
-      - type: rewrite
-        source: /projects/vini-tini
-        destination: /projects/vini-tini/index.html
-      - type: rewrite
-        source: /contact
-        destination: /contact/index.html
-      - type: rewrite
-        source: /book
-        destination: /book/index.html
-      - type: rewrite
-        source: /now
-        destination: /now/index.html
-      - type: rewrite
-        source: /uses
-        destination: /uses/index.html
-      - type: rewrite
-        source: /colophon
-        destination: /colophon/index.html
-      - type: rewrite
-        source: /changelog
-        destination: /changelog/index.html
-      - type: rewrite
-        source: /ai
-        destination: /ai/index.html
-      # Stable public resume URLs (/resumes/<track>.pdf) served from assets/resumes/.
-      # Explicit per-track rewrites: static hosting does not run scripts/server.js.
-      - type: rewrite
+      - type: redirect
+        source: /index.html
+        destination: /
+      - type: redirect
+        source: /work
+        destination: /projects
+      - type: redirect
+        source: /work.html
+        destination: /projects
+      - type: redirect
+        source: /projects.html
+        destination: /projects
+      - type: redirect
+        source: /pages/projects/index.html
+        destination: /projects
+      - type: redirect
+        source: /rss.xml
+        destination: /feed.xml
+      - type: redirect
+        source: /security.txt
+        destination: /.well-known/security.txt
+      - type: redirect
+        source: /assets/favicon.ico
+        destination: /favicon.ico
+      - type: redirect
+        source: /assets/share-card.png
+        destination: /assets/share/index.jpg
+      - type: redirect
+        source: /assets/logo-512.png
+        destination: /assets/android-chrome-512x512.png
+      - type: redirect
         source: /resumes/fde.pdf
         destination: /assets/resumes/fde.pdf
-      - type: rewrite
+      - type: redirect
         source: /resumes/fullstack.pdf
         destination: /assets/resumes/fullstack.pdf
-      - type: rewrite
+      - type: redirect
         source: /resumes/frontend.pdf
         destination: /assets/resumes/frontend.pdf
-      - type: rewrite
+      - type: redirect
         source: /resumes/backend.pdf
         destination: /assets/resumes/backend.pdf
-      - type: rewrite
+      - type: redirect
         source: /resumes/mobile.pdf
         destination: /assets/resumes/mobile.pdf
-      - type: rewrite
+      - type: redirect
         source: /resumes/ai.pdf
         destination: /assets/resumes/ai.pdf
-      - type: rewrite
+      - type: redirect
         source: /resumes/web3.pdf
         destination: /assets/resumes/web3.pdf
-      # Legacy .html 301 redirects to clean URLs
+      - type: redirect
+        source: /markdown/index.md
+        destination: /index.md
+      - type: redirect
+        source: /markdown/pages/projects/index.md
+        destination: /projects.md
+      - type: redirect
+        source: /pages/projects/index.md
+        destination: /projects.md
+      - type: redirect
+        source: /markdown/pages/about.md
+        destination: /about.md
+      - type: redirect
+        source: /pages/about.md
+        destination: /about.md
+      - type: redirect
+        source: /markdown/pages/ai.md
+        destination: /ai.md
+      - type: redirect
+        source: /pages/ai.md
+        destination: /ai.md
+      - type: redirect
+        source: /markdown/pages/book.md
+        destination: /book.md
+      - type: redirect
+        source: /pages/book.md
+        destination: /book.md
+      - type: redirect
+        source: /markdown/pages/changelog.md
+        destination: /changelog.md
+      - type: redirect
+        source: /pages/changelog.md
+        destination: /changelog.md
+      - type: redirect
+        source: /markdown/pages/colophon.md
+        destination: /colophon.md
+      - type: redirect
+        source: /pages/colophon.md
+        destination: /colophon.md
+      - type: redirect
+        source: /markdown/pages/contact.md
+        destination: /contact.md
+      - type: redirect
+        source: /pages/contact.md
+        destination: /contact.md
+      - type: redirect
+        source: /markdown/pages/now.md
+        destination: /now.md
+      - type: redirect
+        source: /pages/now.md
+        destination: /now.md
+      - type: redirect
+        source: /markdown/pages/privacy.md
+        destination: /privacy.md
+      - type: redirect
+        source: /pages/privacy.md
+        destination: /privacy.md
+      - type: redirect
+        source: /markdown/pages/resume.md
+        destination: /resume.md
+      - type: redirect
+        source: /pages/resume.md
+        destination: /resume.md
+      - type: redirect
+        source: /markdown/pages/uses.md
+        destination: /uses.md
+      - type: redirect
+        source: /pages/uses.md
+        destination: /uses.md
+      - type: redirect
+        source: /markdown/pages/projects/aviz-health.md
+        destination: /projects/aviz-health.md
+      - type: redirect
+        source: /pages/projects/aviz-health.md
+        destination: /projects/aviz-health.md
+      - type: redirect
+        source: /markdown/pages/projects/genuinest.md
+        destination: /projects/genuinest.md
+      - type: redirect
+        source: /pages/projects/genuinest.md
+        destination: /projects/genuinest.md
+      - type: redirect
+        source: /markdown/pages/projects/swalook.md
+        destination: /projects/swalook.md
+      - type: redirect
+        source: /pages/projects/swalook.md
+        destination: /projects/swalook.md
+      - type: redirect
+        source: /markdown/pages/projects/vini-tini.md
+        destination: /projects/vini-tini.md
+      - type: redirect
+        source: /pages/projects/vini-tini.md
+        destination: /projects/vini-tini.md
       - type: redirect
         source: /about.html
+        destination: /about
+      - type: redirect
+        source: /pages/about.html
         destination: /about
       - type: redirect
         source: /resume.html
         destination: /resume
       - type: redirect
+        source: /pages/resume.html
+        destination: /resume
+      - type: redirect
         source: /privacy.html
+        destination: /privacy
+      - type: redirect
+        source: /pages/privacy.html
         destination: /privacy
       - type: redirect
         source: /design-system.html
         destination: /design-system
       - type: redirect
-        source: /projects.html
-        destination: /projects
+        source: /pages/design-system.html
+        destination: /design-system
       - type: redirect
         source: /contact.html
+        destination: /contact
+      - type: redirect
+        source: /pages/contact.html
         destination: /contact
       - type: redirect
         source: /book.html
         destination: /book
       - type: redirect
+        source: /pages/book.html
+        destination: /book
+      - type: redirect
         source: /now.html
+        destination: /now
+      - type: redirect
+        source: /pages/now.html
         destination: /now
       - type: redirect
         source: /uses.html
         destination: /uses
       - type: redirect
+        source: /pages/uses.html
+        destination: /uses
+      - type: redirect
         source: /colophon.html
+        destination: /colophon
+      - type: redirect
+        source: /pages/colophon.html
         destination: /colophon
       - type: redirect
         source: /changelog.html
         destination: /changelog
       - type: redirect
+        source: /pages/changelog.html
+        destination: /changelog
+      - type: redirect
         source: /ai.html
         destination: /ai
-      # Direct /pages/ path redirects to canonical clean URLs
       - type: redirect
-        source: /pages/about.html
-        destination: /about
-      - type: redirect
-        source: /pages/resume.html
-        destination: /resume
-      - type: redirect
-        source: /pages/privacy.html
-        destination: /privacy
-      - type: redirect
-        source: /pages/design-system.html
-        destination: /design-system
-      - type: redirect
-        source: /pages/projects/index.html
-        destination: /projects
+        source: /pages/ai.html
+        destination: /ai
       - type: redirect
         source: /pages/projects/aviz-health.html
         destination: /projects/aviz-health
@@ -306,24 +330,66 @@ services:
       - type: redirect
         source: /pages/projects/vini-tini.html
         destination: /projects/vini-tini
-      - type: redirect
-        source: /pages/contact.html
-        destination: /contact
-      - type: redirect
-        source: /pages/book.html
-        destination: /book
-      - type: redirect
-        source: /pages/now.html
-        destination: /now
-      - type: redirect
-        source: /pages/uses.html
-        destination: /uses
-      - type: redirect
-        source: /pages/colophon.html
-        destination: /colophon
-      - type: redirect
-        source: /pages/changelog.html
-        destination: /changelog
-      - type: redirect
-        source: /pages/ai.html
-        destination: /ai
+      - type: rewrite
+        source: /about
+        destination: /about/index.html
+      - type: rewrite
+        source: /ai
+        destination: /ai/index.html
+      - type: rewrite
+        source: /book
+        destination: /book/index.html
+      - type: rewrite
+        source: /changelog
+        destination: /changelog/index.html
+      - type: rewrite
+        source: /colophon
+        destination: /colophon/index.html
+      - type: rewrite
+        source: /contact
+        destination: /contact/index.html
+      - type: rewrite
+        source: /design-system
+        destination: /design-system/index.html
+      - type: rewrite
+        source: /now
+        destination: /now/index.html
+      - type: rewrite
+        source: /privacy
+        destination: /privacy/index.html
+      - type: rewrite
+        source: /projects/arms
+        destination: /projects/arms/index.html
+      - type: rewrite
+        source: /projects/aviz-health
+        destination: /projects/aviz-health/index.html
+      - type: rewrite
+        source: /projects/genuinest
+        destination: /projects/genuinest/index.html
+      - type: rewrite
+        source: /projects/mintcool
+        destination: /projects/mintcool/index.html
+      - type: rewrite
+        source: /projects/sickcv
+        destination: /projects/sickcv/index.html
+      - type: rewrite
+        source: /projects/swalook
+        destination: /projects/swalook/index.html
+      - type: rewrite
+        source: /projects/vini-tini
+        destination: /projects/vini-tini/index.html
+      - type: rewrite
+        source: /resume
+        destination: /resume/index.html
+      - type: rewrite
+        source: /terms
+        destination: /terms/index.html
+      - type: rewrite
+        source: /uses
+        destination: /uses/index.html
+      - type: rewrite
+        source: /projects
+        destination: /projects/index.html
+      - type: rewrite
+        source: /wrong-door
+        destination: /wrong-door/index.html

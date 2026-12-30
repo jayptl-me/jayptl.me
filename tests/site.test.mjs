@@ -174,3 +174,5 @@ test('keyboard and screen reader: toys, day list, code and home page can be reac
   assert.equal((home.match(/<main\b/g) || []).length, 1); assert.ok(home.indexOf('id="s4"') < home.indexOf('</main>')); assert.match(home, /getItem\('calm'\)==='1'/);
   assert.doesNotMatch(html.get('projects/sickcv/index.html'), /sick-\d\.webp"[^>]*alt=""/);
 });
+
+test('without 3D graphics each picture belongs to its own device, also when a page shows one device twice', () => { const s = fs.readFileSync(ROOT + 'site/scripts/page.js', 'utf8'); assert.doesNotMatch(s, /\blist\[i\]/); assert.match(s, /list\[who\[i\]\]\.kind/); });

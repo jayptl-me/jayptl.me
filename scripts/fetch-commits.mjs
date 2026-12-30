@@ -16,8 +16,13 @@ if (import.meta.main) try {
   const days = parse(await r.text()); if (days.length < 300) throw new Error(days.length + ' days');
   const total = days.reduce((n, d) => n + d.count, 0); if (!total) throw new Error('an empty year');
   const payload = JSON.stringify({ from: days[0].date, to: days.at(-1).date, total, levels: days.map(d => d.level).join('') }) + '\n';
-  const tmp = new URL('../site/commits.json.tmp', import.meta.url);
-  fs.writeFileSync(tmp, payload);
-  fs.renameSync(tmp, OUT);
+  const tmp = new URL(`../site/commits.${process.pid}.${Date.now()}.tmp`, import.meta.url);
+  try {
+    fs.writeFileSync(tmp, payload);
+    fs.renameSync(tmp, OUT);
+  } catch (err) {
+    try { fs.unlinkSync(tmp); } catch {}
+    throw err;
+  }
   console.log(`${total} contributions, ${days[0].date} to ${days.at(-1).date}`);
 } catch (e) { console.warn('GitHub year not refreshed, keeping the saved one:', e.message); }

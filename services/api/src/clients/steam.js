@@ -38,7 +38,8 @@ function createSteam(config, { fetch = globalThis.fetch, now = () => Date.now() 
       const minutesFor = (appid) => {
         if (!recent) return null;
         const g = recentGames.find((r) => String(r.appid) === String(appid));
-        if (!g || g.playtime_2weeks == null) return null;
+        if (!g) return recentGames.length < 10 ? 0 : null;
+        if (g.playtime_2weeks == null) return null;
         const n = Number(g.playtime_2weeks);
         return Number.isFinite(n) ? n : null;
       };

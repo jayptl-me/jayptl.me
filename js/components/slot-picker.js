@@ -251,6 +251,8 @@
                     : code === 'too_many_upcoming' ? 'You already have two upcoming calls. Cancel one from its invite, or email hello@jayptl.me.'
                     : status === 429 ? 'Too many bookings from here today. Email hello@jayptl.me instead.'
                     : status === 400 && serverMsg ? serverMsg + '.'
+                    // No answer, or the server broke off: the invite may still be out.
+                    : !status || status >= 500 ? 'I could not confirm that. If an invite reaches your inbox, you are booked. If not, email hello@jayptl.me.'
                     : 'That did not go through. Try again, or email hello@jayptl.me.';
                 if (code === 'email_invalid') emailInput.setAttribute('aria-invalid', 'true');
                 say(msg);

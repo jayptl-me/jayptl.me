@@ -51,12 +51,14 @@ function createGoogle(config, { fetch = globalThis.fetch, now = () => Date.now()
     return token;
   }
 
-  async function call(method, path, body) {
+  /** etag: change the event only if nobody else changed it since we read it (412 otherwise). */
+  async function call(method, path, body, etag) {
     const res = await fetchWithTimeout(fetch, API + path, {
       method,
       headers: {
         Authorization: `Bearer ${await accessToken()}`,
-        ...(body ? { 'Content-Type': 'application/json' } : {})
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...(etag ? { 'If-Match': etag } : {})
       },
       body: body ? JSON.stringify(body) : undefined
     }, TIMEOUT_MS);
@@ -125,25 +127,33 @@ function createGoogle(config, { fetch = globalThis.fetch, now = () => Date.now()
 
     /**
      * The link for an event that was created before Google had one, or ''
-     * while there still is none. Safe to call again and again: a link in the
-     * making is left alone, a failed one is asked for anew with its own id
-     * (Google ignores an id it has seen), and the guest gets one mail, when
-     * the link exists.
+     * while there still is none. Safe to call again and again, also twice at
+     * once: a link in the making is left alone, a failed one is asked for
+     * anew with its own id (Google ignores an id it has seen), and every
+     * change counts only if the event is still as we read it. So the guest
+     * gets one mail, and a call cancelled meanwhile stays cancelled.
      */
     async finishMeet(eventId) {
       const path = `/calendars/${cal}/events/${encodeURIComponent(eventId)}`;
-      let event = await call('GET', path);
-      const asked = event && event.conferenceData && event.conferenceData.createRequest;
-      if (!meetLink(event) && !(asked && asked.status && asked.status.statusCode === 'pending')) {
-        event = await call('PATCH', `${path}?conferenceDataVersion=1&sendUpdates=none`, {
-          conferenceData: {
-            createRequest: { requestId: 'jayptl-' + crypto.randomUUID(), conferenceSolutionKey: { type: 'hangoutsMeet' } }
-          }
-        });
+      try {
+        let event = await call('GET', path);
+        if (!event || event.status === 'cancelled') return '';
+        const asked = event.conferenceData && event.conferenceData.createRequest;
+        if (!meetLink(event) && !(asked && asked.status && asked.status.statusCode === 'pending')) {
+          event = await call('PATCH', `${path}?conferenceDataVersion=1&sendUpdates=none`, {
+            conferenceData: {
+              createRequest: { requestId: 'jayptl-' + crypto.randomUUID(), conferenceSolutionKey: { type: 'hangoutsMeet' } }
+            }
+          }, event.etag);
+        }
+        const link = meetLink(event);
+        // The location is the note that the guest was already told.
+        if (link && event.location !== link) await call('PATCH', `${path}?sendUpdates=all`, { location: link }, event.etag);
+        return link;
+      } catch (e) {
+        if (e.upstreamStatus === 412) return ''; // changed under us: look again next time
+        throw e;
       }
-      const link = meetLink(event);
-      if (link) await call('PATCH', `${path}?sendUpdates=all`, { location: link });
-      return link;
     },
 
     /**

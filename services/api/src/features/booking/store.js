@@ -10,6 +10,12 @@
 
 const { hashToObject, DAY_MS } = require('../../core/redis-shapes');
 
+// Check and write in one step: a booking cancelled a moment earlier must
+// not come back as a half-empty record.
+const SET_MEET = `if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
+redis.call('HSET', KEYS[1], 'meet', ARGV[1])
+return 1`;
+
 function toBooking(reply) {
   const h = hashToObject(reply);
   if (!h) return null;
@@ -79,15 +85,9 @@ function createBookingStore(redis, { keepDays = 30 } = {}) {
       await redis.command(['ZREMRANGEBYSCORE', 'bk:start', '-inf', ms]);
     },
 
-    /**
-     * The expiry is set again with the link: if a cancel deleted the
-     * booking a moment earlier, the leftover field still goes away.
-     */
-    async setMeet(b, link) {
-      await redis.pipeline([
-        ['HSET', 'bk:' + b.id, 'meet', link || 'added'],
-        ['PEXPIREAT', 'bk:' + b.id, b.end + keepDays * DAY_MS]
-      ]);
+    /** Save the link; false when the booking is gone. Its expiry stays as it was. */
+    async setMeet(id, link) {
+      return (await redis.command(['EVAL', SET_MEET, 1, 'bk:' + id, link])) === 1;
     },
 
     async deleteBooking(b, emailHash) {

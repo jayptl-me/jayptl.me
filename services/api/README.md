@@ -77,14 +77,16 @@ still counts as down.
 
 1. At booking, the event is created **with** its Meet link and the guest
    invited (`sendUpdates=all`). Google emails the invite.
-2. Sometimes Google needs a moment for the link. Then the API asks twice more
-   while the guest waits (`MEET_RETRY_MS` apart). When the link is there,
-   Google emails the guest the updated invite, once.
-3. Last resort: each tick looks for calls starting within 15 minutes that
-   still have no link, and keeps asking until there is one. A link in the
-   making is left alone; a failed one is asked for again with a new id,
-   because Google ignores an id it has seen. If ticks stop, the link comes
-   with the next one, even after the call started.
+2. Sometimes Google needs a moment for the link. The guest gets the answer
+   at once anyway, and the API looks again by itself: after
+   `MEET_RETRY_MS`, then with doubling pauses up to 10 minutes, until the
+   link is there or the call is over. Then Google emails the updated
+   invite, once. A server start and each tick look too, so neither a
+   restart nor a stopped scheduler loses a link.
+3. A link in the making is left alone; a failed one is asked for again with
+   a new id, because Google ignores an id it has seen. Every change is sent
+   with the event's `etag`, so two looks at once, or a cancel in between,
+   cannot send a second mail or bring a call back.
 
 ## Privacy and abuse
 

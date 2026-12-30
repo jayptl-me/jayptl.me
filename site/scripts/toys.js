@@ -76,7 +76,7 @@
         var BOUNCE = 0.74;
         var AIR = 0.995;
         var FLOOR_FRICTION = 0.9;
-        var R = 11;
+        var R = 17;
         var view = sizeCanvas(canvas);
         if (!view) return null;
         var b = { x: view.w * 0.3, y: view.h - R - 6, vx: 0, vy: 0 };
@@ -93,20 +93,21 @@
             ctx.strokeStyle = color;
             ctx.lineCap = 'round';
             ctx.lineWidth = 2;
-            // Hand-drawn floor: a slightly wavy line.
+            // A clay ball, lit from the upper left like everything here. Its shadow stays on the floor and gets softer as it rises.
+            var night = document.documentElement.classList.contains('n');
+            var up = Math.max(0, Math.min(1, (view.h - R - 5 - b.y) / view.h));
+            ctx.fillStyle = night ? 'rgba(0,0,0,' + (0.5 - up * 0.36) + ')' : 'rgba(30,60,120,' + (0.3 - up * 0.22) + ')';
             ctx.beginPath();
-            ctx.moveTo(6, view.h - 4);
-            for (var x = 6; x <= view.w - 6; x += 24) {
-                ctx.lineTo(x, view.h - 4 + Math.sin(x * 0.09) * 1.2);
-            }
-            ctx.stroke();
-            // The ball: a lopsided hand circle plus a tiny highlight tick.
+            ctx.ellipse(b.x + 3, view.h - 5, R * (0.95 + up * 0.7), 3.6 + up * 3, 0, 0, Math.PI * 2);
+            ctx.fill();
+            var clay = ctx.createRadialGradient(b.x - R * 0.4, b.y - R * 0.45, R * 0.1, b.x, b.y, R * 1.05);
+            clay.addColorStop(0, '#a9d0ff');
+            clay.addColorStop(0.35, '#4b90e6');
+            clay.addColorStop(1, '#1d56ad');
+            ctx.fillStyle = clay;
             ctx.beginPath();
-            ctx.ellipse(b.x, b.y, R, R * 0.96, 0.3, 0.2, Math.PI * 2 + 0.05);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.arc(b.x - 3.5, b.y - 3.5, 3.2, Math.PI * 1.05, Math.PI * 1.6);
-            ctx.stroke();
+            ctx.ellipse(b.x, b.y, R, R * 0.97, 0.3, 0, Math.PI * 2);
+            ctx.fill();
             if (drag) {
                 ctx.globalAlpha = 0.5;
                 ctx.setLineDash([3, 5]);

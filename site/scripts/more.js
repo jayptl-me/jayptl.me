@@ -60,3 +60,10 @@ $$('[data-trail]').forEach(r => { const s = document.createElementNS('http://www
 
 // A hello for people who open the tools of their browser, once per visit
 try { if (!sessionStorage.getItem('hello')) { sessionStorage.setItem('hello', '1'); console.log(`%c${['.------------------------------------.', '|  jayptl.me                         |', '|  hand-written HTML, CSS and JS.    |', '|  no framework, no UI kit, no CDN.  |', '|                                    |', '|  curious how it works? /colophon   |', '|  say hi: hello@jayptl.me           |', "'------------------------------------'"].join('\n')}`, 'font-family:monospace;line-height:1.25;color:#3b82d6'); } } catch { /* private window */ }
+
+// Ringed numbers count up once. Readers and search engines always have the real number; with less movement it simply stands there.
+seen(document.querySelectorAll('.ring,[data-tally]'), e => {
+  const text = [...e.childNodes].find(n => n.nodeType === 3 && /^\s*\d/.test(n.data)), m = text?.data.match(/^(\s*)(\d[\d,]*)([\s\S]*)$/); if (!m || matchMedia('(prefers-reduced-motion:reduce)').matches || document.documentElement.classList.contains('calm')) return;
+  const end = +m[2].replace(/,/g, ''), roll = document.createElement('span'), real = document.createElement('span'); roll.className = 'roll'; roll.setAttribute('aria-hidden', 'true'); roll.style.minWidth = m[2].length + 'ch'; real.className = 'sr-only'; real.textContent = m[2]; text.replaceWith(m[1], roll, real, m[3]);
+  const t0 = performance.now(), step = t => { const k = Math.min(1, (t - t0) / 900); roll.textContent = Math.round(end * (1 - (1 - k) ** 4)).toLocaleString('en-US').replace(/,/g, m[2].includes(',') ? ',' : ''); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step);
+}, '0px 0px -18% 0px');

@@ -101,3 +101,21 @@ test('the wrong door stays out of search, names only known rooms, and the law pa
   for (const [f, s] of html) if (f !== 'index.html') for (const p of ['/privacy', '/terms']) assert.ok(s.includes(`href="${p}"`), `${f} -> ${p}`);
   assert.match(html.get('book/index.html'), /18 and over/); assert.match(html.get('privacy/index.html'), /data-count-none/);
 });
+
+test('every page wakes the booking server first, before any other script', () => {
+  for (const [f, s] of html) { const first = s.match(/<script(?![^>]*(?:ld\+json|speculationrules))[^>]*>([\s\S]*?)<\/script>/)?.[1] || ''; assert.match(first, /api\.jayptl\.me\/v1\/health/, f); assert.ok(first.includes("location.hostname==='jayptl.me'"), f); }
+  assert.ok(!fs.readFileSync(DIST + 'js/consent.js', 'utf8').includes('/v1/health'));
+});
+
+test('nothing the old site could do is missing: ball, snake, counting numbers, full design page', () => {
+  const about = html.get('about/index.html'), design = html.get('design-system/index.html');
+  for (const k of ['ball', 'snake']) assert.ok(about.includes(`data-toy="${k}"`), k); assert.ok(about.includes('/js/toys.js'));
+  assert.ok((design.match(/<h2/g) || []).length >= 9); assert.match(design, /data-tally/); assert.ok(html.get('resume/index.html').includes('class="ring"'));
+});
+
+test('small projects show their real screen or none, never a drawing', () => { const h = html.get('projects/index.html'), pics = [...h.matchAll(/<figure class="scr[^>]*>(<img[^>]*>)/g)]; assert.ok(pics.length >= 6); for (const [, i] of pics) assert.match(i, /width="\d+" height="\d+" loading="lazy" decoding="async" alt="[^"]{10,}"/); for (const id of ['whyknot-live-y-knot', 'within', 'jayptl-me-this-site']) assert.match(h, new RegExp('<details id="' + id + '"[^>]*><summary><h3><img class="lg"'), id); });
+test('a browser bar that comes or goes moves nothing: in-flow sizes use the held height', () => { for (const f of ['look.css', 'more.css']) { const css = fs.readFileSync(ROOT + 'site/styles/' + f, 'utf8'); for (const m of css.matchAll(/([^{}]*)\{([^{}]*)\}/g)) if (!/^\s*(\.reader|\.finder|\.fl|\.grow)/.test(m[1])) assert.doesNotMatch(m[2].replaceAll('var(--vh,1vh)', ''), /\d(s|d|l)?vh/, f + ' ' + m[1]); } });
+test('headings carry no line and links no default underline', () => { const css = fs.readFileSync(ROOT + 'site/styles/look.css', 'utf8'); assert.doesNotMatch(css, /h2 \.pen/); assert.match(css, /a\{color:var\(--link\);text-decoration:none\}/); });
+
+test("no empty status pill anywhere", () => { for (const [f, s] of html) assert.ok(!/<span class="st[^"]*"><\/span>/.test(s), f); });
+test('one link effect: the drop is drawn over the words and never takes them apart', () => { const s = fs.readFileSync(ROOT + 'site/scripts/drop.js', 'utf8'); assert.doesNotMatch(s, /\ba\.(innerHTML|textContent|replaceChildren|append|prepend)\s*[=(]/); assert.match(s, /if \(still\(\)/); assert.match(s, /aria-hidden/); for (const [f, h] of html) if (f !== 'index.html') assert.doesNotMatch(h, /data-line/, f); });

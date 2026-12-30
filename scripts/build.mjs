@@ -46,6 +46,9 @@ export function pages({ drafts = false } = {}) {
 }
 const ICONS = '<link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest"><link rel="alternate" type="application/rss+xml" title="Jay Patel, writing" href="/feed.xml">';
 const THEME = "try{var l=localStorage.getItem('light'),h=new Date().getHours();if(l==='night'||(!l&&(h>=19||h<6)))document.documentElement.classList.add('n');if(localStorage.getItem('calm')==='1')document.documentElement.classList.add('calm')}catch(e){}";
+// The free booking server sleeps when nobody comes. The first page of a visit knocks at once, so it wakes while people look around.
+const STILL = "(function(){var d=document.documentElement,W=0,H=0;function f(){if(innerWidth!==W||Math.abs(innerHeight-H)>H*.25){W=innerWidth;H=innerHeight;d.style.setProperty('--vh',H/100+'px')}}f();addEventListener('resize',f)})();"; // one height for the whole visit: a browser bar that comes or goes moves nothing
+const WAKE = "if(location.hostname==='jayptl.me')try{var w=+sessionStorage.getItem('woke')||0;if(Date.now()-w>6e5){sessionStorage.setItem('woke',Date.now());fetch('https://api.jayptl.me/v1/health',{credentials:'omit',priority:'low'}).catch(function(){})}}catch(e){}";
 const AHEAD = '<script type="speculationrules">{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/*.pdf"}}]},"eagerness":"moderate"}]}</script>';
 const share = id => { const f = `assets/share/${id.replace('/', '-')}.jpg`; return `${HOST}/${fs.existsSync(SITE + f) ? f : 'assets/share/index.jpg'}`; };
 function graph(p) {
@@ -86,7 +89,7 @@ export async function build({ drafts = false, sync = false } = {}) {
   const { list, posts } = pages({ drafts }), shell = read('shell.html');
   write('css/site.css', await css(calm(['look', 'more', 'hands-on'].map(f => read(`styles/${f}.css`)).join('\n'))));
   write('css/find.css', await css(calm(read('styles/find.css'))));
-  const [page, home] = await Promise.all([js(['data', 'scene', 'device', 'doodle', 'sound', 'jelly', 'letters', 'page', 'moods', 'more', 'hands-on'], s => `(()=>{const water=()=>null;\n${s}\n})();`), js(['home-start', 'scene', 'device', 'water', 'snow', 'doodle', 'sound', 'jelly', 'home'])]);
+  const [page, home] = await Promise.all([js(['data', 'scene', 'device', 'doodle', 'sound', 'jelly', 'letters', 'drop', 'page', 'moods', 'more', 'hands-on'], s => `(()=>{const water=()=>null;\n${s}\n})();`), js(['home-start', 'scene', 'device', 'water', 'snow', 'doodle', 'sound', 'jelly', 'home'])]);
   write('js/page.js', page); write('js/home.js', home);
   for (const f of ['find', 'consent', 'parts', 'site-api', 'slot-picker', 'toys', 'face', 'door']) write(`js/${f}.js`, await js([f], s => s));
   const found = JSON.parse(read('find.json')); if (posts.length) found.push(['Writing', 'notes from real builds', 'blog', 'Pages'], ...posts.map(p => [p.title, p.description.slice(0, 74), 'blog/' + p.slug, 'Pages'])); write('js/find-data.js', `window.FIND=${JSON.stringify(found)};\n`);
@@ -95,11 +98,11 @@ export async function build({ drafts = false, sync = false } = {}) {
   for (const p of list) {
     const cur = p.id.startsWith('projects/') ? '/projects' : p.id === 'book' ? '/contact' : p.route;
     let body = shell.replace('{{sky}}', p.sky).replace('{{cls}}', p.cls || '').replace(`href="${cur}">`, `href="${cur}" aria-current="page">`).replace('{{main}}', () => p.main).replace('{{year}}', () => year);
-    if (!posts.length) body = body.replace('<a data-line href="/blog">Writing</a>', '');
-    files.set(['404', '500'].includes(p.id) ? p.id + '.html' : p.route.slice(1) + '/index.html', { p, html: `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{{csp}}${head(p)}<script>${THEME}</script><link rel="stylesheet" href="/css/site.css"><link rel="preload" as="font" type="font/woff2" href="/assets/audiowide-400.woff2" crossorigin><link rel="preload" as="font" type="font/woff2" href="/assets/space-grotesk-400.woff2" crossorigin>${AHEAD}</head>\n<body data-page="${p.id}" data-base="/"${p.dev ? ` data-dev="${p.dev.join(' ')}"` : ''}>${body.trim()}\n${(p.scripts || []).map(s => `<script defer src="/js/${s}"></script>`).join('')}<script defer src="/js/page.js"></script><script defer src="/js/consent.js"></script></body></html>\n` });
+    if (!posts.length) body = body.replace('<a href="/blog">Writing</a>', '');
+    files.set(['404', '500'].includes(p.id) ? p.id + '.html' : p.route.slice(1) + '/index.html', { p, html: `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{{csp}}${head(p)}<script>${THEME}${STILL}${WAKE}</script><link rel="stylesheet" href="/css/site.css"><link rel="preload" as="font" type="font/woff2" href="/assets/audiowide-400.woff2" crossorigin><link rel="preload" as="font" type="font/woff2" href="/assets/space-grotesk-400.woff2" crossorigin>${AHEAD}</head>\n<body data-page="${p.id}" data-base="/"${p.dev ? ` data-dev="${p.dev.join(' ')}"` : ''}>${body.trim()}\n${(p.scripts || []).map(s => `<script defer src="/js/${s}"></script>`).join('')}<script defer src="/js/page.js"></script><script defer src="/js/consent.js"></script></body></html>\n` });
   }
   const front = { id: 'index', route: '/', title: 'Jay Patel', search: 'Jay Patel: Full-Stack, Mobile and AI Engineer in India' };
-  const lake = read('home.html').replace('{{head}}', () => `<title>${front.search}</title>${ICONS}<meta name="google-site-verification" content="WRSBYcfmzOThZ42IcC3dColvfP6XC7D791PNuq87SC0"><link rel="modulepreload" href="/js/home.js">`).replace('{{style}}', await css(read('styles/home.css'))).replace('<meta charset="utf-8">', '<meta charset="utf-8">{{csp}}').replace('</html>', '<script defer src="/js/consent.js"></script></html>');
+  const lake = read('home.html').replace('{{head}}', () => `<script>${WAKE}</script><title>${front.search}</title>${ICONS}<meta name="google-site-verification" content="WRSBYcfmzOThZ42IcC3dColvfP6XC7D791PNuq87SC0"><link rel="modulepreload" href="/js/home.js">`).replace('{{style}}', await css(read('styles/home.css'))).replace('<meta charset="utf-8">', '<meta charset="utf-8">{{csp}}').replace('</html>', '<script defer src="/js/consent.js"></script></html>');
   files.set('index.html', { p: front, html: lake });
   const hashes = [...new Set([...files.values()].flatMap(f => inlineScripts(f.html)).map(hash))].sort(), csp = policy(hashes);
   for (const [f, { html }] of files) write(f, html.replace('{{csp}}', () => `<meta http-equiv="Content-Security-Policy" content="${csp}">`));

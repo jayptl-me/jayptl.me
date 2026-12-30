@@ -23,6 +23,7 @@
     'use strict';
 
     var DAYS = 14;
+    var WAKE_MS = 80000;
     var IST = 'Asia/Kolkata';
     // Only in-flight requests are retained, in this document, never storage.
     var pendingCancels = new Map();
@@ -190,10 +191,19 @@
             var from = new Date();
             var to = new Date(from.getTime() + DAYS * 86400000);
             if (!keepStatus) say('Loading open times', 'loading');
-            window.SiteApi.get('/v1/slots?from=' + isoDate(from) + '&to=' + isoDate(to)).then(function (data) {
+            var path = '/v1/slots?from=' + isoDate(from) + '&to=' + isoDate(to);
+            window.SiteApi.get(path).then(function got(data) {
                 if (!isCurrent(view) || view.token || serial !== loadSerial) return;
                 if (!data || !Array.isArray(data.slots)) {
-                    if (!keepStatus) say('');
+                    // The free server sleeps between visits and needs up to a minute to wake.
+                    if (Date.now() - from.getTime() < WAKE_MS) {
+                        if (!keepStatus) say('Opening my calendar. This can take a minute', 'loading');
+                        setTimeout(function () {
+                            if (isCurrent(view) && !view.token && serial === loadSerial) window.SiteApi.get(path).then(got);
+                        }, 4000);
+                        return;
+                    }
+                    if (!keepStatus) say('My calendar does not open right now. Please write to me instead.');
                     return;
                 }
                 off.hidden = true;

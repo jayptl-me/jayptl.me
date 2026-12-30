@@ -1,6 +1,6 @@
 # Privacy Policy
 
-> Privacy policy for jayptl.me, the personal portfolio of Jay Patel. Last updated: September 28, 2026.
+> Privacy policy for jayptl.me, the personal portfolio of Jay Patel. Last updated: December 30, 2026.
 
 Your privacy is important to me. This policy explains how I handle data on this portfolio website.
 

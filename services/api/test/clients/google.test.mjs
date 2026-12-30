@@ -14,6 +14,14 @@ const CONFIG = {
   calendarId: 'jay@example.com'
 };
 
+function isOAuthUrl(url) {
+  try {
+    return new URL(String(url)).hostname === 'oauth2.googleapis.com';
+  } catch {
+    return false;
+  }
+}
+
 function jsonRes(status, body) {
   return {
     ok: status >= 200 && status < 300,
@@ -24,7 +32,7 @@ function jsonRes(status, body) {
 
 test('attendance matches mixed-case guest email as declined', async () => {
   const fetch = async (url) => {
-    if (String(url).includes('oauth2.googleapis.com')) {
+    if (isOAuthUrl(url)) {
       return jsonRes(200, { access_token: 'tok-1', expires_in: 3600 });
     }
     return jsonRes(200, {
@@ -41,7 +49,7 @@ test('a read refused with 401 is asked once more with a new token; a write never
   let tokenFetches = 0;
   const sent = [];
   const fetch = async (url, opts) => {
-    if (String(url).includes('oauth2.googleapis.com')) return jsonRes(200, { access_token: `tok-${++tokenFetches}`, expires_in: 3600 });
+    if (isOAuthUrl(url)) return jsonRes(200, { access_token: `tok-${++tokenFetches}`, expires_in: 3600 });
     sent.push(opts.method + ' ' + opts.headers.Authorization);
     return opts.headers.Authorization === 'Bearer tok-1' ? jsonRes(401, {}) : jsonRes(200, { status: 'confirmed' });
   };
@@ -59,7 +67,7 @@ test('every HTTP 401 clears the cached token, and a read gives up after its seco
   let tokenFetches = 0;
   const authHeaders = [];
   const fetch = async (url, opts) => {
-    if (String(url).includes('oauth2.googleapis.com')) {
+    if (isOAuthUrl(url)) {
       tokenFetches++;
       return jsonRes(200, { access_token: `tok-${tokenFetches}`, expires_in: 3600 });
     }
@@ -85,7 +93,7 @@ test('negative control: HTTP 404 and HTTP 500 do not clear the cached OAuth toke
   let tokenFetches = 0;
   const statuses = [404, 500, 200];
   const fetch = async (url) => {
-    if (String(url).includes('oauth2.googleapis.com')) {
+    if (isOAuthUrl(url)) {
       tokenFetches++;
       return jsonRes(200, { access_token: `tok-${tokenFetches}`, expires_in: 3600 });
     }
@@ -106,7 +114,7 @@ test('single-flight OAuth refresh deduplicates parallel requests and respects ex
   let tokenFetches = 0;
   let releaseToken;
   const fetch = async (url) => {
-    if (String(url).includes('oauth2.googleapis.com')) {
+    if (isOAuthUrl(url)) {
       tokenFetches++;
       if (tokenFetches === 1) {
         await new Promise((r) => { releaseToken = r; });
@@ -145,7 +153,7 @@ test('401 while another refresh is already in flight does not break single-fligh
   let apiCalls = 0;
 
   const fetch = async (url, opts) => {
-    if (String(url).includes('oauth2.googleapis.com')) {
+    if (isOAuthUrl(url)) {
       tokenFetches++;
       if (tokenFetches === 1) {
         return jsonRes(200, { access_token: 'tok-1', expires_in: 120 });
@@ -220,7 +228,7 @@ test('busy parses intervals, rejects wrong explicit calendar and throws on calen
     })
   ];
   const fetch = async (url) => {
-    if (String(url).includes('oauth2.googleapis.com')) {
+    if (isOAuthUrl(url)) {
       return jsonRes(200, { access_token: 'tok', expires_in: 3600 });
     }
     return responses.shift();
@@ -238,7 +246,7 @@ test('createEvent, addMeet, attendance statuses, deleteEvent, and HTTP 204', asy
   const seen = [];
   const fetch = async (url, opts) => {
     const u = String(url);
-    if (u.includes('oauth2.googleapis.com')) {
+    if (isOAuthUrl(u)) {
       return jsonRes(200, { access_token: 'tok', expires_in: 3600 });
     }
     seen.push({ url: u, method: opts.method, headers: opts.headers, body: opts.body ? JSON.parse(opts.body) : null });
@@ -329,7 +337,7 @@ function liveEvent(first) {
   const mails = [];
   const ids = [];
   const fetch = async (url, options) => {
-    if (String(url).includes('oauth2.googleapis.com')) return jsonRes(200, { access_token: 'tok', expires_in: 3600 });
+    if (isOAuthUrl(url)) return jsonRes(200, { access_token: 'tok', expires_in: 3600 });
     await new Promise((r) => setTimeout(r, 5));
     if (options.method === 'PATCH') {
       if (options.headers['If-Match'] !== String(version)) return jsonRes(412, {});
@@ -369,7 +377,7 @@ test('a call gone from the calendar gets neither a link nor a mail, and says so'
   assert.equal(await c.google.addMeet('evt1', 'r'), null);
   assert.equal(c.mails.length, 0);
   const answer = (status) => createGoogle(CONFIG, {
-    fetch: async (url) => (String(url).includes('oauth2.googleapis.com') ? jsonRes(200, { access_token: 'tok', expires_in: 3600 }) : jsonRes(status, {}))
+    fetch: async (url) => (isOAuthUrl(url) ? jsonRes(200, { access_token: 'tok', expires_in: 3600 }) : jsonRes(status, {}))
   }).addMeet('evt1', 'r');
   assert.equal(await answer(404), null);
   assert.equal(await answer(410), null);

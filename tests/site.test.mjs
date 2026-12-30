@@ -11,6 +11,18 @@ import { parse } from '../scripts/fetch-commits.mjs';
 const ROOT = new URL('..', import.meta.url).pathname, DIST = ROOT + 'dist/';
 const made = await build(), html = new Map(made.files.map(f => [f, fs.readFileSync(DIST + f, 'utf8')])), real = [...html].filter(([f]) => !/^(404|500)\.html$/.test(f));
 const all = (s, re) => [...s.matchAll(re)].map(m => m[1]);
+const withoutScripts = html => {
+  let out = html;
+  while (true) {
+    const start = out.toLowerCase().indexOf('<script');
+    if (start < 0) break;
+    const end = out.toLowerCase().indexOf('</script>', start);
+    if (end < 0) break;
+    out = out.slice(0, start) + out.slice(end + 9);
+  }
+  return out;
+};
+const cspMap = csp => new Map(csp.split(';').map(d => { const parts = d.trim().split(/\s+/); return [parts[0], new Set(parts.slice(1))]; }));
 
 test('every page has one title, one description, one main heading and its own address', () => {
   const titles = new Set(), about = new Set();
@@ -25,7 +37,7 @@ test('every page has one title, one description, one main heading and its own ad
 
 test('every link and file on every page exists', () => {
   const routes = new Set(real.map(([f]) => '/' + f.replace(/\/?index\.html$/, ''))), lost = [];
-  for (const [f, s] of html) for (const u of all(s.replace(/<script[\s\S]*?<\/script>/g, ''), /(?:href|src)="(\/[^"]*)"/g)) { const p = u.split(/[?#]/)[0]; if (!routes.has(p) && !fs.existsSync(path.join(DIST, p))) lost.push(`${f} -> ${u}`); }
+  for (const [f, s] of html) for (const u of all(withoutScripts(s), /(?:href|src)="(\/[^"]*)"/g)) { const p = u.split(/[?#]/)[0]; if (!routes.has(p) && !fs.existsSync(path.join(DIST, p))) lost.push(`${f} -> ${u}`); }
   for (const s of all([...html.values()].join(''), /<script[^>]*src="([^"]+)"/g)) assert.ok(s.startsWith('/js/') && fs.existsSync(DIST + s), s);
   for (const css of ['css/site.css', 'css/find.css']) for (const u of all(fs.readFileSync(DIST + css, 'utf8'), /url\(["']?([^"')]+)/g)) if (!/^(data:|#|%23)/.test(u)) assert.ok(fs.existsSync(path.join(DIST, 'css', u)), `${css} -> ${u}`);
   assert.deepEqual(lost, []);
@@ -36,7 +48,7 @@ test('links into a page land on a real spot', () => {
 });
 
 test('no inline script runs unless its exact text is on the list', () => {
-  for (const [f, s] of html) { const csp = s.match(/Security-Policy" content="([^"]+)/)?.[1]; assert.ok(csp, f); assert.ok(!/script-src[^;]*unsafe/.test(csp), f); assert.ok(!/ on(click|load|error|submit)=/i.test(s.replace(/<script[\s\S]*?<\/script>/g, '')), f); for (const x of inlineScripts(s)) assert.ok(csp.includes(createHash('sha256').update(x).digest('base64')), f); }
+  for (const [f, s] of html) { const csp = s.match(/Security-Policy" content="([^"]+)/)?.[1]; assert.ok(csp, f); assert.ok(!/script-src[^;]*unsafe/.test(csp), f); assert.ok(!/ on(click|load|error|submit)=/i.test(withoutScripts(s)), f); for (const x of inlineScripts(s)) assert.ok(csp.includes(createHash('sha256').update(x).digest('base64')), f); }
 });
 
 test('the host settings say the same as the build', () => {
@@ -129,7 +141,8 @@ test('old addresses that people hold still lead somewhere: CVs, share picture, M
 test('the privacy page names every service that counts, and none that is switched off', () => {
   const js = fs.readFileSync(ROOT + 'site/scripts/consent.js', 'utf8'), page = html.get('privacy/index.html'), csp = made.csp, key = js.match(/POSTHOG = '([^']*)'/)[1];
   assert.equal(/PostHog/.test(page), key !== '', 'PostHog on the page and its key go together');
-  assert.ok(js.includes('static.cloudflareinsights.com/beacon.min.js') && csp.includes('https://static.cloudflareinsights.com') && csp.includes('https://cloudflareinsights.com') && /Cloudflare<\/strong>[^<]*measures/.test(page));
+  const dirs = cspMap(csp);
+  assert.ok(js.includes('static.cloudflareinsights.com/beacon.min.js') && dirs.get('script-src')?.has('https://static.cloudflareinsights.com') && dirs.get('connect-src')?.has('https://cloudflareinsights.com') && /Cloudflare<\/strong>[^<]*measures/.test(page));
   assert.ok(js.includes('googletagmanager') && /Google Analytics<\/strong> starts only after your yes/.test(page));
 });
 

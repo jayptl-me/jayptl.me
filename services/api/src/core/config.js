@@ -17,11 +17,17 @@ function int(value, fallback) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function stripTrailingSlashes(value) {
+  let s = String(value);
+  while (s.endsWith('/')) s = s.slice(0, -1);
+  return s;
+}
+
 function loadConfig(env = process.env) {
   const config = {
     port: int(env.PORT, 8787),
     allowedOrigins: list(env.ALLOWED_ORIGIN, ['https://jayptl.me']),
-    siteUrl: (env.SITE_URL || 'https://jayptl.me').replace(/\/+$/, ''),
+    siteUrl: stripTrailingSlashes(env.SITE_URL || 'https://jayptl.me'),
     sitemapUrl: env.SITEMAP_URL || 'https://jayptl.me/sitemap.xml',
     extraPaths: list(env.EXTRA_PATHS, ['/']),
     // Where the visitor's address comes from, for rate limits only. See
@@ -45,7 +51,7 @@ function loadConfig(env = process.env) {
     hitSiteMaxPaths: Math.max(1, int(env.HIT_SITE_MAX_PATHS, 2000)),
     // The workbench. The owner's login is checked by core/access.js; the other
     // two keys open one door each. Without all of them it stays shut.
-    workbenchUrl: (env.WORKBENCH_URL || '').replace(/\/+$/, ''),
+    workbenchUrl: stripTrailingSlashes(env.WORKBENCH_URL || ''),
     draftSecret: env.DRAFT_SECRET || '',
     publishSecret: env.PUBLISH_SECRET || '',
     access: { team: env.ACCESS_TEAM_DOMAIN || '', aud: env.ACCESS_AUD || '', email: env.WORKBENCH_EMAIL || '' },

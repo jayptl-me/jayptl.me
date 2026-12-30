@@ -63,7 +63,37 @@ function head(p) {
   return `<title>${esc(p.search)}</title>${m('name="description"', p.desc)}<link rel="canonical" href="${url}">${m('property="og:type"', p.date ? 'article' : 'website')}${m('property="og:url"', url)}${m('property="og:title"', p.search)}${m('property="og:description"', p.desc)}${m('property="og:image"', share(p.id))}${m('property="og:image:width"', '1200')}${m('property="og:image:height"', '630')}${m('name="twitter:card"', 'summary_large_image')}${p.robots ? m('name="robots"', p.robots) : `<link rel="alternate" type="text/markdown" href="${p.route}.md">`}${ICONS}<script type="application/ld+json">${JSON.stringify(graph(p)).replace(/</g, '\\u003c')}</script>`;
 }
 /** Plain text copy of a page, for people and machines that prefer it. */
-export const plain = (p, html = p.main) => `# ${p.title}\n\n${p.desc}\n\nSource: ${HOST}${p.route}\n\n` + (p.text || html.replace(/<(script|style|svg|canvas|noscript|button|dialog)[\s\S]*?<\/\1>/g, '').replace(/<h1[\s\S]*?<\/h1>/g, '').replace(/<h2[^>]*>([\s\S]*?)<\/h2>/g, '\n\n## $1\n\n').replace(/<h3[^>]*>([\s\S]*?)<\/h3>/g, '\n\n### $1\n\n').replace(/<li[^>]*>/g, '\n- ').replace(/<a [^>]*href="([^"#]+)"[^>]*>([\s\S]*?)<\/a>/g, (x, u, t) => `[${t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}](${u.startsWith('/') ? HOST + u : u})`).replace(/<\/(p|div|section|header|dt|dd|summary|article)>/g, '\n').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;|&rsquo;/g, "'").replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()) + '\n';
+const ENTITIES = { amp: '&', lt: '<', gt: '>', '#39': "'", rsquo: "'" };
+function stripTagBlocks(html, tags) {
+  let out = html;
+  for (const tag of tags) {
+    const open = new RegExp(`<${tag}\\b`, 'i'), close = `</${tag}>`;
+    while (true) {
+      const m = open.exec(out);
+      if (!m) break;
+      const end = out.toLowerCase().indexOf(close, m.index);
+      if (end < 0) break;
+      out = out.slice(0, m.index) + out.slice(end + close.length);
+    }
+  }
+  return out;
+}
+function stripTags(html) {
+  let prev, out = html;
+  do { prev = out; out = out.replace(/<[^>]*>/g, ' '); } while (out !== prev);
+  return out;
+}
+export const plain = (p, html = p.main) => {
+  const body = p.text || stripTags(stripTagBlocks(html, ['script', 'style', 'svg', 'canvas', 'noscript', 'button', 'dialog', 'h1'])
+    .replace(/<h2[^>]*>([\s\S]*?)<\/h2>/g, '\n\n## $1\n\n')
+    .replace(/<h3[^>]*>([\s\S]*?)<\/h3>/g, '\n\n### $1\n\n')
+    .replace(/<li[^>]*>/g, '\n- ')
+    .replace(/<a [^>]*href="([^"#]+)"[^>]*>([\s\S]*?)<\/a>/g, (x, u, t) => `[${stripTags(t).replace(/\s+/g, ' ').trim()}](${u.startsWith('/') ? HOST + u : u})`)
+    .replace(/<\/(p|div|section|header|dt|dd|summary|article)>/g, '\n'))
+    .replace(/&(amp|lt|gt|#39|rsquo);/g, (_, e) => ENTITIES[e])
+    .replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  return `# ${p.title}\n\n${p.desc}\n\nSource: ${HOST}${p.route}\n\n${body}\n`;
+};
 
 /* ---------- safety: what a page may load, and from where ---------- */
 const hash = s => `'sha256-${createHash('sha256').update(s).digest('base64')}'`;

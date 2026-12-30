@@ -69,6 +69,8 @@ function loadConfig(env = process.env) {
       // could send through it.
       maxNewPerDay: int(env.BOOKING_MAX_NEW_PER_DAY, 12),
       meetLeadMinutes: int(env.MEET_LEAD_MINUTES, 15),
+      // The pause before asking Google again for a link it had not finished.
+      meetRetryMs: Math.min(2000, Math.max(0, int(env.MEET_RETRY_MS, 900))),
       keepDays: int(env.BOOKING_KEEP_DAYS, 30)
     },
 

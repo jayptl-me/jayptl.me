@@ -42,3 +42,50 @@ test('when Google is still making the link, the booking stands and the link is e
   assert.equal(event.id, 'evt2');
   assert.equal(event.meet, '');
 });
+
+/** A calendar that answers from a list, one answer per request. */
+function script(...answers) {
+  const sent = [];
+  const fetch = async (url, options) => {
+    if (String(url).includes('/token')) return json({ access_token: 'token', expires_in: 3600 });
+    sent.push({ url: new URL(url), method: options.method, body: options.body ? JSON.parse(options.body) : undefined });
+    return json(answers[sent.length - 1]);
+  };
+  return { sent, google: createGoogle(config, { fetch }) };
+}
+const LINK = 'https://meet.google.com/abc-defg-hij';
+const request = (statusCode) => ({ conferenceData: { createRequest: { requestId: 'jayptl-abc', status: { statusCode } } } });
+const mails = (sent) => sent.filter((s) => s.url.searchParams.get('sendUpdates') === 'all').length;
+
+test('a link in the making is left alone, and nobody gets a mail', async () => {
+  const { sent, google } = script(request('pending'));
+  assert.equal(await google.finishMeet('evt1'), '');
+  assert.deepEqual(sent.map((s) => s.method), ['GET']);
+});
+
+test('a link that came later is sent to the guest once', async () => {
+  const { sent, google } = script({ hangoutLink: LINK }, {});
+  assert.equal(await google.finishMeet('evt1'), LINK);
+  assert.deepEqual(sent.map((s) => s.method), ['GET', 'PATCH']);
+  assert.deepEqual(sent[1].body, { location: LINK });
+  assert.equal(mails(sent), 1);
+});
+
+test('a failed link is asked for again with a new id every time, without a mail', async () => {
+  const ids = [];
+  for (let i = 0; i < 2; i++) {
+    const { sent, google } = script(request('failure'), request('pending'));
+    assert.equal(await google.finishMeet('evt1'), '');
+    ids.push(sent[1].body.conferenceData.createRequest.requestId);
+    assert.equal(sent[1].url.searchParams.get('conferenceDataVersion'), '1');
+    assert.equal(mails(sent), 0);
+  }
+  assert.ok(!ids.includes('jayptl-abc'));
+  assert.notEqual(ids[0], ids[1]);
+});
+
+test('a new link that is ready at once also reaches the guest', async () => {
+  const { sent, google } = script(request('failure'), { hangoutLink: LINK }, {});
+  assert.equal(await google.finishMeet('evt1'), LINK);
+  assert.equal(mails(sent), 1);
+});

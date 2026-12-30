@@ -29,6 +29,7 @@ test('when Google was not ready at booking, tick adds the Meet link 15 minutes b
   t.setNow(start - 20 * 60000);
   let r = await t.call('POST', '/v1/tick', { token: 'tick-secret' });
   assert.equal(r.body.meetLinks, 0, 'too early');
+  t.google.setMeetPending(false);
   t.setNow(start - 15 * 60000);
   r = await t.call('POST', '/v1/tick', { token: 'tick-secret' });
   assert.equal(r.body.meetLinks, 1);
@@ -116,6 +117,7 @@ test('a call that started while ticks were stopped still gets its Meet link', as
   const slot = await firstSlot(t);
   await t.call('POST', '/v1/book', { body: { name: 'Late', email: 'late@example.com', slot, company: '', elapsed: 5000 } });
   t.setNow(Date.parse(slot) + 5 * 60000);
+  t.google.setMeetPending(false);
   const r = await t.call('POST', '/v1/tick', { token: 'tick-secret' });
   assert.equal(r.body.meetLinks, 1);
   // Negative control: after the call has ended, nothing is added.
@@ -176,16 +178,16 @@ test('addMeetLinks skips existing links, bounds concurrency at 5, isolates error
   const delayMs = 40;
   let inFlight = 0;
   let maxInFlight = 0;
-  let addMeetCalls = 0;
-  const origAddMeet = t.google.addMeet;
-  t.google.addMeet = async (id, reqId) => {
-    addMeetCalls++;
+  let finishMeetCalls = 0;
+  const origFinishMeet = t.google.finishMeet;
+  t.google.finishMeet = async (id, reqId) => {
+    finishMeetCalls++;
     inFlight++;
     maxInFlight = Math.max(maxInFlight, inFlight);
     try {
       await new Promise((r) => setTimeout(r, delayMs));
       if (id === 'evt-meet-3') throw new Error('meet api error');
-      return await origAddMeet(id, reqId);
+      return await origFinishMeet(id, reqId);
     } finally {
       inFlight--;
     }
@@ -196,7 +198,7 @@ test('addMeetLinks skips existing links, bounds concurrency at 5, isolates error
   const elapsed = performance.now() - started;
 
   assert.equal(tick.status, 200);
-  assert.equal(addMeetCalls, 8, 'booking that already has a Meet link is skipped');
+  assert.equal(finishMeetCalls, 8, 'booking that already has a Meet link is skipped');
   assert.equal(tick.body.meetLinks, 7);
   assert.equal(tick.body.errors, 1);
   assert.equal(maxInFlight, 5, 'concurrency capped at 5 workers');
@@ -235,11 +237,11 @@ test('tick runs cleanup concurrently with sync->addMeetLinks, keeps sync before 
     }
   };
 
-  const origAddMeet = t.google.addMeet;
-  t.google.addMeet = async (id, reqId) => {
+  const origFinishMeet = t.google.finishMeet;
+  t.google.finishMeet = async (id, reqId) => {
     addMeetStartedAt = Math.min(addMeetStartedAt, performance.now());
     await new Promise((r) => setTimeout(r, delayMs));
-    return origAddMeet(id, reqId);
+    return origFinishMeet(id, reqId);
   };
 
   const origCommand = t.redis.command;
@@ -277,5 +279,50 @@ test('tick runs cleanup concurrently with sync->addMeetLinks, keeps sync before 
   assert.equal(maxDeletesInOnePipeline, 4);
   // Sequential would be ~150ms (50ms sync + 50ms addMeet + 50ms cleanup); parallel is ~100ms.
   assert.ok(elapsed < delayMs * 2.8, `expected parallel tick latency < ${delayMs * 2.8}ms, got ${elapsed.toFixed(1)}ms`);
+  await t.close();
+});
+
+test('a link Google finishes a moment later is saved while the guest waits', async () => {
+  const t = await boot();
+  t.google.setMeetPending(true);
+  let asked = 0;
+  const orig = t.google.finishMeet;
+  t.google.finishMeet = async (id) => { if (++asked === 2) t.google.setMeetPending(false); return orig(id); };
+  const slot = await firstSlot(t);
+  const r = await t.call('POST', '/v1/book', { body: { name: 'Mia', email: 'mia@example.com', slot, company: '', elapsed: 5000 } });
+  assert.equal(r.status, 200);
+  assert.equal(asked, 2);
+  t.setNow(Date.parse(slot) - 10 * 60000);
+  assert.equal((await t.call('POST', '/v1/tick', { token: 'tick-secret' })).body.meetLinks, 0, 'nothing left to do');
+  await t.close();
+});
+
+test('a link that is still missing is never written down as done, and a calendar error does not lose the booking', async () => {
+  const t = await boot();
+  t.google.setMeetPending(true);
+  const slot = await firstSlot(t);
+  const orig = t.google.finishMeet;
+  t.google.finishMeet = async () => { throw new Error('calendar is away'); };
+  const r = await t.call('POST', '/v1/book', { body: { name: 'Noa', email: 'noa@example.com', slot, company: '', elapsed: 5000 } });
+  assert.equal(r.status, 200, 'the booking stands');
+  t.google.finishMeet = orig;
+  t.setNow(Date.parse(slot) - 15 * 60000);
+  for (let i = 0; i < 2; i++) assert.equal((await t.call('POST', '/v1/tick', { token: 'tick-secret' })).body.meetLinks, 0, 'still pending, not counted');
+  t.google.setMeetPending(false);
+  assert.equal((await t.call('POST', '/v1/tick', { token: 'tick-secret' })).body.meetLinks, 1, 'the next tick gets it');
+  await t.close();
+});
+
+test('a calendar that hangs keeps the guest waiting three seconds at most', async () => {
+  const t = await boot();
+  t.google.setMeetPending(true);
+  let letGo;
+  t.google.finishMeet = () => new Promise((r) => { letGo = () => r(''); });
+  const slot = await firstSlot(t);
+  const from = performance.now();
+  const r = await t.call('POST', '/v1/book', { body: { name: 'Oli', email: 'oli@example.com', slot, company: '', elapsed: 5000 } });
+  assert.equal(r.status, 200);
+  assert.ok(performance.now() - from < 4500);
+  letGo();
   await t.close();
 });

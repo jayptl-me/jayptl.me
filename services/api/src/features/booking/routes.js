@@ -45,6 +45,8 @@ function parseDay(text, suffix) {
 const SYNC_EVERY_MS = 10 * 60000;
 const BUSY_TTL_MS = 60 * 1000;
 const JOB_CONCURRENCY = 5;
+const MEET_TRIES = 2;
+const MEET_WAIT_MS = 3000;
 
 async function runConcurrent(items, limit, fn) {
   if (!items.length) return;
@@ -162,8 +164,7 @@ function createBooking(ctx) {
   /**
    * The link is made with the booking. This is the backup for a booking
    * Google had not finished: calls starting within the lead time get
-   * their Meet link, once. A call
-   * already under way still gets it, so ticks that stopped for a while
+   * their Meet link, once. A call already under way still gets it, so ticks that stopped for a while
    * make the link late, never lost.
    */
   async function addMeetLinks(t, result) {
@@ -173,7 +174,8 @@ function createBooking(ctx) {
     const pending = soon.filter((b) => !b.meet);
     await runConcurrent(pending, JOB_CONCURRENCY, async (b) => {
       try {
-        const link = await google.addMeet(b.eventId, 'jayptl-' + b.id);
+        const link = await google.finishMeet(b.eventId);
+        if (!link) return; // still being made: the next tick asks again
         await store.setMeet(b, link);
         result.meetLinks++;
       } catch (e) {
@@ -181,6 +183,27 @@ function createBooking(ctx) {
         result.errors++;
       }
     });
+  }
+
+  /**
+   * Google mostly has the link at once. When it does not, ask twice more
+   * while the guest waits. The booking stands either way, so nothing in
+   * here may fail it; the tick is the last resort.
+   */
+  async function waitForMeet(id, eventId, end) {
+    for (let i = 0; i < MEET_TRIES; i++) {
+      await new Promise((r) => setTimeout(r, config.booking.meetRetryMs));
+      try {
+        const link = await google.finishMeet(eventId);
+        if (link) {
+          await store.setMeet({ id, end }, link);
+          return;
+        }
+      } catch (e) {
+        log('meet link not ready', id, e.message);
+        return;
+      }
+    }
   }
 
   /** Guest data is deleted keepDays after the call. */
@@ -266,6 +289,13 @@ function createBooking(ctx) {
             // know about: it could not be cancelled or cleaned up later.
             await google.deleteEvent(event.id).catch((err) => log('orphan event cleanup failed', err.message));
             throw e;
+          }
+          if (!event.meet) {
+            let timer;
+            // The guest waits at most this long; the work goes on behind the answer.
+            const enough = new Promise((r) => { timer = setTimeout(r, MEET_WAIT_MS); });
+            await Promise.race([waitForMeet(id, event.id, slotMs + len), enough]);
+            clearTimeout(timer);
           }
           return {
             start: new Date(slotMs).toISOString(),

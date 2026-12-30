@@ -9,6 +9,7 @@
  * the guest for every change because sendUpdates=all.
  */
 
+const crypto = require('node:crypto');
 const { fetchWithTimeout } = require('../core/fetch');
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -94,7 +95,7 @@ function createGoogle(config, { fetch = globalThis.fetch, now = () => Date.now()
     },
 
     /**
-     * Create the call without a Meet link; Google invites the guest. The
+     * Create the call with its Meet link; Google invites the guest. The
      * cancel link goes in the invite too, so closing the confirmation
      * screen never strands a guest without a way to cancel.
      */
@@ -102,7 +103,7 @@ function createGoogle(config, { fetch = globalThis.fetch, now = () => Date.now()
       const description = [
         `15 minute call booked on jayptl.me by ${name}.`,
         note ? `\nNote from ${name}:\n${note}` : '',
-        '\nThe Google Meet link is in this invite.',
+        '\nJoin with the Google Meet link in this calendar event.',
         cancelUrl ? `\nPlans changed? Cancel here: ${cancelUrl}` : ''
       ].join('\n');
       const data = await call('POST', `/calendars/${cal}/events?conferenceDataVersion=1&sendUpdates=all`, {
@@ -118,20 +119,31 @@ function createGoogle(config, { fetch = globalThis.fetch, now = () => Date.now()
           createRequest: { requestId, conferenceSolutionKey: { type: 'hangoutsMeet' } }
         }
       });
-      // Empty while Google is still making the link; the tick asks again.
+      // Empty while Google is still making the link; finishMeet asks again.
       return { ...data, meet: meetLink(data) };
     },
 
-    /** Attach a Meet link; Google emails the guest the updated invite. */
-    async addMeet(eventId, requestId) {
-      const data = await call('PATCH',
-        `/calendars/${cal}/events/${encodeURIComponent(eventId)}?conferenceDataVersion=1&sendUpdates=all`, {
-          location: '',
+    /**
+     * The link for an event that was created before Google had one, or ''
+     * while there still is none. Safe to call again and again: a link in the
+     * making is left alone, a failed one is asked for anew with its own id
+     * (Google ignores an id it has seen), and the guest gets one mail, when
+     * the link exists.
+     */
+    async finishMeet(eventId) {
+      const path = `/calendars/${cal}/events/${encodeURIComponent(eventId)}`;
+      let event = await call('GET', path);
+      const asked = event && event.conferenceData && event.conferenceData.createRequest;
+      if (!meetLink(event) && !(asked && asked.status && asked.status.statusCode === 'pending')) {
+        event = await call('PATCH', `${path}?conferenceDataVersion=1&sendUpdates=none`, {
           conferenceData: {
-            createRequest: { requestId, conferenceSolutionKey: { type: 'hangoutsMeet' } }
+            createRequest: { requestId: 'jayptl-' + crypto.randomUUID(), conferenceSolutionKey: { type: 'hangoutsMeet' } }
           }
         });
-      return meetLink(data);
+      }
+      const link = meetLink(event);
+      if (link) await call('PATCH', `${path}?sendUpdates=all`, { location: link });
+      return link;
     },
 
     /**

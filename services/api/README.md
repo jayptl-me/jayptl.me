@@ -77,12 +77,14 @@ still counts as down.
 
 1. At booking, the event is created **with** its Meet link and the guest
    invited (`sendUpdates=all`). Google emails the invite.
-2. The Meet link is made with the invite. Backup for a link Google had not
-   finished: each tick looks for calls starting within 15 minutes without one,
-   adds a Meet conference, and Google emails the guest the updated invite.
-3. With a tick every minute the link arrives 14 to 15 minutes ahead. If
-   ticks stop, it is added on the next one, even after the call started:
-   late, never lost (unless the call has already ended).
+2. Sometimes Google needs a moment for the link. Then the API asks twice more
+   while the guest waits (`MEET_RETRY_MS` apart). When the link is there,
+   Google emails the guest the updated invite, once.
+3. Last resort: each tick looks for calls starting within 15 minutes that
+   still have no link, and keeps asking until there is one. A link in the
+   making is left alone; a failed one is asked for again with a new id,
+   because Google ignores an id it has seen. If ticks stop, the link comes
+   with the next one, even after the call started.
 
 ## Privacy and abuse
 

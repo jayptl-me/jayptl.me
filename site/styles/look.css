@@ -93,3 +93,6 @@ main>section{margin-bottom:clamp(64px,calc(var(--vh,1vh)*9),104px)}main>section>
 
 /* white words over a white cloud stay readable */
 .case .head figcaption{color:#fff;text-shadow:0 0 3px rgba(16,42,92,.75),0 1px 12px rgba(16,42,92,.7)}
+
+/* small phones: all five words of the menu fit beside each other */
+@media(max-width:389px){#main{left:6px;right:6px;gap:3px}#main a{padding:0 6px}#main .me{padding:0 9px}}

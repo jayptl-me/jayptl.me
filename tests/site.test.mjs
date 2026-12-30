@@ -160,3 +160,8 @@ test('a page fetches only the sounds it plays, and a failed one is tried again',
   try { const S = sound(async () => ({ lake: 'lake', cloud: 'cloud', press: 'press' }), ['cloud', 'press']); await S.start(); assert.deepEqual(S.state.loaded, ['cloud']); S.hit('press'); S.mix({ lake: 1 }); broken = false; await S.start(); await S.start(); assert.deepEqual(S.state.loaded, ['cloud', 'press']); assert.deepEqual(asked, ['cloud', 'press', 'press']); }
   finally { [globalThis.AudioContext, globalThis.fetch] = old; }
 });
+
+test('without scripts nothing covers the home page, and the menu fits a 320 px phone', () => {
+  assert.match(fs.readFileSync(DIST + 'index.html', 'utf8'), /<noscript><style>#pre,/);
+  for (const f of ['look.css', 'home.css']) assert.match(fs.readFileSync(ROOT + 'site/styles/' + f, 'utf8'), /@media\(max-width:389px\)\{#main\{left:6px;right:6px;gap:3px\}/, f);
+});

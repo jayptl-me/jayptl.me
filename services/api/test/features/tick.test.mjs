@@ -2,7 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { boot, firstSlot, MON_0830_IST } from '../helpers/boot.mjs';
+import { fakeRedis, respServer } from '../fakes/index.mjs';
 
 const require = createRequire(import.meta.url);
 const { createStore } = require('../../src/core/store.js');
@@ -339,4 +342,63 @@ test('a booking cancelled while its link is being fetched stays gone', async () 
   await new Promise((r2) => setTimeout(r2, 20));
   assert.deepEqual(savedLinks(t), []);
   await t.close();
+});
+
+test('a call deleted from the calendar is let go: no more looks, no guest data', async () => {
+  const t = await boot({ env: { MEET_RETRY_MS: '1' } });
+  await seedBooking(t, { id: 'dead', start: MON_0830_IST + 5 * DAY });
+  let looks = 0;
+  t.google.finishMeet = async () => { looks++; return null; };
+  t.app.start();
+  await until(() => savedLinks(t).length === 0);
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(looks, 1);
+  await t.close();
+});
+
+test('a booking made during a slow look does not start a second one beside it', async () => {
+  const t = await boot({ env: { MEET_RETRY_MS: '1' } });
+  t.google.setMeetPending(true);
+  let open = 0;
+  let most = 0;
+  let looks = 0;
+  t.google.finishMeet = async () => {
+    looks++;
+    most = Math.max(most, ++open);
+    await new Promise((r) => setTimeout(r, 80));
+    open--;
+    return 'https://meet.google.com/abc-defg-hij';
+  };
+  const { slots } = (await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29')).body;
+  const book = (name, slot) => t.call('POST', '/v1/book', { body: { name, email: name + '@example.com', slot, company: '', elapsed: 5000 } });
+  assert.equal((await book('ada', slots[0])).status, 200);
+  await until(() => looks === 1);
+  assert.equal((await book('bo', slots[4])).status, 200);
+  await until(() => savedLinks(t).filter(Boolean).length === 2);
+  assert.equal(most, 1);
+  assert.equal(looks, 2, 'and the first call is not looked at again');
+  await t.close();
+});
+
+test('the real server looks for open links when it starts', async () => {
+  const fake = fakeRedis();
+  const asked = [];
+  const run = fake.run;
+  fake.run = (args) => { asked.push(args.map(String).join(' ')); return run(args); };
+  const wire = respServer(fake);
+  const port = await wire.listen();
+  const child = spawn(process.execPath, [fileURLToPath(new URL('../../src/core/server.js', import.meta.url))], {
+    stdio: 'ignore',
+    env: {
+      PATH: process.env.PATH, PORT: '0', REDIS_URL: 'redis://127.0.0.1:' + port, TOKEN_SECRET: 'x', MEET_RETRY_MS: '1',
+      GOOGLE_CLIENT_ID: 'x', GOOGLE_CLIENT_SECRET: 'x', GOOGLE_REFRESH_TOKEN: 'x'
+    }
+  });
+  try {
+    for (let i = 0; i < 500 && !asked.some((c) => c.startsWith('ZRANGEBYSCORE bk:start')); i++) await new Promise((r) => setTimeout(r, 20));
+    assert.ok(asked.some((c) => c.startsWith('ZRANGEBYSCORE bk:start')), 'asked the store for bookings');
+  } finally {
+    child.kill();
+    await wire.close();
+  }
 });

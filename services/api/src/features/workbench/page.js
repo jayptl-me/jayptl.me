@@ -31,18 +31,18 @@ const WORKBENCH_JS = `'use strict';
   const button = (label, act, cls) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (cls) b.className = cls; b.addEventListener('click', act); return b; };
   const decide = async (i, decision, extra, done) => {
     if (busy) return; busy = true; document.body.classList.add('busy');
-    try { const n = await talk('/v1/workbench/decide', { id: i.id, print: i.print, decision, ...extra }); items = items.map((x) => (x.id === n.id ? n : x)); draw(); say(done); }
+    try { const n = await talk('/v1/workbench/decide', { id: i.id, print: i.print, decision, ...extra }); items = n.state === 'deleted' ? items.filter((x) => x.id !== n.id) : items.map((x) => (x.id === n.id ? n : x)); draw(); say(done); }
     catch (e) { say(e.message); if (/Read it again/.test(e.message)) await load(e.message); }
     finally { busy = false; document.body.classList.remove('busy'); }
   };
   const card = (i) => {
     const c = $('#card').content.cloneNode(true).firstElementChild, act = $('.do', c), form = $('form', c), left = $('.left', c);
-    $('.kind', c).textContent = KIND[i.kind] + ', from ' + i.from + ', ' + when(i.at) + (i.edited ? ', changed by you' : '');
+    $('.kind', c).textContent = KIND[i.kind] + ', name claimed by the agent: ' + i.from + ', ' + when(i.at) + (i.edited ? ', changed by you' : '');
     $('h2', c).textContent = i.title; $('h2', c).hidden = !i.title; $('.sum', c).textContent = i.summary; $('.sum', c).hidden = !i.summary;
     $('.why', c).textContent = i.why ? 'Why now: ' + i.why : ''; $('.why', c).hidden = !i.why; $('.text', c).textContent = i.body;
     $('.more', c).textContent = i.state === 'failed' ? 'It could not be sent. Take it back, then approve it again.' : i.state === 'sending' ? 'On its way.' : i.note ? 'You said: ' + i.note : i.link ? i.link : ''; $('.more', c).hidden = !$('.more', c).textContent;
     if (i.state === 'waiting') {
-      const main = () => [button(i.kind === 'article' ? 'Approve this article' : 'Approve this post', () => decide(i, 'approve', {}, 'Approved. It goes out with the next round.'), 'yes'), button('Change it', edit), button('Not this', () => decide(i, 'decline', {}, 'Put away. You can take it back.'))];
+      const main = () => [button(i.kind === 'article' ? 'Approve this article' : 'Approve this post', () => decide(i, 'approve', {}, 'Approved. It goes out with the next round.'), 'yes'), button('Change it', edit), button('Not this', () => decide(i, 'decline', {}, 'Put away. You can take it back.')), button('Delete', () => decide(i, 'delete', {}, 'Deleted.'))];
       const edit = () => { form.hidden = false; $('.text', c).hidden = true; for (const n of ['title', 'summary', 'body']) form.elements[n].value = i[n]; for (const n of ['title', 'summary']) form.elements[n].parentElement.hidden = i.kind !== 'article'; count(); act.replaceChildren(button('Save my version', () => decide(i, 'edit', { edit: { title: form.elements.title.value, summary: form.elements.summary.value, body: form.elements.body.value } }, 'Saved. Read it once more, then approve.'), 'yes'), button('Leave it', () => { form.hidden = true; $('.text', c).hidden = false; act.replaceChildren(...main()); })); form.elements.body.focus(); };
       const count = () => { const n = MAX[i.kind] - [...form.elements.body.value.trim()].length; left.textContent = n < 0 ? -n + ' letters too many' : n + ' letters left'; };
       form.addEventListener('input', count); form.addEventListener('submit', (e) => e.preventDefault()); act.append(...main());

@@ -22,14 +22,17 @@ const { WORKBENCH_HTML, WORKBENCH_JS, WORKBENCH_CSS } = require('./page');
 const MAX_BODY = 64 * 1024;
 const MAX_ITEMS = 300;
 const KEEP_DECIDED_MS = 60 * 86400000;
+// A month: a holiday must not cost a draft, and nothing blocks the bench for ever.
+const KEEP_WAITING_MS = 30 * 86400000;
 const LIMITS = { article: 40000, x: 280, linkedin: 3000 };
 const STATES = { approve: 'approved', decline: 'declined' };
 
 const text = (v, max) => {
   if (typeof v !== 'string') return '';
-  // Invisible direction marks and control characters can make a text look
-  // different from what is sent. Newline and tab stay.
-  return v.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').trim().slice(0, max);
+  // Remove direction/format controls, invisible fillers and variation selectors.
+  // Two of them carry meaning and stay where they do: the joiners after Indic letters and emoji,
+  // and U+FE0F after an emoji (without it a red heart turns into a black one).
+  return v.replace(/\r\n?/g, '\n').replace(/(?![\u200c\u200d])[\p{Cf}\u0000-\u0008\u000b-\u001f\u007f-\u009f\u034f\u115f\u1160\u180b-\u180d\u2800\u3164\ufe00-\ufe0e\uffa0\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]|(?<!\p{Emoji})\ufe0f/gu, '').replace(/(?<![^\u0000-\u007f\u200c\u200d])[\u200c\u200d]/gu, '').trim().slice(0, max);
 };
 const fingerprint = (i) => crypto.createHash('sha256').update(JSON.stringify([i.kind, i.title, i.summary, i.body])).digest('hex');
 const seen = (i) => ({ ...i, print: fingerprint(i) });
@@ -67,11 +70,19 @@ function createWorkbench(ctx) {
     const item = JSON.parse(raw);
     if (typeof print !== 'string' || print !== fingerprint(item)) throw new HttpError(409, 'changed', 'The text changed since you read it. Read it again');
     const next = make(item);
+    if (next === null) {
+      if (!await store.benchDelete(id, raw)) throw new HttpError(409, 'changed', 'Somebody was faster. Read it again');
+      return { id, state: 'deleted' };
+    }
     if (!await store.benchSwap(id, raw, next)) throw new HttpError(409, 'changed', 'Somebody was faster. Read it again');
     return next;
   }
 
   const page = (type, body) => ({ type, body, guard: (req) => mine(req) });
+  const tidy = async () => {
+    const gone = Number(await store.benchTidy(now(), KEEP_WAITING_MS, KEEP_DECIDED_MS));
+    if (gone) await store.benchNote({ at: now(), what: gone + ' old ' + (gone === 1 ? 'item' : 'items') + ' cleared away', by: 'the clock' });
+  };
 
   return {
     pages: {
@@ -86,7 +97,7 @@ function createWorkbench(ctx) {
         if (!allow('draft', 'all', 60, 3600000)) throw new HttpError(429, 'rate_limited', 'Enough drafts for this hour');
         const body = await readJson(req, MAX_BODY);
         const item = { id: crypto.randomUUID(), state: 'waiting', at: now(), ...checked(body), from: text(body.from, 60) || 'an agent', why: text(body.why, 400) };
-        for (const old of await store.benchAll()) if (old.state !== 'waiting' && old.state !== 'approved' && now() - old.at > KEEP_DECIDED_MS) await store.benchRemove(old.id);
+        await tidy();
         if (!await store.benchAdd(item, MAX_ITEMS)) throw new HttpError(507, 'full', 'The workbench is full');
         await store.benchNote({ at: now(), what: 'handed in', id: item.id, by: item.from });
         return { id: item.id, state: item.state };
@@ -94,12 +105,14 @@ function createWorkbench(ctx) {
 
       'GET /v1/workbench': async (req) => {
         await mine(req);
+        await tidy();
         const [items, log] = await Promise.all([store.benchAll(), store.benchLog()]);
         return { items: items.sort((a, b) => b.at - a.at).map(seen), log };
       },
 
       'POST /v1/workbench/decide': async (req) => {
         const by = await mine(req);
+        await tidy();
         const { id, print, decision, note, edit } = await readJson(req, MAX_BODY);
         if (decision === 'edit') {
           const item = await change(id, print, (i) => {
@@ -109,15 +122,23 @@ function createWorkbench(ctx) {
           await store.benchNote({ at: now(), what: 'edited', id, by });
           return seen(item);
         }
+        if (decision === 'delete') {
+          const item = await change(id, print, (i) => {
+            if (i.state !== 'waiting') throw new HttpError(409, 'decided', 'Only a waiting item can be deleted');
+            return null;
+          });
+          await store.benchNote({ at: now(), what: 'deleted', id, by });
+          return item;
+        }
         if (decision === 'undo') {
           const item = await change(id, print, (i) => {
             if (i.state === 'sent' || i.state === 'sending') throw new HttpError(409, 'gone', 'This is already out');
-            return { ...i, state: 'waiting', decided: undefined, note: undefined };
+            return { ...i, state: 'waiting', at: now(), decided: undefined, note: undefined };
           });
           await store.benchNote({ at: now(), what: 'taken back', id, by });
           return seen(item);
         }
-        if (!Object.hasOwn(STATES, decision)) throw new HttpError(400, 'bad_decision', 'approve, decline, edit or undo');
+        if (!Object.hasOwn(STATES, decision)) throw new HttpError(400, 'bad_decision', 'approve, decline, edit, undo or delete');
         const item = await change(id, print, (i) => {
           if (i.state !== 'waiting') throw new HttpError(409, 'decided', 'This one is already decided');
           return { ...i, state: STATES[decision], decided: now(), note: text(note, 400) || undefined };
@@ -129,6 +150,7 @@ function createWorkbench(ctx) {
       'GET /v1/workbench/approved': async (req) => {
         need('workbench', 'Workbench');
         secret(req, config.publishSecret);
+        await tidy();
         return { items: (await store.benchAll()).filter((i) => i.state === 'approved').map(seen) };
       },
 

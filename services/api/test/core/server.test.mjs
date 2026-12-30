@@ -24,6 +24,38 @@ test('negative control: importing server.js does not bind a port or attach proce
   assert.equal(process.listenerCount('uncaughtException'), beforeExc);
 });
 
+test('remote storage requires TLS, with a loopback exception for development and tests', () => {
+  const { createServer } = require('../../src/core/server.js');
+  const boot = (url) => createServer({
+    env: { PORT: '0', REDIS_URL: url }, log: () => {},
+    createRedis: () => ({ quit: async () => {} }), createStore: () => ({})
+  });
+  assert.throws(() => boot('redis://redis.example.com:6379'), /REDIS_URL.*rediss:\/\//);
+  assert.throws(() => boot('REDIS://redis.example.com:6379'), /rediss:\/\//);
+  assert.throws(() => boot('rediss://me:hunter2-secret@bad host'), (e) => /not a valid address/.test(e.message) && !require('node:util').inspect(e).includes('hunter2'));
+  for (const url of ['rediss://redis.example.com:6379', 'redis://127.0.0.1:6379', 'redis://localhost:6379', 'redis://[::1]:6379']) {
+    assert.doesNotThrow(() => boot(url), url);
+  }
+});
+
+test('startup refuses equal secrets and names only the settings, never their value', () => {
+  const { createServer } = require('../../src/core/server.js');
+  const names = ['TICK_SECRET', 'ADMIN_SECRET', 'TOKEN_SECRET', 'HIT_SECRET', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REFRESH_TOKEN', 'STEAM_API_KEY', 'DRAFT_SECRET', 'PUBLISH_SECRET'];
+  const value = 'zQ9v-duplicate-test-value-42';
+  let clients = 0;
+  for (const other of names.slice(1)) {
+    assert.throws(() => createServer({
+      env: { PORT: '0', REDIS_URL: 'rediss://redis.example.com', TICK_SECRET: value, [other]: value },
+      log: () => {}, createRedis: () => { clients++; return { quit: async () => {} }; }, createStore: () => ({})
+    }), (error) => {
+      assert.ok(error.message.includes('TICK_SECRET') && error.message.includes(other));
+      assert.ok(!error.message.includes(value) && !error.message.includes(value.slice(0, 12)));
+      return true;
+    }, other);
+  }
+  assert.equal(clients, 0, 'a duplicate is refused before opening the store');
+});
+
 test('unavailable Proxy returns undefined for then and rejects method calls with status 503', async () => {
   const { unavailable } = require('../../src/core/server.js');
 

@@ -47,6 +47,22 @@ const CHECKS = {
     assert.equal(await store.benchSwap('swap', seen, { id: 'swap', text: 'late' }), false);
     assert.equal(await store.benchSwap('missing', '', { id: 'missing' }), false, 'nothing appears from nowhere');
     assert.equal(await store.benchRaw('missing'), null);
+  },
+  async 'the owner deletes only the exact text that was read'(store) {
+    await store.benchAdd({ id: 'gone', state: 'waiting', at: 0 }, 9);
+    const raw = await store.benchRaw('gone');
+    assert.equal(await store.benchDelete('gone', raw + ' '), false);
+    assert.ok(await store.benchRaw('gone'));
+    assert.equal(await store.benchDelete('gone', raw), true);
+    assert.equal(await store.benchDelete('gone', raw), false);
+    assert.equal(await store.benchRaw('gone'), null);
+  },
+  async 'waiting work expires without touching approved work'(store) {
+    await store.benchAdd({ id: 'old', state: 'waiting', at: 0 }, 2);
+    await store.benchAdd({ id: 'keep', state: 'approved', at: 0 }, 2);
+    assert.equal(await store.benchTidy(7 * 86400000, 7 * 86400000, 60 * 86400000), 1);
+    assert.equal(await store.benchRaw('old'), null);
+    assert.ok(await store.benchRaw('keep'));
   }
 };
 

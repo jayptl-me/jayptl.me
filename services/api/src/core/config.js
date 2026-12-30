@@ -90,6 +90,31 @@ function loadConfig(env = process.env) {
   return config;
 }
 
+/** Remote stores always use TLS; loopback is allowed for development and tests. */
+function checkRedisUrl(value) {
+  if (!value) return;
+  // Said without the address: Node's own error for a bad one prints it whole, password included.
+  if (!URL.canParse(value)) throw new Error('REDIS_URL is not a valid address');
+  const { protocol, hostname } = new URL(value);
+  if (protocol !== 'rediss:' && !['127.0.0.1', 'localhost', '[::1]'].includes(hostname)) throw new Error('REDIS_URL must use rediss://; plain redis:// is only for loopback in development and tests');
+}
+
+/** A value that opens one door must never also open another. */
+function checkSecrets(config) {
+  const named = [
+    ['TICK_SECRET', config.tickSecret], ['ADMIN_SECRET', config.adminSecret],
+    ['TOKEN_SECRET', config.tokenSecret], ['HIT_SECRET', config.hitSecret],
+    ['GOOGLE_CLIENT_SECRET', config.google.clientSecret], ['GOOGLE_REFRESH_TOKEN', config.google.refreshToken],
+    ['STEAM_API_KEY', config.steam.apiKey], ['DRAFT_SECRET', config.draftSecret], ['PUBLISH_SECRET', config.publishSecret]
+  ];
+  const used = new Map();
+  for (const [name, value] of named) {
+    if (!value) continue;
+    if (used.has(value)) throw new Error(`${used.get(value)} and ${name} must not be the same`);
+    used.set(value, name);
+  }
+}
+
 /** Which features can run with the current settings. */
 function features(config) {
   return {
@@ -107,4 +132,4 @@ function features(config) {
   };
 }
 
-module.exports = { loadConfig, features };
+module.exports = { loadConfig, features, checkRedisUrl, checkSecrets };

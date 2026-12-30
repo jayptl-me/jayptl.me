@@ -390,8 +390,8 @@ test('the real server looks for open links when it starts', async () => {
   const child = spawn(process.execPath, [fileURLToPath(new URL('../../src/core/server.js', import.meta.url))], {
     stdio: 'ignore',
     env: {
-      PATH: process.env.PATH, PORT: '0', REDIS_URL: 'redis://127.0.0.1:' + port, TOKEN_SECRET: 'x', MEET_RETRY_MS: '1',
-      GOOGLE_CLIENT_ID: 'x', GOOGLE_CLIENT_SECRET: 'x', GOOGLE_REFRESH_TOKEN: 'x'
+      PATH: process.env.PATH, PORT: '0', REDIS_URL: 'redis://127.0.0.1:' + port, TOKEN_SECRET: 'token-x', MEET_RETRY_MS: '1',
+      GOOGLE_CLIENT_ID: 'x', GOOGLE_CLIENT_SECRET: 'client-secret-x', GOOGLE_REFRESH_TOKEN: 'refresh-x'
     }
   });
   try {

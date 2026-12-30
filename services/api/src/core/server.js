@@ -7,7 +7,7 @@
  */
 
 const http = require('node:http');
-const { loadConfig, features } = require('./config');
+const { loadConfig, features, checkRedisUrl, checkSecrets } = require('./config');
 const { createRedis } = require('../clients/redis');
 const { createGoogle } = require('../clients/google');
 const { createSteam } = require('../clients/steam');
@@ -38,6 +38,8 @@ function createServer({
   shutdownTimeoutMs = 5000
 } = {}) {
   const config = loadConfig(env);
+  checkRedisUrl(config.redisUrl);
+  checkSecrets(config);
   const on = features(config);
   const redis = on.redis ? createRedisImpl(config.redisUrl, { log: logFn }) : null;
 

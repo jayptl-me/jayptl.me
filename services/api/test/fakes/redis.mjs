@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const { encode, Parser, RedisError } = require('../../src/clients/redis.js');
 const { SITE_HIT_LUA } = require('../../src/features/views/store.js');
 const { SET_MEET_LUA } = require('../../src/features/booking/store.js');
-const { ADD_LUA, SWAP_LUA } = require('../../src/features/workbench/store.js');
+const { ADD_LUA, SWAP_LUA, DELETE_LUA, TIDY_LUA } = require('../../src/features/workbench/store.js');
 
 export function fakeRedis() {
   const kv = new Map();     // string values
@@ -142,15 +142,27 @@ export function fakeRedis() {
           h.set('meet', argv[0]);
           return 1;
         }
-        if (a[0] === ADD_LUA || a[0] === SWAP_LUA) {
+        if (a[0] === TIDY_LUA) {
+          const [at, waiting, decided] = argv.map(Number), h = hashes.get(keys[0]) || new Map();
+          let gone = 0;
+          for (const [id, raw] of h) {
+            const item = JSON.parse(raw), age = at - item.at;
+            if ((item.state === 'waiting' && age >= waiting) || (item.state !== 'waiting' && item.state !== 'approved' && age > decided)) { h.delete(id); gone++; }
+          }
+          return gone;
+        }
+        if (a[0] === ADD_LUA || a[0] === SWAP_LUA || a[0] === DELETE_LUA) {
           const h = hashes.get(keys[0]) || new Map();
           const [field, x, y] = argv;
           if (a[0] === ADD_LUA) {
             if (h.size >= Number(y) || h.has(field)) return 0;
             h.set(field, x);
-          } else {
+          } else if (a[0] === SWAP_LUA) {
             if (h.get(field) !== x) return 0;
             h.set(field, y);
+          } else {
+            if (h.get(field) !== x) return 0;
+            h.delete(field);
           }
           hashes.set(keys[0], h);
           return 1;

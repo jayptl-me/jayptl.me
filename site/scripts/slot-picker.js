@@ -151,9 +151,10 @@
             });
             daysEl.textContent = '';
             var first = null;
-            var start = new Date();
+            // Noon, one calendar day at a time: a day is not always 24 hours long.
+            var today = new Date();
             for (var i = 0; i < DAYS; i++) {
-                var d = new Date(start.getTime() + i * 86400000);
+                var d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i, 12);
                 var key = dayKey(d, zone);
                 var count = (byDay[key] || []).length;
                 var id = 'slotDay' + i;
@@ -243,7 +244,11 @@
             submitting = true;
             var btn = form.querySelector('button[type="submit"]');
             say('');
-            var request = window.SiteApi.post('/v1/book', payload);
+            // An answer without a time or a cancel link is no receipt: say so honestly and keep the form.
+            var request = window.SiteApi.post('/v1/book', payload).then(function (res) {
+                if (!res || !res.cancelToken || isNaN(Date.parse(res.start))) throw new Error('unclear answer');
+                return res;
+            });
             // The pill runs the ink loop, then the check or the cross.
             if (window.PillPress) window.PillPress.busy(btn, request, { loading: 'Booking your call' }).catch(function () {});
             request.then(function (res) {

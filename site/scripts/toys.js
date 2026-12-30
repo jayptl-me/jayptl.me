@@ -358,7 +358,7 @@
         }
 
         function advance() {
-            if (!visible) return;
+            if (!visible || document.hidden) return; // another tab in front: the game waits
             if (queued.length) dir = queued.shift();
             var head = { x: body[0].x + dir.x, y: body[0].y + dir.y };
             if (head.x < 0 || head.y < 0 || head.x >= COLS || head.y >= ROWS ||

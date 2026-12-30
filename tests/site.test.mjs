@@ -139,3 +139,24 @@ test("figures and roles stay what Jay confirmed: Ai-Vestor 93 %, Aviz led and no
   for (const [f, h] of files) { const t = h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '); assert.doesNotMatch(t, /90 ?% (prediction )?accura/i, f); assert.doesNotMatch(t, /sole full-stack/i, f); }
   assert.match(html.get('projects/aviz-health/index.html'), /Lead full-stack engineer/); assert.equal((html.get('projects/aviz-health/index.html').match(/play\.google\.com\/store\/apps/g) || []).length, 3);
 });
+
+test('the lock file fits package.json, or the host refuses to build', () => {
+  const p = JSON.parse(fs.readFileSync(ROOT + 'package.json', 'utf8')), lock = fs.readFileSync(ROOT + 'bun.lock', 'utf8'), own = lock.slice(lock.indexOf('"workspaces"'), lock.indexOf('"packages"'));
+  const named = k => { const m = own.match(new RegExp('"' + k + '": \\{([^}]*)\\}')); return m ? Object.fromEntries([...m[1].matchAll(/"([^"]+)": "([^"]+)"/g)].map(x => [x[1], x[2]])) : {}; };
+  for (const k of ['dependencies', 'devDependencies']) assert.deepEqual(named(k), p[k] || {}, k);
+});
+
+test('the day list never skips a day when the clocks change', () => {
+  const src = fs.readFileSync(ROOT + 'site/scripts/slot-picker.js', 'utf8'); assert.doesNotMatch(src, /i \* 86400000/);
+  const line = src.match(/var d = (new Date\(today[^;]+);/)[1], tz = process.env.TZ; process.env.TZ = 'America/New_York';
+  try { const today = new Date('2026-03-08T04:30:00Z'), days = Array.from({ length: 14 }, (_, i) => new Function('today', 'i', 'return ' + line)(today, i).toLocaleDateString('en-US')); assert.equal(new Set(days).size, 14); assert.equal(days[1], '3/8/2026'); }
+  finally { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; }
+});
+
+test('a page fetches only the sounds it plays, and a failed one is tried again', async () => {
+  const { sound } = await import('../site/scripts/sound.js'), node = () => ({ gain: { value: 0, setTargetAtTime() { } }, playbackRate: {}, connect(x) { return x; }, start() { }, stop() { } }), old = [globalThis.AudioContext, globalThis.fetch], asked = []; let broken = true;
+  globalThis.AudioContext = class { currentTime = 9; state = 'running'; resume() { return Promise.resolve(); } createGain() { return node(); } createBufferSource() { return node(); } async decodeAudioData() { return {}; } };
+  globalThis.fetch = async u => { asked.push(u); if (broken && u === 'press') throw new Error('offline'); return { ok: true, arrayBuffer: async () => new ArrayBuffer(1) }; };
+  try { const S = sound(async () => ({ lake: 'lake', cloud: 'cloud', press: 'press' }), ['cloud', 'press']); await S.start(); assert.deepEqual(S.state.loaded, ['cloud']); S.hit('press'); S.mix({ lake: 1 }); broken = false; await S.start(); await S.start(); assert.deepEqual(S.state.loaded, ['cloud', 'press']); assert.deepEqual(asked, ['cloud', 'press', 'press']); }
+  finally { [globalThis.AudioContext, globalThis.fetch] = old; }
+});

@@ -85,7 +85,10 @@ function createApp({ config, store, google, steam, fetch = globalThis.fetch, now
     ...admin.routes
   };
 
-  return createRouter({ routes, pages: admin.pages, config, now, log });
+  const app = createRouter({ routes, pages: admin.pages, config, now, log });
+  /** Pick up what the last run left open. */
+  app.start = () => { if (on.booking) booking.jobs.chaseLinks(); };
+  return app;
 }
 
 module.exports = { createApp };

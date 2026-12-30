@@ -48,6 +48,7 @@ server.maxRequestsPerSocket = 1000;
 
 server.listen(config.port, () => {
   log(`jayptl-api listening on :${config.port}`, JSON.stringify(on));
+  app.start();
 });
 
 function shutdown() {

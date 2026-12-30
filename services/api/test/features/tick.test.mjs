@@ -20,15 +20,15 @@ async function seedBooking(t, { id, start, meet = '', declined = false, onCalend
   return b;
 }
 
-test('when Google was not ready at booking, tick adds the Meet link 15 minutes before start, once, and cleans up after 30 days', async () => {
+test('when Google was not ready at booking, the next tick adds the Meet link, once, and cleans up after 30 days', async () => {
   const t = await boot();
   t.google.setMeetPending(true);
   const slot = await firstSlot(t);
   await t.call('POST', '/v1/book', { body: { name: 'Lee', email: 'lee@example.com', slot, company: '', elapsed: 5000 } });
   const start = Date.parse(slot);
-  t.setNow(start - 20 * 60000);
+  t.setNow(start - 60 * 60000);
   let r = await t.call('POST', '/v1/tick', { token: 'tick-secret' });
-  assert.equal(r.body.meetLinks, 0, 'too early');
+  assert.equal(r.body.meetLinks, 0, 'still being made, never written down as done');
   t.google.setMeetPending(false);
   t.setNow(start - 15 * 60000);
   r = await t.call('POST', '/v1/tick', { token: 'tick-secret' });
@@ -208,7 +208,7 @@ test('addMeetLinks skips existing links, bounds concurrency at 5, isolates error
 
 test('tick runs cleanup concurrently with sync->addMeetLinks, keeps sync before addMeetLinks, and batches cleanup deletes', async () => {
   const t = await boot();
-  // Upcoming bookings starting within meetLeadMinutes: one declined (must be
+  // Upcoming bookings without a link: one declined (must be
   // removed by sync before addMeetLinks), one ok (must get a Meet link).
   await seedBooking(t, { id: 'declined-soon', start: MON_0830_IST + 5 * 60000, declined: true });
   await seedBooking(t, { id: 'ok-soon', start: MON_0830_IST + 6 * 60000 });
@@ -282,47 +282,61 @@ test('tick runs cleanup concurrently with sync->addMeetLinks, keeps sync before 
   await t.close();
 });
 
-test('a link Google finishes a moment later is saved while the guest waits', async () => {
-  const t = await boot();
+const until = async (ok) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 5)); assert.ok(ok(), 'waited a second for it'); };
+const savedLinks = (t) => [...t.redis.hashes].filter(([k]) => k.startsWith('bk:')).map(([, h]) => h.get('meet'));
+
+test('a late link is found without any tick, through an error on the way, and the guest does not wait', async () => {
+  const t = await boot({ env: { MEET_RETRY_MS: '1' } });
   t.google.setMeetPending(true);
-  let asked = 0;
   const orig = t.google.finishMeet;
-  t.google.finishMeet = async (id) => { if (++asked === 2) t.google.setMeetPending(false); return orig(id); };
+  let looks = 0;
+  t.google.finishMeet = async (id) => {
+    if (++looks === 1) throw new Error('calendar is away');
+    if (looks === 4) t.google.setMeetPending(false);
+    return orig(id);
+  };
   const slot = await firstSlot(t);
   const r = await t.call('POST', '/v1/book', { body: { name: 'Mia', email: 'mia@example.com', slot, company: '', elapsed: 5000 } });
   assert.equal(r.status, 200);
-  assert.equal(asked, 2);
-  t.setNow(Date.parse(slot) - 10 * 60000);
-  assert.equal((await t.call('POST', '/v1/tick', { token: 'tick-secret' })).body.meetLinks, 0, 'nothing left to do');
+  await until(() => /^https:/.test(savedLinks(t)[0]));
+  assert.equal(looks, 4);
+  await new Promise((r2) => setTimeout(r2, 60));
+  assert.equal(looks, 4, 'nothing missing: it stops looking');
   await t.close();
 });
 
-test('a link that is still missing is never written down as done, and a calendar error does not lose the booking', async () => {
-  const t = await boot();
-  t.google.setMeetPending(true);
-  const slot = await firstSlot(t);
-  const orig = t.google.finishMeet;
-  t.google.finishMeet = async () => { throw new Error('calendar is away'); };
-  const r = await t.call('POST', '/v1/book', { body: { name: 'Noa', email: 'noa@example.com', slot, company: '', elapsed: 5000 } });
-  assert.equal(r.status, 200, 'the booking stands');
-  t.google.finishMeet = orig;
-  t.setNow(Date.parse(slot) - 15 * 60000);
-  for (let i = 0; i < 2; i++) assert.equal((await t.call('POST', '/v1/tick', { token: 'tick-secret' })).body.meetLinks, 0, 'still pending, not counted');
-  t.google.setMeetPending(false);
-  assert.equal((await t.call('POST', '/v1/tick', { token: 'tick-secret' })).body.meetLinks, 1, 'the next tick gets it');
+test('a server start picks up a link the last run left open', async () => {
+  const t = await boot({ env: { MEET_RETRY_MS: '1' } });
+  await seedBooking(t, { id: 'left', start: MON_0830_IST + 5 * DAY });
+  assert.deepEqual(savedLinks(t), ['']);
+  t.app.start();
+  await until(() => /^https:/.test(savedLinks(t)[0]));
   await t.close();
 });
 
-test('a calendar that hangs keeps the guest waiting three seconds at most', async () => {
-  const t = await boot();
+test('a calendar that hangs on the link does not hold up the booking', async () => {
+  const t = await boot({ env: { MEET_RETRY_MS: '1' } });
   t.google.setMeetPending(true);
-  let letGo;
-  t.google.finishMeet = () => new Promise((r) => { letGo = () => r(''); });
+  t.google.finishMeet = () => new Promise(() => {});
   const slot = await firstSlot(t);
   const from = performance.now();
   const r = await t.call('POST', '/v1/book', { body: { name: 'Oli', email: 'oli@example.com', slot, company: '', elapsed: 5000 } });
   assert.equal(r.status, 200);
-  assert.ok(performance.now() - from < 4500);
+  assert.ok(performance.now() - from < 1000);
+  await t.close();
+});
+
+test('a booking cancelled while its link is being fetched stays gone', async () => {
+  const t = await boot({ env: { MEET_RETRY_MS: '1' } });
+  t.google.setMeetPending(true);
+  let letGo;
+  t.google.finishMeet = () => new Promise((r) => { letGo = () => r('https://meet.google.com/late'); });
+  const slot = await firstSlot(t);
+  const r = await t.call('POST', '/v1/book', { body: { name: 'Pia', email: 'pia@example.com', slot, company: '', elapsed: 5000 } });
+  await until(() => letGo);
+  assert.equal((await t.call('POST', '/v1/cancel', { body: { token: r.body.cancelToken } })).status, 200);
   letGo();
+  await new Promise((r2) => setTimeout(r2, 20));
+  assert.deepEqual(savedLinks(t), []);
   await t.close();
 });

@@ -89,3 +89,47 @@ test('a new link that is ready at once also reaches the guest', async () => {
   assert.equal(await google.finishMeet('evt1'), LINK);
   assert.equal(mails(sent), 1);
 });
+
+/** A calendar with one event, that checks If-Match the way Google documents it. */
+function liveEvent(event) {
+  let version = 1;
+  const mails = [];
+  const ids = [];
+  const fetch = async (url, options) => {
+    if (String(url).includes('/token')) return json({ access_token: 'token', expires_in: 3600 });
+    await new Promise((r) => setTimeout(r, 5));
+    if (options.method === 'PATCH') {
+      if (options.headers['If-Match'] !== String(version)) return new Response('{}', { status: 412 });
+      const body = JSON.parse(options.body);
+      version++;
+      if (body.location) event.location = body.location;
+      if (body.conferenceData) {
+        ids.push(body.conferenceData.createRequest.requestId);
+        event.conferenceData = { createRequest: { status: { statusCode: 'pending' } } };
+      }
+      if (new URL(url).searchParams.get('sendUpdates') === 'all') mails.push(body);
+    }
+    return json({ ...event, etag: String(version) });
+  };
+  return { mails, ids, event, change: () => { version++; }, google: createGoogle(config, { fetch }) };
+}
+
+test('two looks at the same moment send one mail, and a later look sends none', async () => {
+  const c = liveEvent({ hangoutLink: LINK });
+  const got = await Promise.all([c.google.finishMeet('evt1'), c.google.finishMeet('evt1')]);
+  assert.deepEqual(got.sort(), ['', LINK]);
+  assert.equal(await c.google.finishMeet('evt1'), LINK, 'the loser finds it next time');
+  assert.equal(c.mails.length, 1);
+});
+
+test('two looks at a failed link ask for one new link, not two', async () => {
+  const c = liveEvent(request('failure'));
+  await Promise.all([c.google.finishMeet('evt1'), c.google.finishMeet('evt1')]);
+  assert.equal(c.ids.length, 1);
+});
+
+test('a cancelled call gets neither a link nor a mail', async () => {
+  const { sent, google } = script({ status: 'cancelled', hangoutLink: LINK });
+  assert.equal(await google.finishMeet('evt1'), '');
+  assert.deepEqual(sent.map((s) => s.method), ['GET']);
+});

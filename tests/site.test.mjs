@@ -132,3 +132,10 @@ test('the privacy page names every service that counts, and none that is switche
   assert.ok(js.includes('static.cloudflareinsights.com/beacon.min.js') && csp.includes('https://static.cloudflareinsights.com') && csp.includes('https://cloudflareinsights.com') && /Cloudflare<\/strong>[^<]*measures/.test(page));
   assert.ok(js.includes('googletagmanager') && /Google Analytics<\/strong> starts only after your yes/.test(page));
 });
+
+test("figures and roles stay what Jay confirmed: Ai-Vestor 93 %, Aviz led and not alone", () => {
+  const files = [...html].map(([f, h]) => [f, h]); for (const f of fs.readdirSync(ROOT + 'site/assets/resumes/html').filter(f => f.endsWith('.html'))) files.push([f, fs.readFileSync(ROOT + 'site/assets/resumes/html/' + f, 'utf8')]);
+  files.push(['resume.json', fs.readFileSync(ROOT + 'site/assets/resumes/resume.json', 'utf8')]);
+  for (const [f, h] of files) { const t = h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '); assert.doesNotMatch(t, /90 ?% (prediction )?accura/i, f); assert.doesNotMatch(t, /sole full-stack/i, f); }
+  assert.match(html.get('projects/aviz-health/index.html'), /Lead full-stack engineer/); assert.equal((html.get('projects/aviz-health/index.html').match(/play\.google\.com\/store\/apps/g) || []).length, 3);
+});

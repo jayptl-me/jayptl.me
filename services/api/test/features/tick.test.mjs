@@ -20,8 +20,9 @@ async function seedBooking(t, { id, start, meet = '', declined = false, onCalend
   return b;
 }
 
-test('tick adds the Meet link 15 minutes before start, once, and cleans up after 30 days', async () => {
+test('when Google was not ready at booking, tick adds the Meet link 15 minutes before start, once, and cleans up after 30 days', async () => {
   const t = await boot();
+  t.google.setMeetPending(true);
   const slot = await firstSlot(t);
   await t.call('POST', '/v1/book', { body: { name: 'Lee', email: 'lee@example.com', slot, company: '', elapsed: 5000 } });
   const start = Date.parse(slot);
@@ -99,8 +100,19 @@ test('cleanup also drops index entries whose booking already expired on its own'
   await t.close();
 });
 
+test('a booking that already has its link is left alone by the tick', async () => {
+  const t = await boot();
+  const slot = await firstSlot(t);
+  await t.call('POST', '/v1/book', { body: { name: 'Ann', email: 'ann@example.com', slot, company: '', elapsed: 5000 } });
+  t.setNow(Date.parse(slot) - 10 * 60000);
+  const r = await t.call('POST', '/v1/tick', { token: 'tick-secret' });
+  assert.equal(r.body.meetLinks, 0);
+  await t.close();
+});
+
 test('a call that started while ticks were stopped still gets its Meet link', async () => {
   const t = await boot();
+  t.google.setMeetPending(true);
   const slot = await firstSlot(t);
   await t.call('POST', '/v1/book', { body: { name: 'Late', email: 'late@example.com', slot, company: '', elapsed: 5000 } });
   t.setNow(Date.parse(slot) + 5 * 60000);

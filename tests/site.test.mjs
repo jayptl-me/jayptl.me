@@ -165,3 +165,12 @@ test('without scripts nothing covers the home page, and the menu fits a 320 px p
   assert.match(fs.readFileSync(DIST + 'index.html', 'utf8'), /<noscript><style>#pre,/);
   for (const f of ['look.css', 'home.css']) assert.match(fs.readFileSync(ROOT + 'site/styles/' + f, 'utf8'), /@media\(max-width:389px\)\{#main\{left:6px;right:6px;gap:3px\}/, f);
 });
+
+test('keyboard and screen reader: toys, day list, code and home page can be reached and make sense', () => {
+  const about = html.get('about/index.html'), home = fs.readFileSync(DIST + 'index.html', 'utf8'), look = fs.readFileSync(ROOT + 'site/styles/look.css', 'utf8');
+  assert.equal((about.match(/<canvas class="toy-canvas" tabindex="0"/g) || []).length, 2); assert.match(about, /<em aria-hidden="true">keep building/);
+  for (const [f, s] of html) for (const m of s.match(/<pre\b[^>]*>/g) || []) assert.match(m, /tabindex="0"/, f);
+  for (const w of ['days', 'times']) assert.ok(look.includes('.slot-' + w + ' input:focus-visible+label'));
+  assert.equal((home.match(/<main\b/g) || []).length, 1); assert.ok(home.indexOf('id="s4"') < home.indexOf('</main>')); assert.match(home, /getItem\('calm'\)==='1'/);
+  assert.doesNotMatch(html.get('projects/sickcv/index.html'), /sick-\d\.webp"[^>]*alt=""/);
+});

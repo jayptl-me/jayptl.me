@@ -20,7 +20,7 @@ test('admin page is served with a strict CSP and no inline script', async () => 
   const page = await t.call('GET', '/admin');
   assert.equal(page.status, 200);
   assert.match(page.headers.get('content-security-policy'), /script-src 'self'/);
-  assert.ok(!/<script>/.test(page.body), 'no inline scripts');
+  assert.ok(!/<script\s*>/i.test(page.body), 'no inline scripts');
   assert.match(page.body, /noindex/);
   await t.close();
 });

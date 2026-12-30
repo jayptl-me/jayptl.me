@@ -213,3 +213,20 @@ Node; the code uses only built-ins that both Node and Bun provide.
 
 For local runs against the site preview on port 8000, add
 `http://localhost:8000` to `ALLOWED_ORIGIN`.
+
+## Workbench
+
+A private page where the owner reads what agents wrote and decides. Nothing goes out without that yes.
+
+| Method | Path | Access | What it does |
+| --- | --- | --- | --- |
+| GET | `/workbench` | owner | The page. |
+| GET | `/v1/workbench` | owner | Everything on the bench, and what happened. |
+| POST | `/v1/workbench/decide` | owner | `{ id, print, decision }`: `approve`, `decline`, `edit` or `undo`. |
+| POST | `/v1/workbench/drafts` | `DRAFT_SECRET` | Hand in `{ kind, title, summary, body, from, why }`. Kinds: `article`, `x`, `linkedin`. |
+| GET | `/v1/workbench/approved` | `PUBLISH_SECRET` | What may go out. |
+| POST | `/v1/workbench/sent` | `PUBLISH_SECRET` | `sending`, then `sent` or `failed`. In that order, so nothing is posted twice. |
+
+The owner signs in at Cloudflare Access; `core/access.js` checks the signed pass on every request, because the edge alone can be walked around. `print` is the fingerprint of the text on the screen: if the text has changed, the yes does not count.
+
+Settings: `WORKBENCH_URL`, `WORKBENCH_EMAIL`, `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `DRAFT_SECRET`, `PUBLISH_SECRET`. If one is missing, or the two keys are the same, the workbench stays shut.

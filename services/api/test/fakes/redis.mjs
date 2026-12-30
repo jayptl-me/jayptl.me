@@ -12,6 +12,7 @@ export function fakeRedis() {
   const sets = new Map();   // key -> Set
   const zsets = new Map();  // key -> Map(member -> score)
   const bits = new Map();   // key -> Set of bit offsets
+  const lists = new Map();  // key -> array, newest first
   const expiresAt = new Map(); // key -> absolute ms, from PEXPIREAT (recorded, not enforced)
   let calls = 0;            // round trips: one per command() or pipeline()
 
@@ -61,6 +62,10 @@ export function fakeRedis() {
       }
       case 'HMGET': return a.slice(1).map((field) => (hashes.get(a[0]) || new Map()).get(field) ?? null);
       case 'HGETALL': return [...(hashes.get(a[0]) || new Map())].flat();
+      case 'HDEL': return (hashes.get(a[0]) || new Map()).delete(a[1]) ? 1 : 0;
+      case 'LPUSH': lists.set(a[0], [a[1], ...(lists.get(a[0]) || [])]); return lists.get(a[0]).length;
+      case 'LTRIM': lists.set(a[0], (lists.get(a[0]) || []).slice(Number(a[1]), Number(a[2]) + 1)); return 'OK';
+      case 'LRANGE': return (lists.get(a[0]) || []).slice(Number(a[1]), Number(a[2]) + 1);
       case 'SADD': {
         const s = sets.get(a[0]) || new Set();
         a.slice(1).forEach((m) => s.add(m));
@@ -125,6 +130,19 @@ export function fakeRedis() {
           const total = Number(kv.get(totalKey) || 0) + 1;
           kv.set(totalKey, String(total));
           return [views, total];
+        }
+        if (keys.length === 1 && argv.length === 3) {
+          const h = hashes.get(keys[0]) || new Map();
+          const [field, x, y] = argv;
+          if (a[0].includes('HSETNX')) {
+            if (h.size >= Number(y) || h.has(field)) return 0;
+            h.set(field, x);
+          } else {
+            if (h.get(field) !== x) return 0;
+            h.set(field, y);
+          }
+          hashes.set(keys[0], h);
+          return 1;
         }
         throw new RedisError('ERR fake redis does not support this EVAL script');
       }

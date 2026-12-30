@@ -60,6 +60,7 @@ function createRouter({ routes, pages = {}, config, now, log }) {
       }
       const page = req.method === 'GET' && pages[url.pathname];
       if (page) {
+        if (page.guard) await page.guard(req);
         res.writeHead(200, { ...BASE_HEADERS, 'Content-Type': page.type, 'Content-Security-Policy': PAGE_CSP });
         res.end(page.body);
         return;

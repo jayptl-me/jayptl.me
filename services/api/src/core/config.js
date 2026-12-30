@@ -43,6 +43,12 @@ function loadConfig(env = process.env) {
     // Distinct paths kept per reporting site, so a leaked HIT_SECRET cannot
     // fill the free database with made-up paths.
     hitSiteMaxPaths: Math.max(1, int(env.HIT_SITE_MAX_PATHS, 2000)),
+    // The workbench. The owner's login is checked by core/access.js; the other
+    // two keys open one door each. Without all of them it stays shut.
+    workbenchUrl: (env.WORKBENCH_URL || '').replace(/\/+$/, ''),
+    draftSecret: env.DRAFT_SECRET || '',
+    publishSecret: env.PUBLISH_SECRET || '',
+    access: { team: env.ACCESS_TEAM_DOMAIN || '', aud: env.ACCESS_AUD || '', email: env.WORKBENCH_EMAIL || '' },
     // A tick within this many minutes of the last one also marks the minutes
     // between as up (1 = only the minute of each tick). See uptime/store.js.
     tickFillMinutes: Math.min(60, Math.max(1, Math.floor(int(env.TICK_FILL_MINUTES, 1)))),
@@ -93,7 +99,9 @@ function features(config) {
     tick: Boolean(config.redisUrl && config.tickSecret),
     serverHit: Boolean(config.redisUrl && config.hitSecret),
     steam: Boolean(config.steam.apiKey && config.steam.steamId),
-    admin: Boolean(config.redisUrl && config.adminSecret)
+    admin: Boolean(config.redisUrl && config.adminSecret),
+    workbench: Boolean(config.redisUrl && config.workbenchUrl && config.draftSecret && config.publishSecret &&
+      config.draftSecret !== config.publishSecret && config.access.team && config.access.aud && config.access.email)
   };
 }
 

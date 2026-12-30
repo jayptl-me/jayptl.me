@@ -33,7 +33,7 @@ function send(res, status, body, headers = {}) {
   res.end(data);
 }
 
-function readJson(req) {
+function readJson(req, max = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
     const type = String(req.headers['content-type'] || '');
     if (!type.startsWith('application/json')) {
@@ -45,7 +45,7 @@ function readJson(req) {
     const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > MAX_BODY_BYTES) {
+      if (size > max) {
         // Keep draining so the 413 reaches the client, but store nothing.
         tooLarge = true;
         chunks.length = 0;

@@ -2,7 +2,7 @@
 // PostHog is off as long as its key is empty. The privacy page must name it on the day the key goes in; a test watches that.
 // The question is one quiet line in a corner. It waits until somebody has read for a while, and it never shows on the lake.
 (() => {
-  const GA = 'G-GGZTYJVH9J', POSTHOG = '', KEY = 'count-me', live = location.hostname === 'jayptl.me', trial = /[?&]notice/.test(location.search);
+  const GA = 'G-GGZTYJVH9J', POSTHOG = 'phc_uPiH9iP4k4jNYAf8X5822ZbkY2UyXckb5jrAWgtvFiWK', KEY = 'count-me', live = location.hostname === 'jayptl.me', trial = /[?&]notice/.test(location.search);
   const get = () => { try { return localStorage.getItem(KEY); } catch { return 'no'; } }, set = v => { try { localStorage.setItem(KEY, v); } catch { /* private window */ } };
   const load = (src, then) => { const s = document.createElement('script'); s.async = true; s.src = src; if (then) s.onload = then; document.head.append(s); };
   const start = () => { if (!live) return; window['ga-disable-' + GA] = false; if (window.dataLayer) return; window.dataLayer = []; const g = window.gtag = function () { window.dataLayer.push(arguments); }; g('consent', 'default', { analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' }); g('js', new Date()); g('config', GA, { allow_google_signals: false, cookie_flags: 'SameSite=Lax;Secure' }); load('https://www.googletagmanager.com/gtag/js?id=' + GA); };

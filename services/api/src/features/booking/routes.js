@@ -160,7 +160,9 @@ function createBooking(ctx) {
   }
 
   /**
-   * Calls starting within the lead time get their Meet link, once. A call
+   * The link is made with the booking. This is the backup for a booking
+   * Google had not finished: calls starting within the lead time get
+   * their Meet link, once. A call
    * already under way still gets it, so ticks that stopped for a while
    * make the link late, never lost.
    */
@@ -254,10 +256,11 @@ function createBooking(ctx) {
           const cancelToken = sign(id, config.tokenSecret);
           const event = await google.createEvent({
             start: slotMs, end: slotMs + len, name, email, note, timeZone: config.booking.timeZone,
-            cancelUrl: `${config.siteUrl}/book#cancel=${encodeURIComponent(cancelToken)}`
+            cancelUrl: `${config.siteUrl}/book#cancel=${encodeURIComponent(cancelToken)}`,
+            requestId: 'jayptl-' + id
           });
           try {
-            await store.saveBooking({ id, eventId: event.id, name, email, note, start: slotMs, end: slotMs + len }, emailHash);
+            await store.saveBooking({ id, eventId: event.id, name, email, note, start: slotMs, end: slotMs + len, meet: event.meet }, emailHash);
           } catch (e) {
             // Never leave an invite on the calendar that storage does not
             // know about: it could not be cancelled or cleaned up later.

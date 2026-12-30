@@ -37,7 +37,7 @@ test('book rejects bots, bad input and taken slots, then books and blocks the sl
   assert.match(ok.body.cancelToken, /\./);
   const evt = [...t.google.events.values()][0];
   assert.equal(evt.email, 'asha@example.com');
-  assert.equal(evt.meet, '', 'no Meet link at booking time');
+  assert.match(evt.meet, /^https:\/\/meet\.google\.com\//, 'the Meet link is there from the first mail');
   const again = await t.call('POST', '/v1/book', { body: { ...good, email: 'other@example.com' } });
   assert.equal(again.status, 409, 'our own booking blocks the slot at once');
   const slots = await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29');

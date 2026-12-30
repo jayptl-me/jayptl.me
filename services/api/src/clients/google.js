@@ -5,7 +5,7 @@
  * scripts/google-auth.mjs). Scopes: calendar.events and calendar.freebusy.
  *
  * Only what booking needs: free/busy for slots, create an event with the
- * guest invited, add a Meet link later, delete on cancel. Google emails
+ * guest invited and a Meet link, delete on cancel. Google emails
  * the guest for every change because sendUpdates=all.
  */
 
@@ -73,6 +73,11 @@ function createGoogle(config, { fetch = globalThis.fetch, now = () => Date.now()
 
   const cal = encodeURIComponent(config.calendarId);
 
+  /** The joining link of an event, or '' when it has none (yet). */
+  const meetLink = (event) => (event && (event.hangoutLink ||
+    ((event.conferenceData && event.conferenceData.entryPoints) || [])
+      .filter((e) => e.entryPointType === 'video').map((e) => e.uri)[0])) || '';
+
   return {
     /** Busy intervals [{ start, end }] in ms between two instants. */
     async busy(fromMs, toMs, timeZone) {
@@ -93,24 +98,28 @@ function createGoogle(config, { fetch = globalThis.fetch, now = () => Date.now()
      * cancel link goes in the invite too, so closing the confirmation
      * screen never strands a guest without a way to cancel.
      */
-    async createEvent({ start, end, name, email, note, timeZone, cancelUrl }) {
+    async createEvent({ start, end, name, email, note, timeZone, cancelUrl, requestId }) {
       const description = [
         `15 minute call booked on jayptl.me by ${name}.`,
         note ? `\nNote from ${name}:\n${note}` : '',
-        '\nThe Google Meet link is added to this invite 15 minutes before the start.',
+        '\nThe Google Meet link is in this invite.',
         cancelUrl ? `\nPlans changed? Cancel here: ${cancelUrl}` : ''
       ].join('\n');
-      return call('POST', `/calendars/${cal}/events?sendUpdates=all`, {
+      const data = await call('POST', `/calendars/${cal}/events?conferenceDataVersion=1&sendUpdates=all`, {
         summary: `15 min with Jay Patel (${name})`,
         description,
-        location: 'Google Meet link arrives 15 minutes before start',
         start: { dateTime: new Date(start).toISOString(), timeZone },
         end: { dateTime: new Date(end).toISOString(), timeZone },
         attendees: [{ email, displayName: name }],
         guestsCanInviteOthers: false,
         guestsCanSeeOtherGuests: false,
-        reminders: { useDefault: true }
+        reminders: { useDefault: true },
+        conferenceData: {
+          createRequest: { requestId, conferenceSolutionKey: { type: 'hangoutsMeet' } }
+        }
       });
+      // Empty while Google is still making the link; the tick asks again.
+      return { ...data, meet: meetLink(data) };
     },
 
     /** Attach a Meet link; Google emails the guest the updated invite. */
@@ -122,9 +131,7 @@ function createGoogle(config, { fetch = globalThis.fetch, now = () => Date.now()
             createRequest: { requestId, conferenceSolutionKey: { type: 'hangoutsMeet' } }
           }
         });
-      return (data && (data.hangoutLink ||
-        ((data.conferenceData && data.conferenceData.entryPoints) || [])
-          .filter((e) => e.entryPointType === 'video').map((e) => e.uri)[0])) || '';
+      return meetLink(data);
     },
 
     /**

@@ -125,6 +125,12 @@ export function fakeRedis() {
           kv.set(totalKey, String(total));
           return [views, total];
         }
+        if (keys.length === 1 && argv.length === 1 && a[0].includes("'EXISTS'") && a[0].includes("'meet'")) {
+          const h = hashes.get(keys[0]);
+          if (!h) return 0;
+          h.set('meet', argv[0]);
+          return 1;
+        }
         throw new RedisError('ERR fake redis does not support this EVAL script');
       }
       default:

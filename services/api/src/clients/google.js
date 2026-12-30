@@ -5,10 +5,11 @@
  * scripts/google-auth.mjs). Scopes: calendar.events and calendar.freebusy.
  *
  * Only what booking needs: free/busy for slots, create an event with the
- * guest invited, add a Meet link later, delete on cancel. Google emails
+ * guest invited and a Meet link, delete on cancel. Google emails
  * the guest for every change because sendUpdates=all.
  */
 
+const crypto = require('node:crypto');
 const { fetchWithTimeout } = require('../core/fetch');
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -50,12 +51,14 @@ function createGoogle(config, { fetch = globalThis.fetch, now = () => Date.now()
     return token;
   }
 
-  async function call(method, path, body) {
+  /** etag: change the event only if nobody else changed it since we read it (412 otherwise). */
+  async function call(method, path, body, etag) {
     const res = await fetchWithTimeout(fetch, API + path, {
       method,
       headers: {
         Authorization: `Bearer ${await accessToken()}`,
-        ...(body ? { 'Content-Type': 'application/json' } : {})
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...(etag ? { 'If-Match': etag } : {})
       },
       body: body ? JSON.stringify(body) : undefined
     }, TIMEOUT_MS);
@@ -73,6 +76,11 @@ function createGoogle(config, { fetch = globalThis.fetch, now = () => Date.now()
 
   const cal = encodeURIComponent(config.calendarId);
 
+  /** The joining link of an event, or '' when it has none (yet). */
+  const meetLink = (event) => (event && (event.hangoutLink ||
+    ((event.conferenceData && event.conferenceData.entryPoints) || [])
+      .filter((e) => e.entryPointType === 'video').map((e) => e.uri)[0])) || '';
+
   return {
     /** Busy intervals [{ start, end }] in ms between two instants. */
     async busy(fromMs, toMs, timeZone) {
@@ -89,42 +97,65 @@ function createGoogle(config, { fetch = globalThis.fetch, now = () => Date.now()
     },
 
     /**
-     * Create the call without a Meet link; Google invites the guest. The
+     * Create the call with its Meet link; Google invites the guest. The
      * cancel link goes in the invite too, so closing the confirmation
      * screen never strands a guest without a way to cancel.
      */
-    async createEvent({ start, end, name, email, note, timeZone, cancelUrl }) {
+    async createEvent({ start, end, name, email, note, timeZone, cancelUrl, requestId }) {
       const description = [
         `15 minute call booked on jayptl.me by ${name}.`,
         note ? `\nNote from ${name}:\n${note}` : '',
-        '\nThe Google Meet link is added to this invite 15 minutes before the start.',
+        '\nJoin with the Google Meet link in this calendar event.',
         cancelUrl ? `\nPlans changed? Cancel here: ${cancelUrl}` : ''
       ].join('\n');
-      return call('POST', `/calendars/${cal}/events?sendUpdates=all`, {
+      const data = await call('POST', `/calendars/${cal}/events?conferenceDataVersion=1&sendUpdates=all`, {
         summary: `15 min with Jay Patel (${name})`,
         description,
-        location: 'Google Meet link arrives 15 minutes before start',
         start: { dateTime: new Date(start).toISOString(), timeZone },
         end: { dateTime: new Date(end).toISOString(), timeZone },
         attendees: [{ email, displayName: name }],
         guestsCanInviteOthers: false,
         guestsCanSeeOtherGuests: false,
-        reminders: { useDefault: true }
+        reminders: { useDefault: true },
+        conferenceData: {
+          createRequest: { requestId, conferenceSolutionKey: { type: 'hangoutsMeet' } }
+        }
       });
+      // Empty while Google is still making the link; finishMeet asks again.
+      return { ...data, meet: meetLink(data) };
     },
 
-    /** Attach a Meet link; Google emails the guest the updated invite. */
-    async addMeet(eventId, requestId) {
-      const data = await call('PATCH',
-        `/calendars/${cal}/events/${encodeURIComponent(eventId)}?conferenceDataVersion=1&sendUpdates=all`, {
-          location: '',
-          conferenceData: {
-            createRequest: { requestId, conferenceSolutionKey: { type: 'hangoutsMeet' } }
-          }
-        });
-      return (data && (data.hangoutLink ||
-        ((data.conferenceData && data.conferenceData.entryPoints) || [])
-          .filter((e) => e.entryPointType === 'video').map((e) => e.uri)[0])) || '';
+    /**
+     * The link for an event that was created before Google had one, or ''
+     * while there still is none, or null when the event is gone from the
+     * calendar. Safe to call again and again, also twice at
+     * once: a link in the making is left alone, a failed one is asked for
+     * anew with its own id (Google ignores an id it has seen), and every
+     * change counts only if the event is still as we read it. So the guest
+     * gets one mail, and a call cancelled meanwhile stays cancelled.
+     */
+    async finishMeet(eventId) {
+      const path = `/calendars/${cal}/events/${encodeURIComponent(eventId)}`;
+      try {
+        let event = await call('GET', path);
+        if (!event || event.status === 'cancelled') return null;
+        const asked = event.conferenceData && event.conferenceData.createRequest;
+        if (!meetLink(event) && !(asked && asked.status && asked.status.statusCode === 'pending')) {
+          event = await call('PATCH', `${path}?conferenceDataVersion=1&sendUpdates=none`, {
+            conferenceData: {
+              createRequest: { requestId: 'jayptl-' + crypto.randomUUID(), conferenceSolutionKey: { type: 'hangoutsMeet' } }
+            }
+          }, event.etag);
+        }
+        const link = meetLink(event);
+        // The location is the note that the guest was already told.
+        if (link && event.location !== link) await call('PATCH', `${path}?sendUpdates=all`, { location: link }, event.etag);
+        return link;
+      } catch (e) {
+        if (e.upstreamStatus === 412) return ''; // changed under us: look again next time
+        if (e.upstreamStatus === 404 || e.upstreamStatus === 410) return null;
+        throw e;
+      }
     },
 
     /**

@@ -2,7 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { boot, firstSlot, MON_0830_IST } from '../helpers/boot.mjs';
+import { fakeRedis, respServer } from '../fakes/index.mjs';
 
 const require = createRequire(import.meta.url);
 const { createStore } = require('../../src/core/store.js');
@@ -20,14 +23,16 @@ async function seedBooking(t, { id, start, meet = '', declined = false, onCalend
   return b;
 }
 
-test('tick adds the Meet link 15 minutes before start, once, and cleans up after 30 days', async () => {
+test('when Google was not ready at booking, the next tick adds the Meet link, once, and cleans up after 30 days', async () => {
   const t = await boot();
+  t.google.setMeetPending(true);
   const slot = await firstSlot(t);
   await t.call('POST', '/v1/book', { body: { name: 'Lee', email: 'lee@example.com', slot, company: '', elapsed: 5000 } });
   const start = Date.parse(slot);
-  t.setNow(start - 20 * 60000);
+  t.setNow(start - 60 * 60000);
   let r = await t.call('POST', '/v1/tick', { token: 'tick-secret' });
-  assert.equal(r.body.meetLinks, 0, 'too early');
+  assert.equal(r.body.meetLinks, 0, 'still being made, never written down as done');
+  t.google.setMeetPending(false);
   t.setNow(start - 15 * 60000);
   r = await t.call('POST', '/v1/tick', { token: 'tick-secret' });
   assert.equal(r.body.meetLinks, 1);
@@ -99,11 +104,23 @@ test('cleanup also drops index entries whose booking already expired on its own'
   await t.close();
 });
 
+test('a booking that already has its link is left alone by the tick', async () => {
+  const t = await boot();
+  const slot = await firstSlot(t);
+  await t.call('POST', '/v1/book', { body: { name: 'Ann', email: 'ann@example.com', slot, company: '', elapsed: 5000 } });
+  t.setNow(Date.parse(slot) - 10 * 60000);
+  const r = await t.call('POST', '/v1/tick', { token: 'tick-secret' });
+  assert.equal(r.body.meetLinks, 0);
+  await t.close();
+});
+
 test('a call that started while ticks were stopped still gets its Meet link', async () => {
   const t = await boot();
+  t.google.setMeetPending(true);
   const slot = await firstSlot(t);
   await t.call('POST', '/v1/book', { body: { name: 'Late', email: 'late@example.com', slot, company: '', elapsed: 5000 } });
   t.setNow(Date.parse(slot) + 5 * 60000);
+  t.google.setMeetPending(false);
   const r = await t.call('POST', '/v1/tick', { token: 'tick-secret' });
   assert.equal(r.body.meetLinks, 1);
   // Negative control: after the call has ended, nothing is added.
@@ -164,16 +181,16 @@ test('addMeetLinks skips existing links, bounds concurrency at 5, isolates error
   const delayMs = 40;
   let inFlight = 0;
   let maxInFlight = 0;
-  let addMeetCalls = 0;
-  const origAddMeet = t.google.addMeet;
-  t.google.addMeet = async (id, reqId) => {
-    addMeetCalls++;
+  let finishMeetCalls = 0;
+  const origFinishMeet = t.google.finishMeet;
+  t.google.finishMeet = async (id, reqId) => {
+    finishMeetCalls++;
     inFlight++;
     maxInFlight = Math.max(maxInFlight, inFlight);
     try {
       await new Promise((r) => setTimeout(r, delayMs));
       if (id === 'evt-meet-3') throw new Error('meet api error');
-      return await origAddMeet(id, reqId);
+      return await origFinishMeet(id, reqId);
     } finally {
       inFlight--;
     }
@@ -184,7 +201,7 @@ test('addMeetLinks skips existing links, bounds concurrency at 5, isolates error
   const elapsed = performance.now() - started;
 
   assert.equal(tick.status, 200);
-  assert.equal(addMeetCalls, 8, 'booking that already has a Meet link is skipped');
+  assert.equal(finishMeetCalls, 8, 'booking that already has a Meet link is skipped');
   assert.equal(tick.body.meetLinks, 7);
   assert.equal(tick.body.errors, 1);
   assert.equal(maxInFlight, 5, 'concurrency capped at 5 workers');
@@ -194,7 +211,7 @@ test('addMeetLinks skips existing links, bounds concurrency at 5, isolates error
 
 test('tick runs cleanup concurrently with sync->addMeetLinks, keeps sync before addMeetLinks, and batches cleanup deletes', async () => {
   const t = await boot();
-  // Upcoming bookings starting within meetLeadMinutes: one declined (must be
+  // Upcoming bookings without a link: one declined (must be
   // removed by sync before addMeetLinks), one ok (must get a Meet link).
   await seedBooking(t, { id: 'declined-soon', start: MON_0830_IST + 5 * 60000, declined: true });
   await seedBooking(t, { id: 'ok-soon', start: MON_0830_IST + 6 * 60000 });
@@ -223,11 +240,11 @@ test('tick runs cleanup concurrently with sync->addMeetLinks, keeps sync before 
     }
   };
 
-  const origAddMeet = t.google.addMeet;
-  t.google.addMeet = async (id, reqId) => {
+  const origFinishMeet = t.google.finishMeet;
+  t.google.finishMeet = async (id, reqId) => {
     addMeetStartedAt = Math.min(addMeetStartedAt, performance.now());
     await new Promise((r) => setTimeout(r, delayMs));
-    return origAddMeet(id, reqId);
+    return origFinishMeet(id, reqId);
   };
 
   const origCommand = t.redis.command;
@@ -266,4 +283,122 @@ test('tick runs cleanup concurrently with sync->addMeetLinks, keeps sync before 
   // Sequential would be ~150ms (50ms sync + 50ms addMeet + 50ms cleanup); parallel is ~100ms.
   assert.ok(elapsed < delayMs * 2.8, `expected parallel tick latency < ${delayMs * 2.8}ms, got ${elapsed.toFixed(1)}ms`);
   await t.close();
+});
+
+const until = async (ok) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 5)); assert.ok(ok(), 'waited a second for it'); };
+const savedLinks = (t) => [...t.redis.hashes].filter(([k]) => k.startsWith('bk:')).map(([, h]) => h.get('meet'));
+
+test('a late link is found without any tick, through an error on the way, and the guest does not wait', async () => {
+  const t = await boot({ env: { MEET_RETRY_MS: '1' } });
+  t.google.setMeetPending(true);
+  const orig = t.google.finishMeet;
+  let looks = 0;
+  t.google.finishMeet = async (id) => {
+    if (++looks === 1) throw new Error('calendar is away');
+    if (looks === 4) t.google.setMeetPending(false);
+    return orig(id);
+  };
+  const slot = await firstSlot(t);
+  const r = await t.call('POST', '/v1/book', { body: { name: 'Mia', email: 'mia@example.com', slot, company: '', elapsed: 5000 } });
+  assert.equal(r.status, 200);
+  await until(() => /^https:/.test(savedLinks(t)[0]));
+  assert.equal(looks, 4);
+  await new Promise((r2) => setTimeout(r2, 60));
+  assert.equal(looks, 4, 'nothing missing: it stops looking');
+  await t.close();
+});
+
+test('a server start picks up a link the last run left open', async () => {
+  const t = await boot({ env: { MEET_RETRY_MS: '1' } });
+  await seedBooking(t, { id: 'left', start: MON_0830_IST + 5 * DAY });
+  assert.deepEqual(savedLinks(t), ['']);
+  t.app.start();
+  await until(() => /^https:/.test(savedLinks(t)[0]));
+  await t.close();
+});
+
+test('a calendar that hangs on the link does not hold up the booking', async () => {
+  const t = await boot({ env: { MEET_RETRY_MS: '1' } });
+  t.google.setMeetPending(true);
+  t.google.finishMeet = () => new Promise(() => {});
+  const slot = await firstSlot(t);
+  const from = performance.now();
+  const r = await t.call('POST', '/v1/book', { body: { name: 'Oli', email: 'oli@example.com', slot, company: '', elapsed: 5000 } });
+  assert.equal(r.status, 200);
+  assert.ok(performance.now() - from < 1000);
+  await t.close();
+});
+
+test('a booking cancelled while its link is being fetched stays gone', async () => {
+  const t = await boot({ env: { MEET_RETRY_MS: '1' } });
+  t.google.setMeetPending(true);
+  let letGo;
+  t.google.finishMeet = () => new Promise((r) => { letGo = () => r('https://meet.google.com/late'); });
+  const slot = await firstSlot(t);
+  const r = await t.call('POST', '/v1/book', { body: { name: 'Pia', email: 'pia@example.com', slot, company: '', elapsed: 5000 } });
+  await until(() => letGo);
+  assert.equal((await t.call('POST', '/v1/cancel', { body: { token: r.body.cancelToken } })).status, 200);
+  letGo();
+  await new Promise((r2) => setTimeout(r2, 20));
+  assert.deepEqual(savedLinks(t), []);
+  await t.close();
+});
+
+test('a call deleted from the calendar is let go: no more looks, no guest data', async () => {
+  const t = await boot({ env: { MEET_RETRY_MS: '1' } });
+  await seedBooking(t, { id: 'dead', start: MON_0830_IST + 5 * DAY });
+  let looks = 0;
+  t.google.finishMeet = async () => { looks++; return null; };
+  t.app.start();
+  await until(() => savedLinks(t).length === 0);
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(looks, 1);
+  await t.close();
+});
+
+test('a booking made during a slow look does not start a second one beside it', async () => {
+  const t = await boot({ env: { MEET_RETRY_MS: '1' } });
+  t.google.setMeetPending(true);
+  let open = 0;
+  let most = 0;
+  let looks = 0;
+  t.google.finishMeet = async () => {
+    looks++;
+    most = Math.max(most, ++open);
+    await new Promise((r) => setTimeout(r, 80));
+    open--;
+    return 'https://meet.google.com/abc-defg-hij';
+  };
+  const { slots } = (await t.call('GET', '/v1/slots?from=2026-09-28&to=2026-09-29')).body;
+  const book = (name, slot) => t.call('POST', '/v1/book', { body: { name, email: name + '@example.com', slot, company: '', elapsed: 5000 } });
+  assert.equal((await book('ada', slots[0])).status, 200);
+  await until(() => looks === 1);
+  assert.equal((await book('bo', slots[4])).status, 200);
+  await until(() => savedLinks(t).filter(Boolean).length === 2);
+  assert.equal(most, 1);
+  assert.equal(looks, 2, 'and the first call is not looked at again');
+  await t.close();
+});
+
+test('the real server looks for open links when it starts', async () => {
+  const fake = fakeRedis();
+  const asked = [];
+  const run = fake.run;
+  fake.run = (args) => { asked.push(args.map(String).join(' ')); return run(args); };
+  const wire = respServer(fake);
+  const port = await wire.listen();
+  const child = spawn(process.execPath, [fileURLToPath(new URL('../../src/core/server.js', import.meta.url))], {
+    stdio: 'ignore',
+    env: {
+      PATH: process.env.PATH, PORT: '0', REDIS_URL: 'redis://127.0.0.1:' + port, TOKEN_SECRET: 'x', MEET_RETRY_MS: '1',
+      GOOGLE_CLIENT_ID: 'x', GOOGLE_CLIENT_SECRET: 'x', GOOGLE_REFRESH_TOKEN: 'x'
+    }
+  });
+  try {
+    for (let i = 0; i < 500 && !asked.some((c) => c.startsWith('ZRANGEBYSCORE bk:start')); i++) await new Promise((r) => setTimeout(r, 20));
+    assert.ok(asked.some((c) => c.startsWith('ZRANGEBYSCORE bk:start')), 'asked the store for bookings');
+  } finally {
+    child.kill();
+    await wire.close();
+  }
 });

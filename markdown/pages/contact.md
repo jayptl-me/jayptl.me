@@ -7,7 +7,7 @@ Open to full-time roles, contract builds, and forward deployed engineering. Base
 ## Ways to reach me
 
 - **Email**: [hello@jayptl.me](mailto:hello@jayptl.me), the fastest way in
-- **A call**: [Book 15 minutes](https://jayptl.me/book) on my calendar; the Google Meet link arrives 15 minutes before
+- **A call**: [Book 15 minutes](https://jayptl.me/book) on my calendar; Google emails the invite and the Meet link
 - **Time zone**: IST, UTC+5:30
 - **Based in**: Anand, Gujarat, India
 

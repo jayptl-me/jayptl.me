@@ -19,12 +19,15 @@
 
     var API_BASE = 'https://api.jayptl.me';
     var TIMEOUT_MS = 8000;
+    // A booking or cancel really happens on a calendar: giving up early would
+    // call it failed while it goes through. The API's own limits end sooner.
+    var POST_TIMEOUT_MS = 45000;
 
     function request(method, path, body) {
         if (!API_BASE) return Promise.resolve(null);
         var controller = null;
         try { controller = new AbortController(); } catch { controller = null; }
-        var timer = controller ? setTimeout(function () { controller.abort(); }, TIMEOUT_MS) : null;
+        var timer = controller ? setTimeout(function () { controller.abort(); }, method === 'POST' ? POST_TIMEOUT_MS : TIMEOUT_MS) : null;
         var opts = {
             method: method,
             mode: 'cors',

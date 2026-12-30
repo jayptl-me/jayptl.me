@@ -45,6 +45,8 @@ function parseDay(text, suffix) {
 const SYNC_EVERY_MS = 10 * 60000;
 const BUSY_TTL_MS = 60 * 1000;
 const JOB_CONCURRENCY = 5;
+// The pause between looks for a missing Meet link doubles up to this.
+const MEET_RETRY_MAX_MS = 10 * 60000;
 
 async function runConcurrent(items, limit, fn) {
   if (!items.length) return;
@@ -64,6 +66,8 @@ function createBooking(ctx) {
   let busyCache = { at: 0, value: null };
   let busyInflight = null;
   let busyGeneration = 0;
+  let chaseTimer = null;
+  let chasing = false;
   const emailKey = (email) => keyedHash(email, config.tokenSecret);
 
   function invalidateBusyCache() {
@@ -160,25 +164,59 @@ function createBooking(ctx) {
   }
 
   /**
-   * Calls starting within the lead time get their Meet link, once. A call
-   * already under way still gets it, so ticks that stopped for a while
-   * make the link late, never lost.
+   * The link is made with the booking. This is for the bookings Google had
+   * not finished: every call that is not over yet and has no link. Returns
+   * how many still have none.
    */
   async function addMeetLinks(t, result) {
-    const lead = config.booking.meetLeadMinutes * 60000;
     const len = config.booking.slotMinutes * 60000;
-    const soon = await store.bookingsBetween(t - len + 1, t + lead);
-    const pending = soon.filter((b) => !b.meet);
+    const open = await store.bookingsBetween(t - len + 1, t + (config.booking.horizonDays + 1) * DAY_MS);
+    const pending = open.filter((b) => !b.meet);
+    let left = pending.length;
     await runConcurrent(pending, JOB_CONCURRENCY, async (b) => {
       try {
-        const link = await google.addMeet(b.eventId, 'jayptl-' + b.id);
-        await store.setMeet(b, link);
-        result.meetLinks++;
+        const link = await google.finishMeet(b.eventId);
+        if (link === null) {
+          // Deleted from the calendar by hand: nothing left to wait for.
+          await store.deleteBooking(b, emailKey(b.email));
+          invalidateBusyCache();
+          result.released++;
+          left--;
+          return;
+        }
+        if (!link) return; // still being made: the next look asks again
+        if (await store.setMeet(b.id, link)) result.meetLinks++;
+        left--;
       } catch (e) {
         log('meet link failed', b.id, e.message);
         result.errors++;
       }
     });
+    return left;
+  }
+
+  /**
+   * Look for missing links until there are none, with longer and longer
+   * pauses. Started by a booking without a link and by every server start,
+   * so it needs no outside scheduler and survives a restart. Idle when
+   * nothing is missing.
+   */
+  function chaseLinks(wait = config.booking.meetRetryMs) {
+    clearTimeout(chaseTimer);
+    chaseTimer = setTimeout(async () => {
+      chaseTimer = null;
+      // One look at a time: a booking made during a slow one waits its turn.
+      if (chasing) return chaseLinks(wait);
+      chasing = true;
+      const left = await addMeetLinks(now(), { meetLinks: 0, released: 0, errors: 0 }).catch((e) => {
+        log('meet link check failed', e.message);
+        return 1;
+      });
+      chasing = false;
+      // A booking made meanwhile has already set an earlier look.
+      if (left && !chaseTimer) chaseLinks(Math.min(wait * 2, MEET_RETRY_MAX_MS));
+    }, wait);
+    chaseTimer.unref();
   }
 
   /** Guest data is deleted keepDays after the call. */
@@ -195,7 +233,7 @@ function createBooking(ctx) {
   }
 
   return {
-    jobs: { sync, addMeetLinks, cleanup },
+    jobs: { sync, addMeetLinks, chaseLinks, cleanup },
 
     routes: {
       'GET /v1/slots': async (req, url) => {
@@ -254,16 +292,19 @@ function createBooking(ctx) {
           const cancelToken = sign(id, config.tokenSecret);
           const event = await google.createEvent({
             start: slotMs, end: slotMs + len, name, email, note, timeZone: config.booking.timeZone,
-            cancelUrl: `${config.siteUrl}/book#cancel=${encodeURIComponent(cancelToken)}`
+            cancelUrl: `${config.siteUrl}/book#cancel=${encodeURIComponent(cancelToken)}`,
+            requestId: 'jayptl-' + id
           });
           try {
-            await store.saveBooking({ id, eventId: event.id, name, email, note, start: slotMs, end: slotMs + len }, emailHash);
+            await store.saveBooking({ id, eventId: event.id, name, email, note, start: slotMs, end: slotMs + len, meet: event.meet }, emailHash);
           } catch (e) {
             // Never leave an invite on the calendar that storage does not
             // know about: it could not be cancelled or cleaned up later.
             await google.deleteEvent(event.id).catch((err) => log('orphan event cleanup failed', err.message));
             throw e;
           }
+          // The guest never waits for a late link; it follows by mail.
+          if (!event.meet) chaseLinks();
           return {
             start: new Date(slotMs).toISOString(),
             end: new Date(slotMs + len).toISOString(),

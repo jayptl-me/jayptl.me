@@ -68,7 +68,9 @@ function loadConfig(env = process.env) {
       // one makes the calendar email someone, so this bounds what a script
       // could send through it.
       maxNewPerDay: int(env.BOOKING_MAX_NEW_PER_DAY, 12),
-      meetLeadMinutes: int(env.MEET_LEAD_MINUTES, 15),
+      // The first pause before asking Google again for a link it had not
+      // finished; it doubles from there.
+      meetRetryMs: Math.min(600000, Math.max(1, int(env.MEET_RETRY_MS, 2000))),
       keepDays: int(env.BOOKING_KEEP_DAYS, 30)
     },
 

@@ -26,14 +26,18 @@ const KEEP_DECIDED_MS = 60 * 86400000;
 const KEEP_WAITING_MS = 30 * 86400000;
 const LIMITS = { article: 40000, x: 280, linkedin: 3000 };
 const STATES = { approve: 'approved', decline: 'declined' };
+// The publisher stopped halfway: only Jay, after looking, can say whether it is out.
+const SETTLE = { went: 'sent', lost: 'failed' };
+const one = (table, key) => typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : null;
 
-const text = (v, max) => {
-  if (typeof v !== 'string') return '';
-  // Remove direction/format controls, invisible fillers and variation selectors.
-  // Two of them carry meaning and stay where they do: the joiners after Indic letters and emoji,
-  // and U+FE0F after an emoji (without it a red heart turns into a black one).
-  return v.replace(/\r\n?/g, '\n').replace(/(?![\u200c\u200d])[\p{Cf}\u0000-\u0008\u000b-\u001f\u007f-\u009f\u034f\u115f\u1160\u180b-\u180d\u2800\u3164\ufe00-\ufe0e\uffa0\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}]|(?<!\p{Emoji})\ufe0f/gu, '').replace(/(?<![^\u0000-\u007f\u200c\u200d])[\u200c\u200d]/gu, '').trim().slice(0, max);
-};
+// What Jay cannot see must not be sent. Unicode itself says which characters may be drawn as nothing.
+// Two kinds carry meaning and stay exactly where they do: joiners inside Indic, Arabic and emoji
+// writing, and U+FE0F after an emoji (without it a red heart turns into a black one).
+const UNSEEN = /(?![\u200c\u200d\ufe0f])[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Co}\p{Cn}\p{Cs}\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2800]/gu;
+const LOOSE_COLOUR = /(?<!\p{Extended_Pictographic})\ufe0f(?!\u20e3)/gu;
+const LOOSE_JOINER = /(?<![\p{L}\p{M}\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f])[\u200c\u200d]|(?<=[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}])[\u200c\u200d]|[\u200c\u200d]+$/gu;
+const text = (v, max) => typeof v !== 'string' ? '' :
+  v.replace(/\r\n?/g, '\n').replace(UNSEEN, '').replace(LOOSE_COLOUR, '').replace(LOOSE_JOINER, '').trim().slice(0, max);
 const fingerprint = (i) => crypto.createHash('sha256').update(JSON.stringify([i.kind, i.title, i.summary, i.body])).digest('hex');
 const seen = (i) => ({ ...i, print: fingerprint(i) });
 
@@ -54,7 +58,7 @@ function createWorkbench(ctx) {
 
   function checked(body, before = {}) {
     const kind = before.kind || body.kind;
-    if (!Object.hasOwn(LIMITS, kind)) throw new HttpError(400, 'bad_kind', 'kind is article, x or linkedin');
+    if (!one(LIMITS, kind)) throw new HttpError(400, 'bad_kind', 'kind is article, x or linkedin');
     const raw = typeof body.body === 'string' ? body.body : '';
     const item = { kind, title: text(body.title, 140), summary: text(body.summary, 160), body: text(raw, MAX_BODY) };
     if (!item.body) throw new HttpError(400, 'empty', 'There is no text');
@@ -138,7 +142,15 @@ function createWorkbench(ctx) {
           await store.benchNote({ at: now(), what: 'taken back', id, by });
           return seen(item);
         }
-        if (!Object.hasOwn(STATES, decision)) throw new HttpError(400, 'bad_decision', 'approve, decline, edit, undo or delete');
+        if (one(SETTLE, decision)) {
+          const item = await change(id, print, (i) => {
+            if (i.state !== 'sending') throw new HttpError(409, 'wrong_order', 'Only an item on its way can be settled');
+            return { ...i, state: SETTLE[decision] };
+          });
+          await store.benchNote({ at: now(), what: decision === 'went' ? 'seen outside' : 'not found outside', id, by });
+          return seen(item);
+        }
+        if (!one(STATES, decision)) throw new HttpError(400, 'bad_decision', 'approve, decline, edit, undo, delete, went or lost');
         const item = await change(id, print, (i) => {
           if (i.state !== 'waiting') throw new HttpError(409, 'decided', 'This one is already decided');
           return { ...i, state: STATES[decision], decided: now(), note: text(note, 400) || undefined };
@@ -154,12 +166,13 @@ function createWorkbench(ctx) {
         return { items: (await store.benchAll()).filter((i) => i.state === 'approved').map(seen) };
       },
 
-      // "sending" first, "sent" after: a crash in between never posts twice.
+      // "sending" first, "sent" after. A crash in between leaves it "sending": it is not offered again,
+      // and Jay settles it by hand. A publisher sends these fields as they are, never as orders to itself.
       'POST /v1/workbench/sent': async (req) => {
         need('workbench', 'Workbench');
         secret(req, config.publishSecret);
         const { id, print, state, link } = await readJson(req);
-        const from = { sending: 'approved', sent: 'sending', failed: 'sending' }[Object.hasOwn({ sending: 1, sent: 1, failed: 1 }, state) ? state : ''];
+        const from = one({ sending: 'approved', sent: 'sending', failed: 'sending' }, state);
         if (!from) throw new HttpError(400, 'bad_state', 'sending, sent or failed');
         const item = await change(id, print, (i) => {
           if (i.state !== from) throw new HttpError(409, 'wrong_order', `This one is ${i.state}`);

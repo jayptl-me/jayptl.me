@@ -227,3 +227,24 @@ test('the page itself: no inline code, no HTML from drafts, cannot be framed', a
   assert.equal(page.status, 200); assert.match(page.headers.get('content-security-policy'), /default-src 'none'.*frame-ancestors 'none'/); assert.equal(page.headers.get('x-frame-options'), 'DENY'); assert.equal(page.headers.get('cache-control'), 'no-store');
   assert.ok(!/<script(?![^>]*src=)|style=|\son\w+=/i.test(page.body)); assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML|document\.write|eval\(/.test(js));
 });
+
+test('nothing that Unicode calls invisible survives, wherever it hides', async () => {
+  const t = await bench(), all = []; for (let c = 1; c < 0xe1000; c++) if (/\p{Default_Ignorable_Code_Point}/u.test(String.fromCodePoint(c))) all.push(c); assert.ok(all.length > 300);
+  const id = (await t.agent({ ...POST, body: 'a' + all.map((c) => String.fromCodePoint(c)).join('') + 'b left\u00a0\u200dright caf\u00e9\u200dx 1\ufe0f end' })).body.id;
+  assert.equal((await t.list()).find((i) => i.id === id).body, 'ab left\u00a0right caf\u00e9x 1 end');
+});
+
+test('an item whose sender stopped halfway is settled by Jay alone, and is never offered twice', async () => {
+  const t = await bench(); const take = async (body) => { await t.agent({ ...POST, body }); const i = (await t.list()).find((x) => x.body === body); await t.me('POST', '/v1/workbench/decide', { id: i.id, print: i.print, decision: 'approve' }); assert.equal((await t.call('POST', '/v1/workbench/sent', { token: 'publish-key', body: { id: i.id, print: i.print, state: 'sending' } })).status, 200); return i; };
+  const a = await take('First'), b = await take('Second'), say = (i, decision) => t.me('POST', '/v1/workbench/decide', { id: i.id, print: i.print, decision });
+  assert.deepEqual((await t.call('GET', '/v1/workbench/approved', { token: 'publish-key' })).body.items, []);
+  for (const token of ['draft-key', 'publish-key']) assert.equal((await t.call('POST', '/v1/workbench/decide', { token, body: { id: a.id, print: a.print, decision: 'went' } })).status, 403);
+  assert.equal((await say(a, 'went')).body.state, 'sent'); assert.equal((await say(a, 'lost')).status, 409); assert.equal((await say(a, 'undo')).status, 409);
+  assert.equal((await say(b, 'lost')).body.state, 'failed'); assert.equal((await say(b, 'undo')).body.state, 'waiting');
+});
+
+test('kind, decision and state must be words, not lists that look like them', async () => {
+  const t = await bench(); assert.equal((await t.agent({ ...POST, kind: ['x'] })).status, 400); await t.agent(POST); const [i] = await t.list();
+  for (const decision of [['approve'], ['went'], { toString: 'approve' }, 'constructor']) assert.equal((await t.me('POST', '/v1/workbench/decide', { id: i.id, print: i.print, decision })).status, 400);
+  assert.equal((await t.call('POST', '/v1/workbench/sent', { token: 'publish-key', body: { id: i.id, print: i.print, state: ['sending'] } })).status, 400);
+});

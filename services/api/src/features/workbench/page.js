@@ -40,13 +40,14 @@ const WORKBENCH_JS = `'use strict';
     $('.kind', c).textContent = KIND[i.kind] + ', name claimed by the agent: ' + i.from + ', ' + when(i.at) + (i.edited ? ', changed by you' : '');
     $('h2', c).textContent = i.title; $('h2', c).hidden = !i.title; $('.sum', c).textContent = i.summary; $('.sum', c).hidden = !i.summary;
     $('.why', c).textContent = i.why ? 'Why now: ' + i.why : ''; $('.why', c).hidden = !i.why; $('.text', c).textContent = i.body;
-    $('.more', c).textContent = i.state === 'failed' ? 'It could not be sent. Take it back, then approve it again.' : i.state === 'sending' ? 'On its way.' : i.note ? 'You said: ' + i.note : i.link ? i.link : ''; $('.more', c).hidden = !$('.more', c).textContent;
+    $('.more', c).textContent = i.state === 'failed' ? 'It could not be sent. Take it back, then approve it again.' : i.state === 'sending' ? 'On its way. If this stays for long, the sender stopped halfway: look whether it is out, then say so here.' : i.note ? 'You said: ' + i.note : i.link ? i.link : ''; $('.more', c).hidden = !$('.more', c).textContent;
     if (i.state === 'waiting') {
       const main = () => [button(i.kind === 'article' ? 'Approve this article' : 'Approve this post', () => decide(i, 'approve', {}, 'Approved. It goes out with the next round.'), 'yes'), button('Change it', edit), button('Not this', () => decide(i, 'decline', {}, 'Put away. You can take it back.')), button('Delete', () => decide(i, 'delete', {}, 'Deleted.'))];
       const edit = () => { form.hidden = false; $('.text', c).hidden = true; for (const n of ['title', 'summary', 'body']) form.elements[n].value = i[n]; for (const n of ['title', 'summary']) form.elements[n].parentElement.hidden = i.kind !== 'article'; count(); act.replaceChildren(button('Save my version', () => decide(i, 'edit', { edit: { title: form.elements.title.value, summary: form.elements.summary.value, body: form.elements.body.value } }, 'Saved. Read it once more, then approve.'), 'yes'), button('Leave it', () => { form.hidden = true; $('.text', c).hidden = false; act.replaceChildren(...main()); act.children[1].focus(); })); form.elements.body.focus(); };
       const count = () => { const n = MAX[i.kind] - [...form.elements.body.value.trim()].length; left.textContent = n < 0 ? -n + ' letters too many' : n + ' letters left'; };
       form.addEventListener('input', count); form.addEventListener('submit', (e) => e.preventDefault()); act.append(...main());
     } else if (i.state === 'approved' || i.state === 'declined' || i.state === 'failed') act.append(button('Take it back', () => decide(i, 'undo', {}, 'Back on the bench.')));
+    else if (i.state === 'sending') act.append(button('It is out', () => decide(i, 'went', {}, 'Noted as sent.')), button('It did not go out', () => decide(i, 'lost', {}, 'Noted. Take it back to send it again.')));
     return c;
   };
   const draw = () => {

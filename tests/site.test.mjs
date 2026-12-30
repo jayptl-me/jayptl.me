@@ -120,3 +120,15 @@ test('headings carry no line and links no default underline', () => { const css 
 test("no empty status pill anywhere", () => { for (const [f, s] of html) assert.ok(!/<span class="st[^"]*"><\/span>/.test(s), f); });
 test('one link effect: the drop is drawn over the words and never takes them apart', () => { const s = fs.readFileSync(ROOT + 'site/scripts/drop.js', 'utf8'); assert.doesNotMatch(s, /\ba\.(innerHTML|textContent|replaceChildren|append|prepend)\s*[=(]/); assert.match(s, /if \(still\(\)/); assert.match(s, /aria-hidden/); for (const [f, h] of html) if (f !== 'index.html') assert.doesNotMatch(h, /data-line/, f); });
 test('no page and no CV claims a finished language model', () => { const files = [...html].map(([f, h]) => [f, h]); for (const f of fs.readdirSync(ROOT + 'site/assets/resumes/html').filter(f => f.endsWith('.html'))) files.push([f, fs.readFileSync(ROOT + 'site/assets/resumes/html/' + f, 'utf8')]); files.push(['resume.json', fs.readFileSync(ROOT + 'site/assets/resumes/resume.json', 'utf8')]); for (const [f, h] of files) assert.doesNotMatch(h, /language models? (?:<[^>]+>)*(?:trained )?from scratch|trained (?:two )?small (?:language|AI) models|trains small language models|both v1 models/i, f); });
+
+test('old addresses that people hold still lead somewhere: CVs, share picture, Markdown copies', () => {
+  const go = new Map(REDIRECTS); for (const c of ['fde', 'fullstack', 'frontend', 'backend', 'mobile', 'ai', 'web3']) { assert.equal(go.get(`/resumes/${c}.pdf`), `/assets/resumes/${c}.pdf`); assert.ok(fs.existsSync(`${DIST}assets/resumes/${c}.pdf`), c); }
+  for (const p of ['/security.txt', '/assets/favicon.ico', '/assets/share-card.png', '/markdown/index.md', '/markdown/pages/about.md']) assert.ok(go.has(p), p);
+});
+
+test('the privacy page names every service that counts, and none that is switched off', () => {
+  const js = fs.readFileSync(ROOT + 'site/scripts/consent.js', 'utf8'), page = html.get('privacy/index.html'), csp = made.csp, key = js.match(/POSTHOG = '([^']*)'/)[1];
+  assert.equal(/PostHog/.test(page), key !== '', 'PostHog on the page and its key go together');
+  assert.ok(js.includes('static.cloudflareinsights.com/beacon.min.js') && csp.includes('https://static.cloudflareinsights.com') && csp.includes('https://cloudflareinsights.com') && /Cloudflare<\/strong>[^<]*measures/.test(page));
+  assert.ok(js.includes('googletagmanager') && /Google Analytics<\/strong> starts only after your yes/.test(page));
+});

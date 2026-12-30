@@ -65,7 +65,7 @@ The footer and case studies can show how many times a page has been read. The co
 The [booking page](https://jayptl.me/book) lets you pick a 15 minute slot from my calendar.
 
 - **What you share**, your name, your email, an optional short note, and the time you picked.
-- **Why**, only to hold the call. Your details go into a Google Calendar invite so Google can email you the invitation with the Google Meet link.
+- **Why**, only to hold the call. Your details go into a Google Calendar invite so Google can email you the invitation and the Google Meet link.
 - **How long**, the API keeps your booking until 30 days after the call, then deletes it automatically. The calendar event stays in my calendar like any meeting; ask and I will delete it.
 - **Cancelling**, the link on your confirmation screen cancels the call and removes the event.
 - **Abuse limits**, a hidden form field, a minimum fill time and per-address limits stop spam. Your IP is used for this only in memory and is never stored.

@@ -128,8 +128,15 @@ test('two looks at a failed link ask for one new link, not two', async () => {
   assert.equal(c.ids.length, 1);
 });
 
-test('a cancelled call gets neither a link nor a mail', async () => {
+test('a call gone from the calendar gets neither a link nor a mail, and says so', async () => {
   const { sent, google } = script({ status: 'cancelled', hangoutLink: LINK });
-  assert.equal(await google.finishMeet('evt1'), '');
+  assert.equal(await google.finishMeet('evt1'), null);
   assert.deepEqual(sent.map((s) => s.method), ['GET']);
+  const answer = (status) => createGoogle(config, {
+    fetch: async (url) => (String(url).includes('/token') ? json({ access_token: 'token', expires_in: 3600 }) : new Response('{}', { status }))
+  }).finishMeet('evt1');
+  assert.equal(await answer(404), null);
+  assert.equal(await answer(410), null);
+  // Negative control: trouble at Google is not a deleted call.
+  await assert.rejects(answer(500));
 });

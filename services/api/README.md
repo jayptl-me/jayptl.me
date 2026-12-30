@@ -48,7 +48,7 @@ them into one object.
 | POST | `/v1/book` | public | `{ name, email, note, slot, company, elapsed }`, creates the event. |
 | POST | `/v1/cancel` | signed token | Cancels a booking from its confirmation link. |
 | GET | `/v1/playing` | public | Newest of Steam and the manual entry. |
-| POST | `/v1/tick` | `TICK_SECRET` | Heartbeat, missing Meet links 15 min ahead, calendar sync every 10 min, 30 day cleanup. |
+| POST | `/v1/tick` | `TICK_SECRET` | Heartbeat, missing Meet links, calendar sync every 10 min, 30 day cleanup. |
 | GET | `/v1/export` | `ADMIN_SECRET` | JSON backup of counts and bookings. The free Redis has no backups. |
 | POST, DELETE | `/v1/admin/playing` | `ADMIN_SECRET` | Set or clear the manual "now playing". |
 | GET | `/v1/admin/ip-check` | `ADMIN_SECRET` | Your own request as the API sees it: which address the limits use. |

@@ -127,7 +127,8 @@ function createGoogle(config, { fetch = globalThis.fetch, now = () => Date.now()
 
     /**
      * The link for an event that was created before Google had one, or ''
-     * while there still is none. Safe to call again and again, also twice at
+     * while there still is none, or null when the event is gone from the
+     * calendar. Safe to call again and again, also twice at
      * once: a link in the making is left alone, a failed one is asked for
      * anew with its own id (Google ignores an id it has seen), and every
      * change counts only if the event is still as we read it. So the guest
@@ -137,7 +138,7 @@ function createGoogle(config, { fetch = globalThis.fetch, now = () => Date.now()
       const path = `/calendars/${cal}/events/${encodeURIComponent(eventId)}`;
       try {
         let event = await call('GET', path);
-        if (!event || event.status === 'cancelled') return '';
+        if (!event || event.status === 'cancelled') return null;
         const asked = event.conferenceData && event.conferenceData.createRequest;
         if (!meetLink(event) && !(asked && asked.status && asked.status.statusCode === 'pending')) {
           event = await call('PATCH', `${path}?conferenceDataVersion=1&sendUpdates=none`, {
@@ -152,6 +153,7 @@ function createGoogle(config, { fetch = globalThis.fetch, now = () => Date.now()
         return link;
       } catch (e) {
         if (e.upstreamStatus === 412) return ''; // changed under us: look again next time
+        if (e.upstreamStatus === 404 || e.upstreamStatus === 410) return null;
         throw e;
       }
     },

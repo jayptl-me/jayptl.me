@@ -67,6 +67,7 @@ function createBooking(ctx) {
   let busyInflight = null;
   let busyGeneration = 0;
   let chaseTimer = null;
+  let chasing = false;
   const emailKey = (email) => keyedHash(email, config.tokenSecret);
 
   function invalidateBusyCache() {
@@ -175,6 +176,14 @@ function createBooking(ctx) {
     await runConcurrent(pending, JOB_CONCURRENCY, async (b) => {
       try {
         const link = await google.finishMeet(b.eventId);
+        if (link === null) {
+          // Deleted from the calendar by hand: nothing left to wait for.
+          await store.deleteBooking(b, emailKey(b.email));
+          invalidateBusyCache();
+          result.released++;
+          left--;
+          return;
+        }
         if (!link) return; // still being made: the next look asks again
         if (await store.setMeet(b.id, link)) result.meetLinks++;
         left--;
@@ -196,10 +205,14 @@ function createBooking(ctx) {
     clearTimeout(chaseTimer);
     chaseTimer = setTimeout(async () => {
       chaseTimer = null;
-      const left = await addMeetLinks(now(), { meetLinks: 0, errors: 0 }).catch((e) => {
+      // One look at a time: a booking made during a slow one waits its turn.
+      if (chasing) return chaseLinks(wait);
+      chasing = true;
+      const left = await addMeetLinks(now(), { meetLinks: 0, released: 0, errors: 0 }).catch((e) => {
         log('meet link check failed', e.message);
         return 1;
       });
+      chasing = false;
       // A booking made meanwhile has already set an earlier look.
       if (left && !chaseTimer) chaseLinks(Math.min(wait * 2, MEET_RETRY_MAX_MS));
     }, wait);

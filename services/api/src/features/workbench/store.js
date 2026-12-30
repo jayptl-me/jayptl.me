@@ -24,7 +24,7 @@ const DELETE_LUA =
 const TIDY_LUA =
   "local all = redis.call('HGETALL', KEYS[1]) local gone = 0\n" +
   "for i = 1, #all, 2 do local item = cjson.decode(all[i + 1]) local age = tonumber(ARGV[1]) - tonumber(item.at)\n" +
-  "if (item.state == 'waiting' and age >= tonumber(ARGV[2])) or (item.state ~= 'waiting' and item.state ~= 'approved' and age > tonumber(ARGV[3])) then gone = gone + redis.call('HDEL', KEYS[1], all[i]) end end\n" +
+  "if (item.state == 'waiting' and age >= tonumber(ARGV[2])) or (item.state ~= 'waiting' and item.state ~= 'approved' and item.state ~= 'sending' and age > tonumber(ARGV[3])) then gone = gone + redis.call('HDEL', KEYS[1], all[i]) end end\n" +
   "return gone";
 
 function createWorkbenchStore(redis) {

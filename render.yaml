@@ -44,6 +44,69 @@ services:
       - path: "/js/*"
         name: Cache-Control
         value: "public, max-age=3600"
+      - path: "/index.md"
+        name: Link
+        value: "<https://jayptl.me/>; rel=\"canonical\""
+      - path: "/about.md"
+        name: Link
+        value: "<https://jayptl.me/about>; rel=\"canonical\""
+      - path: "/ai.md"
+        name: Link
+        value: "<https://jayptl.me/ai>; rel=\"canonical\""
+      - path: "/book.md"
+        name: Link
+        value: "<https://jayptl.me/book>; rel=\"canonical\""
+      - path: "/changelog.md"
+        name: Link
+        value: "<https://jayptl.me/changelog>; rel=\"canonical\""
+      - path: "/colophon.md"
+        name: Link
+        value: "<https://jayptl.me/colophon>; rel=\"canonical\""
+      - path: "/contact.md"
+        name: Link
+        value: "<https://jayptl.me/contact>; rel=\"canonical\""
+      - path: "/design-system.md"
+        name: Link
+        value: "<https://jayptl.me/design-system>; rel=\"canonical\""
+      - path: "/now.md"
+        name: Link
+        value: "<https://jayptl.me/now>; rel=\"canonical\""
+      - path: "/privacy.md"
+        name: Link
+        value: "<https://jayptl.me/privacy>; rel=\"canonical\""
+      - path: "/projects/arms.md"
+        name: Link
+        value: "<https://jayptl.me/projects/arms>; rel=\"canonical\""
+      - path: "/projects/aviz-health.md"
+        name: Link
+        value: "<https://jayptl.me/projects/aviz-health>; rel=\"canonical\""
+      - path: "/projects/genuinest.md"
+        name: Link
+        value: "<https://jayptl.me/projects/genuinest>; rel=\"canonical\""
+      - path: "/projects/mintcool.md"
+        name: Link
+        value: "<https://jayptl.me/projects/mintcool>; rel=\"canonical\""
+      - path: "/projects/sickcv.md"
+        name: Link
+        value: "<https://jayptl.me/projects/sickcv>; rel=\"canonical\""
+      - path: "/projects/swalook.md"
+        name: Link
+        value: "<https://jayptl.me/projects/swalook>; rel=\"canonical\""
+      - path: "/projects/vini-tini.md"
+        name: Link
+        value: "<https://jayptl.me/projects/vini-tini>; rel=\"canonical\""
+      - path: "/resume.md"
+        name: Link
+        value: "<https://jayptl.me/resume>; rel=\"canonical\""
+      - path: "/terms.md"
+        name: Link
+        value: "<https://jayptl.me/terms>; rel=\"canonical\""
+      - path: "/uses.md"
+        name: Link
+        value: "<https://jayptl.me/uses>; rel=\"canonical\""
+      - path: "/projects.md"
+        name: Link
+        value: "<https://jayptl.me/projects>; rel=\"canonical\""
     routes:
       - type: redirect
         source: /index.html

@@ -366,6 +366,10 @@
                 view.completed = true;
                 cancelMsg.textContent = 'Cancelled. The invite is gone from both calendars.';
                 button.hidden = true;
+                var keepEl = cancelView.querySelector('.book-cancel-keep');
+                var hintEl = cancelView.querySelector('.book-cancel-hint');
+                if (keepEl) keepEl.hidden = true;
+                if (hintEl) hintEl.hidden = true;
                 try {
                     history.replaceState(history.state, '', view.path);
                     view.hash = window.location.hash || '';

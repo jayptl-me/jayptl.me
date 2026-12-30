@@ -6,7 +6,7 @@
     "image": "https://jayptl.me/assets/logo-1024.png",
     "email": "hello@jayptl.me",
     "url": "https://jayptl.me/",
-    "summary": "Software engineer shipping client systems end to end since 2022: Flutter apps on Google Play, Next.js and Bun + Hono platforms with documented APIs, self-hosted Docker, Coolify and Traefik infrastructure, and small language models trained from scratch. Integration-heavy work across payments (Cashfree, Razorpay, UPI), KYC (Surepass, Digilocker), real-time video (Agora RTC), maps, and LLM features.",
+    "summary": "Software engineer shipping client systems end to end since 2022: Flutter apps on Google Play, Next.js and Bun + Hono platforms with documented APIs, self-hosted Docker, Coolify and Traefik infrastructure, and experiments in training small language models. Integration-heavy work across payments (Cashfree, Razorpay, UPI), KYC (Surepass, Digilocker), real-time video (Agora RTC), maps, and LLM features.",
     "location": {
       "city": "Anand",
       "region": "Gujarat",
@@ -153,9 +153,9 @@
   "projects": [
     {
       "name": "Vini",
-      "description": "~50M BitNet b1.58 edge assistant trained from scratch in PyTorch; pretrained on ~1.05B tokens, retired v1.",
+      "description": "Training experiment, no finished model: ~50M BitNet b1.58 in PyTorch, one run on ~1.05B tokens.",
       "highlights": [
-        "Model card and training configs on Hugging Face (jayptl-rq/vini-pico)"
+        "Plan and training configs on Hugging Face (jayptl-rq/vini-pico)"
       ],
       "keywords": [
         "PyTorch",
@@ -170,9 +170,9 @@
     },
     {
       "name": "Tini",
-      "description": "~85M dense TypeScript coding model trained from scratch (RoPE, SwiGLU, GQA); 46h on a T4, validation loss 1.31.",
+      "description": "Training experiment, no finished model: ~85M dense (RoPE, SwiGLU, GQA) on TypeScript, 46h on a T4, validation loss 1.31.",
       "highlights": [
-        "Weights not public; Vini's model card is public at jayptl-rq/vini-pico (both v1 models retired on purpose)"
+        "Never good enough to use; the lessons are written down in the case study"
       ],
       "keywords": [
         "PyTorch",

@@ -145,12 +145,11 @@ with your real address. The answer goes to you only; nothing is logged.
 
 ## Storage
 
-The free database plan (30 MB, 30 connections, 100 commands a second) has
-**no TLS and no persistence**. Without TLS the password and every value,
-guest names and emails included, cross the internet in plain text between
-the host and the database. Weigh that before switching booking on; TLS
-comes with a paid plan (`rediss://` URL, no code change). The export is
-the only backup.
+The database is a free Aiven for Valkey (the open copy of Redis), reached over
+TLS. The server **refuses to start** with a plain `redis://` address, except
+on the same machine for development and tests: without TLS the password, guest
+names, emails and approved texts could be read or changed on the way. The
+export is the only backup.
 
 What the API keeps, at most: views about 2 KB (one hash field per sitemap
 page), uptime about 10 KB (one 180 byte bitmap per day, kept 40 days),
@@ -162,8 +161,8 @@ pipeline). The uptime math uses `BITCOUNT ... BIT` and the email index uses
 
 ## Your setup
 
-1. **Redis Cloud**: create a free database, copy its `redis://` URL (see
-   "Storage": the free plan has no TLS).
+1. **Aiven**: create a free Valkey service, copy its `rediss://` address (see
+   "Storage"; a plain `redis://` one is refused).
 2. **Google**: in a Google Cloud project, enable the Google Calendar API.
    Configure the OAuth consent screen (External, scopes `calendar.events`
    and `calendar.freebusy`) and **publish it "In production"**: in

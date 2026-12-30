@@ -73,13 +73,14 @@ function createServer({
       const timer = setTimeout(() => finish(0), shutdownTimeoutMs);
       timer.unref();
 
-      server.close(async () => {
+      server.close(async (closeErr) => {
+        if (closeErr) logFn('server close failed', closeErr.message);
         try {
           if (redis) await redis.quit();
         } catch (err) {
           logFn('redis quit failed', err && err.message ? err.message : String(err));
         } finally {
-          finish(0);
+          finish(closeErr ? 1 : 0);
         }
       });
       if (typeof server.closeIdleConnections === 'function') server.closeIdleConnections();
@@ -95,10 +96,11 @@ function startServer(options = {}) {
   const logFn = options.log || log;
   const exit = options.exit || ((code) => proc.exit(code));
   const instance = createServer({ ...options, log: logFn, exit });
-  const { config, on, server, shutdown } = instance;
+  const { config, on, app, server, shutdown } = instance;
 
   server.listen(config.port, () => {
     logFn(`jayptl-api listening on :${config.port}`, JSON.stringify(on));
+    if (app.start) app.start();
   });
 
   proc.on('SIGTERM', () => shutdown());

@@ -89,8 +89,8 @@ test('shutdown awaits redis.quit() and closes idle keep-alive connections before
 
   try {
     const done = shutdown();
-    // Wait briefly for server.close callback to invoke redis.quit().
-    await new Promise((r) => setTimeout(r, 40));
+    // However long the machine takes to close the server, up to 4 seconds.
+    for (let i = 0; i < 400 && !events.length; i++) await new Promise((r) => setTimeout(r, 10));
 
     assert.deepEqual(events, ['quit:start'], 'must not exit before redis.quit() resolves');
     assert.equal(exitCode, null);
@@ -102,6 +102,24 @@ test('shutdown awaits redis.quit() and closes idle keep-alive connections before
   } finally {
     agent.destroy();
   }
+});
+
+test('a server that cannot be closed is not reported as a clean stop', async () => {
+  const { createServer } = require('../../src/core/server.js');
+  const logs = [];
+  const exits = [];
+  let quits = 0;
+  const { shutdown } = createServer({
+    env: { PORT: '0', REDIS_URL: 'redis://127.0.0.1:6379' },
+    log: (...args) => logs.push(args.join(' ')),
+    createRedis: () => ({ quit: async () => { quits++; } }),
+    createStore: () => ({}),
+    exit: (code) => exits.push(code)
+  });
+  await shutdown(); // never listened, so close reports an error
+  assert.deepEqual(exits, [1]);
+  assert.equal(quits, 1, 'the store is still closed');
+  assert.ok(logs.some((l) => l.includes('server close failed')));
 });
 
 test('shutdown handles redis.quit() rejection cleanly without unhandled rejection', async () => {

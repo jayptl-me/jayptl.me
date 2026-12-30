@@ -18,7 +18,7 @@ function jsonRes(status, body) {
   };
 }
 
-test('partial outage: GetRecentlyPlayedGames HTTP 503 degrades to recentMinutes 0 when active game exists', async () => {
+test('partial outage: GetRecentlyPlayedGames HTTP 503 says recentMinutes is unknown, not 0', async () => {
   const fetch = async (url) => {
     const u = String(url);
     if (u.includes('GetPlayerSummaries')) {
@@ -37,7 +37,7 @@ test('partial outage: GetRecentlyPlayedGames HTTP 503 degrades to recentMinutes 
     game: 'Hades II',
     now: true,
     at: '2026-09-28T10:00:00.000Z',
-    recentMinutes: 0
+    recentMinutes: null
   });
 });
 

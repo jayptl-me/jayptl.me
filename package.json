@@ -16,7 +16,8 @@
     "test": "node --run build && node --run test:site && node --run test:api && node --run test:booking-perf",
     "deploy:build": "node --run build",
     "deploy:prepare": "node --run build",
-    "test:deploy": "node --run test"
+    "commits:refresh": "node scripts/fetch-commits.mjs",
+    "test:deploy": "node --run commits:refresh && node --run test"
   },
   "devDependencies": {
     "cssnano": "10.1.1",

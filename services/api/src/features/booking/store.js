@@ -10,6 +10,11 @@
 
 const { hashToObject, DAY_MS } = require('../../core/redis-shapes');
 
+// Check and write in one step: a booking cancelled a moment earlier must
+// not come back as a half-empty record.
+const SET_MEET_LUA = "if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end\n" +
+  "redis.call('HSET', KEYS[1], 'meet', ARGV[1]) return 1";
+
 function toBooking(reply) {
   const h = hashToObject(reply);
   if (!h) return null;
@@ -94,18 +99,12 @@ function createBookingStore(redis, { keepDays = 30 } = {}) {
       await redis.command(['ZREMRANGEBYSCORE', 'bk:start', '-inf', ms]);
     },
 
-    /**
-     * The expiry is set again with the link: if a cancel deleted the
-     * booking a moment earlier, the leftover field still goes away.
-     */
+    /** Save the link; false when the booking is gone. Its expiry stays as it was. */
     async setMeet(b, link) {
       if (typeof link !== 'string' || !link.trim() || link === 'added') {
         throw new Error('A confirmed Meet link is required');
       }
-      await redis.pipeline([
-        ['HSET', 'bk:' + b.id, 'meet', link],
-        ['PEXPIREAT', 'bk:' + b.id, b.end + keepDays * DAY_MS]
-      ]);
+      return Number(await redis.command(['EVAL', SET_MEET_LUA, 1, 'bk:' + b.id, link])) === 1;
     },
 
     async deleteBooking(b, emailHash) {
@@ -131,4 +130,4 @@ function createBookingStore(redis, { keepDays = 30 } = {}) {
   };
 }
 
-module.exports = { createBookingStore };
+module.exports = { createBookingStore, SET_MEET_LUA };

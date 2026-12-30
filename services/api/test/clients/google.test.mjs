@@ -37,7 +37,25 @@ test('attendance matches mixed-case guest email as declined', async () => {
   assert.equal(await google.attendance('evt-1', 'GUEST@example.com'), 'declined');
 });
 
-test('two HTTP 401 responses clear the cached token and trigger two token fetches', async () => {
+test('a read refused with 401 is asked once more with a new token; a write never is', async () => {
+  let tokenFetches = 0;
+  const sent = [];
+  const fetch = async (url, opts) => {
+    if (String(url).includes('oauth2.googleapis.com')) return jsonRes(200, { access_token: `tok-${++tokenFetches}`, expires_in: 3600 });
+    sent.push(opts.method + ' ' + opts.headers.Authorization);
+    return opts.headers.Authorization === 'Bearer tok-1' ? jsonRes(401, {}) : jsonRes(200, { status: 'confirmed' });
+  };
+  const read = createGoogle(CONFIG, { fetch, now: () => 1_000_000 });
+  assert.equal(await read.attendance('evt-1', 'g@example.com'), 'ok');
+  assert.deepEqual(sent, ['GET Bearer tok-1', 'GET Bearer tok-2']);
+  tokenFetches = 0;
+  sent.length = 0;
+  const write = createGoogle(CONFIG, { fetch, now: () => 1_000_000 });
+  await assert.rejects(write.deleteEvent('evt-1'), (err) => err.upstreamStatus === 401);
+  assert.deepEqual(sent, ['DELETE Bearer tok-1']);
+});
+
+test('every HTTP 401 clears the cached token, and a read gives up after its second try', async () => {
   let tokenFetches = 0;
   const authHeaders = [];
   const fetch = async (url, opts) => {
@@ -59,8 +77,8 @@ test('two HTTP 401 responses clear the cached token and trigger two token fetche
     (err) => err.upstreamStatus === 401
   );
 
-  assert.equal(tokenFetches, 2);
-  assert.deepEqual(authHeaders, ['Bearer tok-1', 'Bearer tok-2']);
+  assert.equal(tokenFetches, 4);
+  assert.deepEqual(authHeaders, ['Bearer tok-1', 'Bearer tok-2', 'Bearer tok-3', 'Bearer tok-4']);
 });
 
 test('negative control: HTTP 404 and HTTP 500 do not clear the cached OAuth token', async () => {
@@ -156,9 +174,10 @@ test('401 while another refresh is already in flight does not break single-fligh
   await new Promise((r) => setImmediate(r));
   assert.equal(tokenFetches, 2);
 
-  // Call 1 now receives 401 while tok-2 refresh is in flight.
+  // Call 1 now receives 401 while tok-2 refresh is in flight: it waits for
+  // that token and asks once more, without a refresh of its own.
   releaseFirstApi();
-  await assert.rejects(first, (err) => err.upstreamStatus === 401);
+  await new Promise((r) => setImmediate(r));
 
   // Call 3 starts while tok-2 refresh is still in flight; it must share the in-flight refresh.
   const third = google.busy(1000, 2000, 'UTC');
@@ -166,7 +185,7 @@ test('401 while another refresh is already in flight does not break single-fligh
   assert.equal(tokenFetches, 2);
 
   releaseSecondToken();
-  await Promise.all([second, third]);
+  await Promise.all([first, second, third]);
   assert.equal(tokenFetches, 2);
 });
 
@@ -223,7 +242,7 @@ test('createEvent, addMeet, attendance statuses, deleteEvent, and HTTP 204', asy
       return jsonRes(200, { access_token: 'tok', expires_in: 3600 });
     }
     seen.push({ url: u, method: opts.method, headers: opts.headers, body: opts.body ? JSON.parse(opts.body) : null });
-    if (opts.method === 'POST' && u.includes('/events?sendUpdates=all')) {
+    if (opts.method === 'POST' && u.includes('/events?')) {
       return jsonRes(200, { id: 'evt-99' });
     }
     if (opts.method === 'GET' && ['evt-99', 'evt-ep', 'evt-empty'].some(id => u.endsWith('/events/' + id))) {
@@ -272,13 +291,17 @@ test('createEvent, addMeet, attendance statuses, deleteEvent, and HTTP 204', asy
     email: 'ada@example.com',
     note: 'Topic',
     timeZone: 'Asia/Kolkata',
-    cancelUrl: 'https://jayptl.me/cancel/1'
+    cancelUrl: 'https://jayptl.me/cancel/1',
+    requestId: 'jayptl-1'
   });
   assert.equal(created.id, 'evt-99');
   assert.equal(seen[0].headers['Content-Type'], 'application/json');
   assert.match(seen[0].body.description, /Note from Ada:\nTopic/);
   assert.match(seen[0].body.description, /Cancel here: https:\/\/jayptl\.me\/cancel\/1/);
-  assert.match(seen[0].url, /calendars\/jay%40example\.com\/events\?sendUpdates=all$/);
+  assert.match(seen[0].url, /calendars\/jay%40example\.com\/events\?conferenceDataVersion=1&sendUpdates=all$/);
+  assert.deepEqual(seen[0].body.conferenceData, { createRequest: { requestId: 'jayptl-1', conferenceSolutionKey: { type: 'hangoutsMeet' } } });
+  assert.doesNotMatch(seen[0].body.description, /15 minutes before/);
+  assert.equal(created.meet, '', 'no link yet does not fail the booking');
 
   assert.equal(await google.addMeet('evt-99', 'req-1'), 'https://meet.google.com/abc-defg-hij');
   assert.equal(await google.addMeet('evt-ep', 'req-2'), 'https://meet.google.com/vid-only');
@@ -295,4 +318,61 @@ test('createEvent, addMeet, attendance statuses, deleteEvent, and HTTP 204', asy
   await google.deleteEvent('evt-404', { notify: false });
   assert.match(seen[seen.length - 1].url, /sendUpdates=none$/);
   await assert.rejects(google.deleteEvent('evt-503'), (err) => err.upstreamStatus === 503);
+});
+
+const LINK = 'https://meet.google.com/abc-defg-hij';
+
+/** A calendar with one event, that checks If-Match the way Google documents it. */
+function liveEvent(first) {
+  let event = { id: 'evt1', status: 'confirmed', ...first };
+  let version = 1;
+  const mails = [];
+  const ids = [];
+  const fetch = async (url, options) => {
+    if (String(url).includes('oauth2.googleapis.com')) return jsonRes(200, { access_token: 'tok', expires_in: 3600 });
+    await new Promise((r) => setTimeout(r, 5));
+    if (options.method === 'PATCH') {
+      if (options.headers['If-Match'] !== String(version)) return jsonRes(412, {});
+      const body = JSON.parse(options.body);
+      version++;
+      if (body.location) event = { ...event, location: body.location };
+      if (body.conferenceData) {
+        const { requestId } = body.conferenceData.createRequest;
+        ids.push(requestId);
+        event = { ...event, conferenceData: { createRequest: { requestId, status: { statusCode: 'pending' } } } };
+      }
+      if (String(url).includes('sendUpdates=all')) mails.push(body);
+    }
+    return jsonRes(200, { ...event, etag: String(version) });
+  };
+  return { mails, ids, google: createGoogle(CONFIG, { fetch, now: () => 1_000_000 }) };
+}
+
+test('two looks at the same moment send one mail, and a later look sends none', async () => {
+  const c = liveEvent({ hangoutLink: LINK });
+  const got = await Promise.all([c.google.addMeet('evt1', 'r'), c.google.addMeet('evt1', 'r')]);
+  assert.deepEqual(got.sort(), ['', LINK]);
+  assert.equal(await c.google.addMeet('evt1', 'r'), LINK, 'the loser finds it next time');
+  assert.equal(c.mails.length, 1);
+});
+
+test('two looks at a failed link ask for one new link, not two, and send no mail', async () => {
+  const c = liveEvent({ conferenceData: { createRequest: { requestId: 'r', status: { statusCode: 'failure' } } } });
+  await Promise.all([c.google.addMeet('evt1', 'r'), c.google.addMeet('evt1', 'r')]);
+  assert.equal(c.ids.length, 1);
+  assert.notEqual(c.ids[0], 'r');
+  assert.equal(c.mails.length, 0);
+});
+
+test('a call gone from the calendar gets neither a link nor a mail, and says so', async () => {
+  const c = liveEvent({ status: 'cancelled', hangoutLink: LINK });
+  assert.equal(await c.google.addMeet('evt1', 'r'), null);
+  assert.equal(c.mails.length, 0);
+  const answer = (status) => createGoogle(CONFIG, {
+    fetch: async (url) => (String(url).includes('oauth2.googleapis.com') ? jsonRes(200, { access_token: 'tok', expires_in: 3600 }) : jsonRes(status, {}))
+  }).addMeet('evt1', 'r');
+  assert.equal(await answer(404), null);
+  assert.equal(await answer(410), null);
+  // Negative control: trouble at Google is not a deleted call.
+  await assert.rejects(answer(500));
 });

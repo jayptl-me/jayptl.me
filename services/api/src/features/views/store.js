@@ -61,4 +61,4 @@ function createViewsStore(redis) {
   };
 }
 
-module.exports = { createViewsStore };
+module.exports = { createViewsStore, SITE_HIT_LUA };

@@ -152,6 +152,16 @@ test('POST /v1/admin/playing normalizes timestamps, clamps fields, and coerces n
   });
   assert.deepEqual(JSON.parse(t.redis.kv.get('play:manual')), custom.body);
 
+  // Exactly at the limit nothing is cut; one more character is.
+  for (const over of [0, 1]) {
+    const edge = await t.call('POST', '/v1/admin/playing', {
+      token: 'admin-secret',
+      body: { game: 'g'.repeat(80) + 'X'.repeat(over), platform: 'p'.repeat(40) + 'X'.repeat(over) }
+    });
+    assert.equal(edge.body.game, 'g'.repeat(80));
+    assert.equal(edge.body.platform, 'p'.repeat(40));
+  }
+
   // Invalid at falls back to the injected clock; missing platform defaults to empty string; falsy now coerces to false.
   const invalidAt = await t.call('POST', '/v1/admin/playing', {
     token: 'admin-secret',

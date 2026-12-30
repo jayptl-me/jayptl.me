@@ -57,3 +57,6 @@ $$('[data-trail]').forEach(r => { const s = document.createElementNS('http://www
 
 // less movement: the visitor's own switch, next to what the system says
 { const c = $('[data-calm]'); if (c) { const say = () => c.setAttribute('aria-pressed', root.classList.contains('calm')); say(); c.onclick = () => { root.classList.toggle('calm'); keep('calm', root.classList.contains('calm') ? '1' : '0'); say(); }; } }
+
+// A hello for people who open the tools of their browser, once per visit
+try { if (!sessionStorage.getItem('hello')) { sessionStorage.setItem('hello', '1'); console.log(`%c${['.------------------------------------.', '|  jayptl.me                         |', '|  hand-written HTML, CSS and JS.    |', '|  no framework, no UI kit, no CDN.  |', '|                                    |', '|  curious how it works? /colophon   |', '|  say hi: hello@jayptl.me           |', "'------------------------------------'"].join('\n')}`, 'font-family:monospace;line-height:1.25;color:#3b82d6'); } } catch { /* private window */ }

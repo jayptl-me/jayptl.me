@@ -40,6 +40,10 @@ function googleFixture({ calendarId = OWNER, busy, event = { id: EVENT, status: 
       }
       if (u.pathname.endsWith('/events/' + EVENT)) {
         if (options.method === 'GET') return json(currentEvent);
+        if (options.method === 'PATCH' && body.location) {
+          currentEvent = { ...currentEvent, location: body.location };
+          return json(currentEvent);
+        }
         if (options.method === 'PATCH') {
           const requestId = body.conferenceData.createRequest.requestId;
           if (patch) return patch({ requestId, currentEvent, setEvent(value) { currentEvent = value; } });
@@ -52,7 +56,8 @@ function googleFixture({ calendarId = OWNER, busy, event = { id: EVENT, status: 
     }
   });
   return { client, calls, setClock(value) { clock = value; }, setEvent(value) { currentEvent = value; },
-    getEvent() { return currentEvent; }, patches: () => calls.filter(c => c.method === 'PATCH'),
+    getEvent() { return currentEvent; }, patches: () => calls.filter(c => c.method === 'PATCH' && c.body.conferenceData),
+    mails: () => calls.filter(c => c.method === 'PATCH' && c.query.includes('sendUpdates=all')),
     reads: () => calls.filter(c => c.method === 'GET' && c.path.endsWith('/events/' + EVENT)),
     creates: () => calls.filter(c => c.method === 'POST' && c.path.endsWith('/events')) };
 }
@@ -166,7 +171,7 @@ test('real tick polls pending read-only over several ticks, stores the eventual 
     assert.equal((await store.booking(BOOKING)).meet, '');
     assert.equal(g.patches().length, 1);
     const requestId = g.patches()[0].body.conferenceData.createRequest.requestId;
-    assert.match(g.patches()[0].query, /conferenceDataVersion=1&sendUpdates=all/);
+    assert.match(g.patches()[0].query, /conferenceDataVersion=1&sendUpdates=none/);
     const readsBefore = g.reads().length;
     const second = await tick(app, g, 1);
     assert.equal(second.meetLinks, 0);
@@ -181,10 +186,12 @@ test('real tick polls pending read-only over several ticks, stores the eventual 
     assert.equal(fourth.meetLinks, 0);
     assert.equal(g.reads().length, after);
     assert.equal(g.patches().length, 1);
+    assert.equal(g.mails().length, 1, 'the guest hears of the link once');
+    assert.deepEqual(g.mails()[0].body, { location: LINK });
   } finally { await app.close(); }
 });
 
-test('legacy added sentinel reconciles existing conference without a notifying PATCH', async () => {
+test('legacy added sentinel takes over the existing conference and tells the guest once', async () => {
   const g = googleFixture({ event: readyEvent('old-fixture') });
   const app = await boot({ google: g.client });
   try {
@@ -193,6 +200,7 @@ test('legacy added sentinel reconciles existing conference without a notifying P
     assert.equal(r.meetLinks, 1);
     assert.equal((await store.booking(BOOKING)).meet, LINK);
     assert.equal(g.patches().length, 0);
+    assert.equal(g.mails().length, 1);
   } finally { await app.close(); }
 });
 
@@ -230,7 +238,6 @@ test('terminal failed request gets a distinct stable new ID; ambiguous timeout t
 
 for (const [label, event] of [
   ['wrong event ID', { id: 'different', status: 'confirmed' }],
-  ['cancelled event', { id: EVENT, status: 'cancelled' }],
   ['success without video URL', { id: EVENT, conferenceData: { createRequest: { requestId: 'fixture', status: { statusCode: 'success' } } } }],
   ['third-party conference', { id: EVENT, conferenceData: { conferenceSolution: { key: { type: 'addOn' } }, entryPoints: [{ entryPointType: 'video', uri: 'https://example.invalid/call' }] } }],
   ['failed third-party request', { id: EVENT, conferenceData: { createRequest: { requestId: 'other', conferenceSolutionKey: { type: 'addOn' }, status: { statusCode: 'failure' } } } }],

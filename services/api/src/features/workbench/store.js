@@ -45,4 +45,4 @@ function createWorkbenchStore(redis) {
   };
 }
 
-module.exports = { createWorkbenchStore };
+module.exports = { createWorkbenchStore, ADD_LUA, SWAP_LUA };

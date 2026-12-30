@@ -4,7 +4,8 @@
  * Steam play activity through the official Steam Web API. Needs an API
  * key and a SteamID64, and the profile's game details set to public.
  *
- * Returns { game, now, at, recentMinutes } or null:
+ * Returns { game, now, at, recentMinutes } or null (recentMinutes is null
+ * when Steam did not say, which is not the same as 0):
  * - in a game right now (GetPlayerSummaries gameextrainfo), or
  * - the most recently played game (GetOwnedGames rtime_last_played),
  *   with minutes played in the last two weeks (GetRecentlyPlayedGames).
@@ -35,6 +36,7 @@ function createSteam(config, { fetch = globalThis.fetch, now = () => Date.now() 
       const player = ((summary && summary.response && summary.response.players) || [])[0] || {};
       const recentGames = (recent && recent.response && recent.response.games) || [];
       const minutesFor = (appid) => {
+        if (!recent) return null;
         const g = recentGames.find((r) => String(r.appid) === String(appid));
         return g ? Number(g.playtime_2weeks) || 0 : 0;
       };

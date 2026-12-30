@@ -88,12 +88,13 @@ export async function build({ drafts = false, sync = false } = {}) {
   write('css/find.css', await css(calm(read('styles/find.css'))));
   const [page, home] = await Promise.all([js(['data', 'scene', 'device', 'doodle', 'sound', 'jelly', 'letters', 'page', 'moods', 'more', 'hands-on'], s => `(()=>{const water=()=>null;\n${s}\n})();`), js(['home-start', 'scene', 'device', 'water', 'snow', 'doodle', 'sound', 'jelly', 'home'])]);
   write('js/page.js', page); write('js/home.js', home);
-  for (const f of ['find', 'consent', 'site-api', 'slot-picker', 'toys', 'face']) write(`js/${f}.js`, await js([f], s => s));
+  for (const f of ['find', 'consent', 'parts', 'site-api', 'slot-picker', 'toys', 'face', 'door']) write(`js/${f}.js`, await js([f], s => s));
   const found = JSON.parse(read('find.json')); if (posts.length) found.push(['Writing', 'notes from real builds', 'blog', 'Pages'], ...posts.map(p => [p.title, p.description.slice(0, 74), 'blog/' + p.slug, 'Pages'])); write('js/find-data.js', `window.FIND=${JSON.stringify(found)};\n`);
-  const files = new Map();
+  const files = new Map(), y = JSON.parse(read('commits.json')), said = `${y.total.toLocaleString('en-US')} GitHub contributions from ${day(y.from)} to ${day(y.to)}`, first = new Date(y.from + 'T00:00:00Z').getUTCDay();
+  const year = `<div class="year" role="img" aria-label="${said}">${'<i class="no"></i>'.repeat(first)}${[...y.levels].map(l => `<i${l > 0 ? ` class="l${+l}"` : ''}></i>`).join('')}</div><p class="say">${said}, saved when this page was built.</p>`;
   for (const p of list) {
     const cur = p.id.startsWith('projects/') ? '/projects' : p.id === 'book' ? '/contact' : p.route;
-    let body = shell.replace('{{sky}}', p.sky).replace('{{cls}}', p.cls || '').replace(`href="${cur}">`, `href="${cur}" aria-current="page">`).replace('{{main}}', () => p.main);
+    let body = shell.replace('{{sky}}', p.sky).replace('{{cls}}', p.cls || '').replace(`href="${cur}">`, `href="${cur}" aria-current="page">`).replace('{{main}}', () => p.main).replace('{{year}}', () => year);
     if (!posts.length) body = body.replace('<a data-line href="/blog">Writing</a>', '');
     files.set(['404', '500'].includes(p.id) ? p.id + '.html' : p.route.slice(1) + '/index.html', { p, html: `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{{csp}}${head(p)}<script>${THEME}</script><link rel="stylesheet" href="/css/site.css"><link rel="preload" as="font" type="font/woff2" href="/assets/audiowide-400.woff2" crossorigin><link rel="preload" as="font" type="font/woff2" href="/assets/space-grotesk-400.woff2" crossorigin>${AHEAD}</head>\n<body data-page="${p.id}" data-base="/"${p.dev ? ` data-dev="${p.dev.join(' ')}"` : ''}>${body.trim()}\n${(p.scripts || []).map(s => `<script defer src="/js/${s}"></script>`).join('')}<script defer src="/js/page.js"></script><script defer src="/js/consent.js"></script></body></html>\n` });
   }
@@ -109,7 +110,7 @@ export async function build({ drafts = false, sync = false } = {}) {
   if (sync) fs.writeFileSync(DATES, JSON.stringify(dates, null, 1) + '\n');
   write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${open.map(p => `<url><loc>${HOST}${p.route}</loc><lastmod>${dates[p.id].d}</lastmod></url>`).join('\n')}\n</urlset>\n`);
   write('feed.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Jay Patel, writing</title><link>${HOST}/blog</link><description>Notes from real builds.</description><language>en</language><atom:link href="${HOST}/feed.xml" rel="self" type="application/rss+xml"/>${posts.filter(p => !p.draft).slice(0, 20).map(p => `<item><title>${esc(p.title)}</title><link>${HOST}/blog/${p.slug}</link><guid>${HOST}/blog/${p.slug}</guid><pubDate>${new Date(p.date + 'T06:00:00Z').toUTCString()}</pubDate><description>${esc(p.html)}</description></item>`).join('')}</channel></rss>\n`);
-  const copies = list.filter(p => !p.robots).map(p => [p, plain(p)]); for (const [p, t] of copies) write(p.route.slice(1) + '.md', t); write('index.md', read('index.md'));
+  const copies = list.filter(p => !p.robots).map(p => [p, plain(p).replace('{{year}}', said + '.')]); for (const [p, t] of copies) write(p.route.slice(1) + '.md', t); write('index.md', read('index.md'));
   write('llms.txt', `# Jay Patel\n\n> Jay Patel makes whole products, from the first sketch to the servers, in Anand, India.\n\nEvery page also exists as plain Markdown at the address below. All of them in one file: ${HOST}/llms-full.txt\n\n## Pages\n\n- [Home](${HOST}/index.md): Who Jay Patel is, and four works.\n${copies.map(([p]) => `- [${p.title}](${HOST}${p.route}.md): ${p.desc}`).join('\n')}\n\n## Contact\n\n- hello@jayptl.me\n`);
   write('llms-full.txt', [read('index.md'), ...copies.map(([, t]) => t)].join('\n---\n\n'));
   if (sync) fs.writeFileSync(ROOT + 'render.yaml', renderYaml(list, csp));

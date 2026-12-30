@@ -5,6 +5,9 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { encode, Parser, RedisError } = require('../../src/clients/redis.js');
+const { SITE_HIT_LUA } = require('../../src/features/views/store.js');
+const { SET_MEET_LUA } = require('../../src/features/booking/store.js');
+const { ADD_LUA, SWAP_LUA } = require('../../src/features/workbench/store.js');
 
 export function fakeRedis() {
   const kv = new Map();     // string values
@@ -119,7 +122,9 @@ export function fakeRedis() {
         }
         const keys = a.slice(2, 2 + numkeys);
         const argv = a.slice(2 + numkeys);
-        if (keys.length === 2 && argv.length === 2 && a[0].includes('HEXISTS') && a[0].includes('HLEN')) {
+        // Known scripts only, by their exact text; lua.test.mjs holds these
+        // imitations against a real Redis.
+        if (a[0] === SITE_HIT_LUA) {
           const [siteKey, totalKey] = keys;
           const [path, maxPaths] = argv;
           const h = hashes.get(siteKey) || new Map();
@@ -131,10 +136,16 @@ export function fakeRedis() {
           kv.set(totalKey, String(total));
           return [views, total];
         }
-        if (keys.length === 1 && argv.length === 3) {
+        if (a[0] === SET_MEET_LUA) {
+          const h = hashes.get(keys[0]);
+          if (!h) return 0;
+          h.set('meet', argv[0]);
+          return 1;
+        }
+        if (a[0] === ADD_LUA || a[0] === SWAP_LUA) {
           const h = hashes.get(keys[0]) || new Map();
           const [field, x, y] = argv;
-          if (a[0].includes('HSETNX')) {
+          if (a[0] === ADD_LUA) {
             if (h.size >= Number(y) || h.has(field)) return 0;
             h.set(field, x);
           } else {

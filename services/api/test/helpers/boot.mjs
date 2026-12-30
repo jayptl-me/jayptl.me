@@ -26,6 +26,7 @@ export async function boot(overrides = {}) {
     TICK_SECRET: 'tick-secret',
     ADMIN_SECRET: 'admin-secret',
     TOKEN_SECRET: 'token-secret',
+    MEET_RETRY_MS: '600000', // the server's own look for late links stays out of the way unless a test asks for it
     GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret', GOOGLE_REFRESH_TOKEN: 'refresh',
     ...(overrides.steamEnv ? { STEAM_API_KEY: 'k', STEAM_ID: '1' } : {}),
     ...overrides.env
@@ -66,7 +67,7 @@ export async function boot(overrides = {}) {
     return { status: res.status, body: json };
   };
   return {
-    call, raw, redis, google, steam,
+    call, raw, redis, google, steam, app,
     setNow: (ms) => { clock = ms; },
     close: () => new Promise((r) => { server.closeAllConnections(); server.close(r); })
   };

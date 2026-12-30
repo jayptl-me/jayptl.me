@@ -43,4 +43,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [CHANGELO
 
 ## Licence
 
-MIT Licence. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+The code is under the MIT Licence, see [LICENSE](LICENSE). Photos, texts, drawings, sounds and client pictures are not: all rights reserved, see [NOTICE](NOTICE).

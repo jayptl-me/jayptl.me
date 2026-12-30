@@ -190,8 +190,14 @@ services:
         source: /resume
         destination: /resume/index.html
       - type: rewrite
+        source: /terms
+        destination: /terms/index.html
+      - type: rewrite
         source: /uses
         destination: /uses/index.html
       - type: rewrite
         source: /projects
         destination: /projects/index.html
+      - type: rewrite
+        source: /wrong-door
+        destination: /wrong-door/index.html

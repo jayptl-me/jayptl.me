@@ -103,18 +103,10 @@
                 view.hash === (window.location.hash || '') &&
                 view.path === window.location.pathname + window.location.search;
         }
-
-        var statusInk = null;
-
         /** Status line: words always, plus the Ink Status mark when a state is given. */
         function say(text, state) {
             if (!status) return;
             status.textContent = '';
-            if (state && window.InkStatus) {
-                statusInk = statusInk || window.InkStatus.make();
-                window.InkStatus.set(statusInk, state);
-                status.appendChild(statusInk);
-            }
             if (text) status.appendChild(document.createTextNode(text));
         }
 
@@ -148,7 +140,6 @@
                 timesEl.appendChild(input);
                 timesEl.appendChild(label);
             });
-            if (window.Gel) window.Gel.scan(timesEl);
         }
 
         function showDays(slots) {
@@ -183,7 +174,6 @@
                 daysEl.appendChild(label);
                 if (count && !first) first = input;
             }
-            if (window.Gel) window.Gel.scan(daysEl);
             if (first) {
                 first.checked = true;
                 showTimes(first.value);
@@ -291,6 +281,8 @@
                     : code === 'too_many_upcoming' ? 'You already have two upcoming calls. Cancel one from its invite, or email hello@jayptl.me.'
                     : status === 429 ? 'Too many bookings from here today. Email hello@jayptl.me instead.'
                     : status === 400 && serverMsg ? serverMsg + '.'
+                    // No answer, or the server broke off: the invite may still be out.
+                    : !status || status >= 500 ? 'I could not confirm that. If an invite reaches your inbox, you are booked. If not, email hello@jayptl.me.'
                     : 'That did not go through. Try again, or email hello@jayptl.me.';
                 if (code === 'email_invalid') emailInput.setAttribute('aria-invalid', 'true');
                 say(msg);
@@ -312,7 +304,6 @@
             var next = template.cloneNode(true);
             cancelBtn.replaceWith(next);
             cancelBtn = next;
-            if (window.Gel) window.Gel.scan(next);
             if (view) {
                 cancelBtn.addEventListener('click', onCancel);
                 var previous = pendingCancels.get(view.token);

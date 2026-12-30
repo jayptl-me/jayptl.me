@@ -48,7 +48,7 @@ them into one object.
 | POST | `/v1/book` | public | `{ name, email, note, slot, company, elapsed }`, creates the event. |
 | POST | `/v1/cancel` | signed token | Cancels a booking from its confirmation link. |
 | GET | `/v1/playing` | public | Newest of Steam and the manual entry. |
-| POST | `/v1/tick` | `TICK_SECRET` | Heartbeat, Meet links 15 min ahead, calendar sync every 10 min, 30 day cleanup. |
+| POST | `/v1/tick` | `TICK_SECRET` | Heartbeat, missing Meet links, calendar sync every 10 min, 30 day cleanup. |
 | GET | `/v1/export` | `ADMIN_SECRET` | JSON backup of counts and bookings. The free Redis has no backups. |
 | POST, DELETE | `/v1/admin/playing` | `ADMIN_SECRET` | Set or clear the manual "now playing". |
 | GET | `/v1/admin/ip-check` | `ADMIN_SECRET` | Your own request as the API sees it: which address the limits use. |
@@ -75,13 +75,18 @@ still counts as down.
 
 ## How the Meet link lands
 
-1. At booking, the event is created **without** Meet, with the guest
+1. At booking, the event is created **with** its Meet link and the guest
    invited (`sendUpdates=all`). Google emails the invite.
-2. Each tick looks for calls starting within 15 minutes that have no link,
-   adds a Meet conference, and Google emails the guest the updated invite.
-3. With a tick every minute the link arrives 14 to 15 minutes ahead. If
-   ticks stop, it is added on the next one, even after the call started:
-   late, never lost (unless the call has already ended).
+2. Sometimes Google needs a moment for the link. The guest gets the answer
+   at once anyway, and the API looks again by itself: after
+   `MEET_RETRY_MS`, then with doubling pauses up to 10 minutes, until the
+   link is there or the call is over. Then Google emails the updated
+   invite, once. A server start and each tick look too, so neither a
+   restart nor a stopped scheduler loses a link.
+3. A link in the making is left alone; a failed one is asked for again with
+   a new id, because Google ignores an id it has seen. Every change is sent
+   with the event's `etag`, so two looks at once, or a cancel in between,
+   cannot send a second mail or bring a call back.
 
 ## Privacy and abuse
 

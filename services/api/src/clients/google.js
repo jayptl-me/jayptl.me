@@ -5,7 +5,7 @@
  * scripts/google-auth.mjs). Scopes: calendar.events and calendar.freebusy.
  *
  * Only what booking needs: free/busy for slots, create an event with the
- * guest invited, add a Meet link later, delete on cancel. Google emails
+ * guest invited and a Meet link, delete on cancel. Google emails
  * the guest for every change because sendUpdates=all.
  */
 
@@ -144,13 +144,18 @@ function createGoogle(config, { fetch = globalThis.fetch, now = () => Date.now()
     return token;
   }
 
-  async function call(method, path, body) {
+  // Only these ask without changing anything, so only these may be sent twice.
+  const readOnly = (method, path) => method === 'GET' || path === '/freeBusy';
+
+  /** etag: change the event only if nobody else changed it since we read it (412 otherwise). */
+  async function call(method, path, body, { etag, again = readOnly(method, path) } = {}) {
     const usedToken = await accessToken();
     const res = await fetchWithTimeout(fetch, API + path, {
       method,
       headers: {
         Authorization: `Bearer ${usedToken}`,
-        ...(body ? { 'Content-Type': 'application/json' } : {})
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...(etag ? { 'If-Match': etag } : {})
       },
       body: body ? JSON.stringify(body) : undefined
     }, TIMEOUT_MS);
@@ -161,6 +166,8 @@ function createGoogle(config, { fetch = globalThis.fetch, now = () => Date.now()
         token = null;
         tokenExpiry = 0;
       }
+      // Google can end a token early: read once more with a new one.
+      if (res.status === 401 && again) return call(method, path, body, { etag, again: false });
       // upstreamStatus, not status: the API answers its own visitors with
       // a plain 500, never Google's code or path.
       const err = new Error(`Google ${method} ${path.split('?')[0]} failed: ${res.status}`);
@@ -185,55 +192,75 @@ function createGoogle(config, { fetch = globalThis.fetch, now = () => Date.now()
     },
 
     /**
-     * Create the call without a Meet link; Google invites the guest. The
+     * Create the call with its Meet link; Google invites the guest. The
      * cancel link goes in the invite too, so closing the confirmation
      * screen never strands a guest without a way to cancel.
      */
-    async createEvent({ start, end, name, email, note, timeZone, cancelUrl }) {
+    async createEvent({ start, end, name, email, note, timeZone, cancelUrl, requestId }) {
       const description = [
         `15 minute call booked on jayptl.me by ${name}.`,
         note ? `\nNote from ${name}:\n${note}` : '',
-        '\nThe Google Meet link is added to this invite 15 minutes before the start.',
+        '\nJoin with the Google Meet link in this calendar event.',
         cancelUrl ? `\nPlans changed? Cancel here: ${cancelUrl}` : ''
       ].join('\n');
-      return call('POST', `/calendars/${cal}/events?sendUpdates=all`, {
+      const data = await call('POST', `/calendars/${cal}/events?conferenceDataVersion=1&sendUpdates=all`, {
         summary: `15 min with Jay Patel (${name})`,
         description,
-        location: 'Google Meet link arrives 15 minutes before start',
         start: { dateTime: new Date(start).toISOString(), timeZone },
         end: { dateTime: new Date(end).toISOString(), timeZone },
         attendees: [{ email, displayName: name }],
         guestsCanInviteOthers: false,
         guestsCanSeeOtherGuests: false,
-        reminders: { useDefault: true }
+        reminders: { useDefault: true },
+        conferenceData: {
+          createRequest: { requestId, conferenceSolutionKey: { type: 'hangoutsMeet' } }
+        }
       });
+      // Empty when Google has no usable link yet: addMeet asks again. The
+      // invite is out by now, so nothing about the link may fail the booking.
+      let meet = '';
+      try { meet = conferenceState(data, data.id).link || ''; } catch { /* addMeet reports it */ }
+      return { ...data, meet };
     },
 
-    /** Reconcile the asynchronous conference on each tick; never replay a pending creation. */
+    /**
+     * The link for an event Google had not finished at booking, '' while
+     * there still is none, null when the event is gone from the calendar.
+     * Safe to call again, also twice at once: a pending creation is never
+     * replayed, and every change counts only if the event is still as we read
+     * it. So the guest gets one mail, and a cancelled call stays cancelled.
+     */
     async addMeet(eventId, requestId) {
       const eventPath = `/calendars/${cal}/events/${encodeURIComponent(eventId)}`;
-      const before = conferenceState(await call('GET', eventPath), eventId);
-      if (before.state === 'ready') return before.link;
-      if (before.state === 'pending') return '';
-      // Google ignores the previous request ID. Only an explicit terminal
-      // failure permits a new ID. Derive it from the failed request so
-      // identical observed state after a timeout/restart yields the same ID.
-      const nextId = before.state === 'failed'
-        ? createHash('sha256').update(requestId + '\0' + before.requestId).digest('hex')
-        : requestId;
-      const data = await call('PATCH',
-        `${eventPath}?conferenceDataVersion=1&sendUpdates=all`, {
-          location: '',
-          conferenceData: {
-            createRequest: { requestId: nextId, conferenceSolutionKey: { type: 'hangoutsMeet' } }
-          }
-        });
-      const after = conferenceState(data, eventId);
-      if (after.state === 'ready') return after.link;
-      if (after.state === 'failed') throw new Error('Google Meet creation failed');
-      // Pending or an event with no resulting conference yet is unresolved.
-      // The next tick reads Google again, and storage remains unconfirmed.
-      return '';
+      try {
+        let event = await call('GET', eventPath);
+        if (isRecord(event) && event.id === eventId && event.status === 'cancelled') return null;
+        let now = conferenceState(event, eventId);
+        if (now.state === 'pending') return '';
+        if (now.state !== 'ready') {
+          // Google ignores a request ID it has seen. Derive the next one from
+          // the failed request, so the same state seen again after a timeout
+          // or a restart yields the same ID.
+          const nextId = createHash('sha256').update(requestId + '\0' + (now.requestId || '')).digest('hex');
+          event = await call('PATCH', `${eventPath}?conferenceDataVersion=1&sendUpdates=none`, {
+            conferenceData: {
+              createRequest: { requestId: nextId, conferenceSolutionKey: { type: 'hangoutsMeet' } }
+            }
+          }, { etag: event.etag });
+          now = conferenceState(event, eventId);
+          if (now.state === 'failed') throw new Error('Google Meet creation failed');
+          if (now.state !== 'ready') return '';
+        }
+        // The location is the note that the guest was already told.
+        if (event.location !== now.link) {
+          await call('PATCH', `${eventPath}?sendUpdates=all`, { location: now.link }, { etag: event.etag });
+        }
+        return now.link;
+      } catch (e) {
+        if (e.upstreamStatus === 412) return ''; // changed under us: look again next time
+        if (e.upstreamStatus === 404 || e.upstreamStatus === 410) return null;
+        throw e;
+      }
     },
 
     /**

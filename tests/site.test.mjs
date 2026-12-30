@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { build, pages, inlineScripts, renderYaml, post, article, REDIRECTS } from '../scripts/build.mjs';
 import { serve } from '../scripts/serve.mjs';
+import { parse } from '../scripts/fetch-commits.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname, DIST = ROOT + 'dist/';
 const made = await build(), html = new Map(made.files.map(f => [f, fs.readFileSync(DIST + f, 'utf8')])), real = [...html].filter(([f]) => !/^(404|500)\.html$/.test(f));
@@ -73,4 +74,30 @@ test('the local server keeps to the rules of the host', async () => {
     for (const p of ['/nope', '/../package.json', '/%2e%2e/package.json', '/..%2fpackage.json']) { const r = await get(p); assert.equal(r.status, 404, p); assert.ok(!(await r.text()).includes('devDependencies'), p); }
     const h = (await get('/')).headers; assert.equal(h.get('x-frame-options'), 'SAMEORIGIN'); assert.match(h.get('content-security-policy'), /frame-ancestors 'self'/);
   } finally { s.close(); }
+});
+
+test('a script never waits for a part that nobody ships', () => {
+  const src = fs.readdirSync(path.join(DIST, '../site/scripts')).map(f => fs.readFileSync(path.join(DIST, '../site/scripts', f), 'utf8')).join('\n');
+  const used = new Set(all(src, /window\.([A-Z]+[a-z][A-Za-z]*)\b/g)), given = new Set(['AudioContext', ...all(src, /window\.([A-Z][A-Za-z]+) *=[^=]/g)]); // names all in capitals are test hooks that may be absent
+  assert.deepEqual([...used].filter(n => !given.has(n)), []);
+  for (const [f, needs] of [['book/index.html', ['parts', 'site-api', 'slot-picker']], ['about/index.html', ['parts', 'toys']]]) { const order = all(html.get(f), /<script defer src="\/js\/([a-z-]+)\.js"/g); assert.deepEqual(order.filter(n => needs.includes(n)), needs, f); }
+});
+
+test('the GitHub year is read right, and a strange answer is not', () => {
+  const days = parse('<td tabindex="0" data-date="2026-01-02" id="c-1" data-level="2" class="x"></td><td data-date="2026-01-01" id="c-0" data-level="0"></td><tool-tip id="t" for="c-1">1,204 contributions on January 2nd.</tool-tip><tool-tip for="c-0">No contributions on January 1st.</tool-tip>');
+  assert.deepEqual(days, [{ date: '2026-01-01', level: 0, count: 0 }, { date: '2026-01-02', level: 2, count: 1204 }]);
+  assert.deepEqual(parse('<td data-date="x\"><script>" id="a" data-level="9">'), []);
+});
+
+test('a picture with a size written on it keeps its shape', () => {
+  // width="1200" height="750" plus a width in the stylesheet means: 750 high, however narrow. The stylesheet has to say height too.
+  const css = fs.readFileSync(path.join(DIST, '../site/styles/look.css'), 'utf8') + fs.readFileSync(path.join(DIST, '../site/styles/more.css'), 'utf8');
+  for (const [rule, body] of [...css.matchAll(/([^{}]*\bimg)\{([^}]*\bwidth:100%[^}]*)\}/g)].map(m => [m[1], m[2]])) assert.match(body, /height:/, rule);
+});
+
+test('the wrong door stays out of search, names only known rooms, and the law pages are linked everywhere', () => {
+  const door = html.get('wrong-door/index.html'), code = fs.readFileSync(DIST + 'js/door.js', 'utf8');
+  assert.match(door, /name="robots" content="noindex/); assert.ok(!fs.readFileSync(DIST + 'sitemap.xml', 'utf8').includes('wrong-door')); assert.ok(!/innerHTML/.test(code)); assert.match(code, /includes\(/);
+  for (const [f, s] of html) if (f !== 'index.html') for (const p of ['/privacy', '/terms']) assert.ok(s.includes(`href="${p}"`), `${f} -> ${p}`);
+  assert.match(html.get('book/index.html'), /18 and over/); assert.match(html.get('privacy/index.html'), /data-count-none/);
 });

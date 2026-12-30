@@ -51,6 +51,7 @@ test('sign and verify round-trip valid and dotted payloads and reject malformed 
   assert.equal(verify(simple, ''), null);
   assert.equal(verify(simple, null), null);
   assert.equal(verify(simple, undefined), null);
+  for (const badSecret of [123, {}, true]) assert.equal(verify(simple, badSecret), null);
 
   // Negative controls: dotless and leading-dot tokens.
   assert.equal(verify('nodot', secret), null);

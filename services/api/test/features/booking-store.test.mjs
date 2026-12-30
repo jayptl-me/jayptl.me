@@ -39,17 +39,6 @@ test('reading many bookings is one round trip for the ids and one for the detail
   assert.ok(redis.calls - n <= 2, `upcoming round trips: ${redis.calls - n}`);
 });
 
-test('a Meet link written after a cancel cannot leave a record without an expiry', async () => {
-  const redis = fakeRedis();
-  const store = createStore(redis, { keepDays: 30 });
-  const b = booking(1);
-  await store.saveBooking(b, 'hash');
-  await store.deleteBooking(b, 'hash');
-  redis.expiresAt.clear();
-  await store.setMeet(b, 'https://meet.example/x');
-  assert.equal(redis.expiresAt.get('bk:b1'), b.end + 30 * DAY);
-});
-
 test('deleteBookings removes many bookings in one Redis pipeline and skips empty lists', async () => {
   const redis = fakeRedis();
   const store = createStore(redis, { keepDays: 30 });

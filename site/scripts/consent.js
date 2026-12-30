@@ -10,6 +10,8 @@
   if (get() === 'yes') start(); else if (!get() && (live || trial) && document.body.dataset.page) { const f = () => { removeEventListener('scroll', f); setTimeout(ask, trial ? 800 : 9000); }; addEventListener('scroll', f, { passive: true }); }
   const none = () => get() === 'none' || navigator.globalPrivacyControl === true;
   if (live && POSTHOG && !none()) addEventListener('load', () => setTimeout(() => load('https://eu-assets.i.posthog.com/static/array.js', () => window.posthog?.init(POSTHOG, { api_host: 'https://eu.i.posthog.com', cookieless_mode: 'always', person_profiles: 'never', disable_session_recording: true, enable_heatmaps: true, capture_performance: true, capture_exceptions: true })), 1500));
+  // the free booking server sleeps when nobody comes: the first page of a visit wakes it, so the free times are there when they are needed
+  if (live) addEventListener('load', () => setTimeout(() => { try { if (sessionStorage.getItem('woke')) return; sessionStorage.setItem('woke', '1'); } catch { /* private window */ } fetch('https://api.jayptl.me/v1/health', { credentials: 'omit' }).catch(() => {}); }, 1200));
   window.trackEvent = (name, more) => window.dataLayer && window.gtag?.('event', name, more);
   document.querySelector('[data-count]')?.addEventListener('click', ask);
   document.querySelector('[data-count-none]')?.addEventListener('click', () => { set('none'); stop(); window.posthog?.opt_out_capturing?.(); document.querySelector('.count')?.remove(); document.querySelector('[data-count-said]').textContent = 'Done. You are not counted by PostHog or Google.'; });

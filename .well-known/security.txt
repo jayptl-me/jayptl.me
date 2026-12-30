@@ -1,8 +1,0 @@
-# Security contact for jayptl.me (RFC 9116)
-# Refresh Expires before it lapses; RFC 9116 recommends less than a year ahead.
-
-Contact: mailto:hello@jayptl.me
-Contact: mailto:security@jayptl.me
-Expires: 2027-09-01T00:00:00.000Z
-Preferred-Languages: en
-Canonical: https://jayptl.me/.well-known/security.txt

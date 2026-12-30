@@ -1,0 +1,10 @@
+// Bakes the clay drawings once into pictures, so that no visitor's phone has to light clay. Open the printed address in a browser; it saves by itself and stops.
+import http from 'node:http'; import fs from 'node:fs'; import { BIG, SIGN } from './objects.mjs'; import { CLAY } from './drawn.mjs';
+const O = new URL('../assets/', import.meta.url).pathname, defs = CLAY.match(/<filter[\s\S]*<\/filter>/)[0];
+const art = (s, die) => `<g${die ? ' filter="url(#die)"' : ''}>${s.map(([d, c, x = '']) => `<g filter="url(#clay)"><path d="${d}" fill="${c}" ${x}/></g>`).join('')}</g>`;
+const svg = (vb, w, h, a) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="${w}" height="${h}">${defs}${a}</svg>`;
+const names = Object.keys(SIGN), J = [...Object.entries(BIG).map(([n, s]) => ({ o: 'clay-' + n, w: 520, h: 420, s: [svg('-4 -9 208 168', 520, 420, art(s, true))] })), { o: 'clay-signs', w: 8 * 120, h: Math.ceil(names.length / 8) * 120, cell: 120, s: names.map(n => svg('-4 -4 128 128', 120, 120, art(SIGN[n], false))) }];
+fs.writeFileSync(new URL('signs.json', import.meta.url), JSON.stringify(names));
+const page = `<body>baking<script>(async()=>{const J=${JSON.stringify(J).replace(/</g, '\\u003c')};for(const j of J){const c=document.createElement('canvas');c.width=j.w;c.height=j.h;const g=c.getContext('2d');for(let i=0;i<j.s.length;i++){const m=new Image();m.src='data:image/svg+xml,'+encodeURIComponent(j.s[i]);await m.decode();g.drawImage(m,j.cell?i%8*j.cell:0,j.cell?Math.floor(i/8)*j.cell:0)}document.body.append(c);const b=await new Promise(r=>c.toBlob(r,'image/webp',.86));await fetch('/o/'+j.o,{method:'POST',body:b})}await fetch('/end');document.title='baked'})()</script>`;
+const s = http.createServer((q, r) => { if (q.url === '/end') { r.end(); s.close(); setTimeout(() => process.exit(), 300); return; } if (q.url.startsWith('/o/')) { const c = []; q.on('data', d => c.push(d)).on('end', () => { fs.writeFileSync(O + q.url.slice(3).replace(/[^a-z-]/g, '') + '.webp', Buffer.concat(c)); r.end('ok'); }); return; } r.setHeader('content-type', 'text/html'); r.end(page); }).listen(4899, '127.0.0.1');
+setTimeout(() => process.exit(1), 240000);

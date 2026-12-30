@@ -1,0 +1,24 @@
+{
+ "name": "Jay Patel",
+ "short_name": "Jay Patel",
+ "description": "Jay Patel, full-stack, mobile and AI engineer from Anand, India.",
+ "id": "/",
+ "start_url": "/",
+ "scope": "/",
+ "display": "standalone",
+ "lang": "en",
+ "background_color": "#e9f0f9",
+ "theme_color": "#e9f0f9",
+ "icons": [
+  {
+   "src": "/assets/android-chrome-192x192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "/assets/android-chrome-512x512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  }
+ ]
+}

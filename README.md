@@ -1,6 +1,6 @@
 # jayptl.me
 
-Jay Patel's personal portfolio website uses hand-written HTML, CSS, and JavaScript with zero frontend frameworks. The site includes Markdown twins and an OpenAPI 3.1 description.
+Jay Patel's personal site: hand-written HTML, CSS and JavaScript, no framework. The home page scrolls up, from a lake in Ladakh into the clouds.
 
 Live site: [jayptl.me](https://jayptl.me)
 
@@ -10,36 +10,36 @@ Requires [Bun](https://bun.sh) 1.4.4+ and [Node](https://nodejs.org) 26.
 
 ```bash
 bun install
-bun run build
-bun run serve:dist
+bun run build     # writes dist/
+bun run serve     # shows dist/ the way the host does
 ```
+
+`bun run drafts` builds with unpublished articles, for reading them locally.
 
 ## Verify
 
 ```bash
-bun run test        # clean build + node:test suite + booking perf check
-bun run lint        # oxlint
+bun run test      # build, site checks, API tests, booking speed check
+bun run lint
 ```
 
 ## What is in this repo
 
-- `index.html` and `pages/`: home, about, resume, contact, book-a-call, now, uses, colophon, changelog, privacy, design system, and project case studies.
-- `css/` and `js/`: modular stylesheets, early theme boot (`light`/`dark`), navbar, and interactive components.
-- `markdown/`: Markdown twins of pages, served when a client sends `Accept: text/markdown` (`Vary: Accept`).
-- `llms.txt` and `openapi.json`: machine-readable index and OpenAPI 3.1 description.
-- `services/api/`: separate backend API service (`api.jayptl.me`), intentionally deployed separately from the static site (`render.yaml`).
-- `scripts/` and `tests/`: build, optimization, local preview server (`scripts/server.js`), and `node:test` suites.
+- `site/pages/`: one file per page. The first line holds its title, description and settings.
+- `site/shell.html`: the frame around every page. `site/home.html`: the lake.
+- `site/posts/`: articles in Markdown. `draft: true` keeps one out of the built site.
+- `site/styles/`, `site/scripts/`, `site/assets/`, `site/root/`: styles, scripts, pictures and sounds, and files served from the top.
+- `site/art/`: the clay drawings as shapes, and the script that turns them into pictures.
+- `scripts/build.mjs`: builds everything, including the sitemap, feed, Markdown copies, `llms.txt` and the content security policy.
+- `services/api/`: the API behind `api.jayptl.me`, deployed separately.
 
-## Notes
+## After changing a page
 
-- Static production hosts use `render.yaml`, `_headers`, `_redirects`, and `.htaccess` parity files; `scripts/server.js` mirrors those behaviours locally.
-- External edge settings (such as bot allowlists and `www` → apex redirects) live in the DNS/CDN dashboard rather than in this repo.
+Run `bun run sync`. It rewrites `render.yaml` (headers, redirects, routes) and the change dates in `site/dates.json`. The tests fail if `render.yaml` and the pages disagree.
 
 ## Contributing & security
 
-- Bug reports and improvements: see [CONTRIBUTING.md](CONTRIBUTING.md).
-- Security reports: see [SECURITY.md](SECURITY.md) (private GitHub Security Advisories).
-- Site updates: see [CHANGELOG.md](CHANGELOG.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ## Licence
 

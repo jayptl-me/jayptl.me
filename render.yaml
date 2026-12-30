@@ -10,7 +10,7 @@ services:
     headers:
       - path: "/*"
         name: Content-Security-Policy
-        value: "default-src 'none'; script-src 'self' 'sha256-3BkDaWA9jzNTMs41/Hrfc7OWZOjEysnmpYUr2o956eE=' 'sha256-QPQ16kALb6RRKh/s44zcte5/CZerpu42v8cJk8nnBDo=' 'sha256-SCanKGiStfYFMEwTpS7tO0rmj5bKZKk3lcCxy5AJaNk=' 'sha256-Yl0+ll69CaNgbG6iLKoxyo80LATVNzT/cPS3BRGYtvo=' 'sha256-oqjlO2d1s152dCNshVZMYKQL5b23No7YSmed19eCizA=' https://www.googletagmanager.com https://static.cloudflareinsights.com https://eu-assets.i.posthog.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://www.google-analytics.com https://www.googletagmanager.com; font-src 'self'; media-src 'self'; connect-src 'self' https://api.jayptl.me https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://cloudflareinsights.com https://eu.i.posthog.com https://eu-assets.i.posthog.com; manifest-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors 'self'; upgrade-insecure-requests"
+        value: "default-src 'none'; script-src 'self' 'sha256-3BkDaWA9jzNTMs41/Hrfc7OWZOjEysnmpYUr2o956eE=' 'sha256-Yl0+ll69CaNgbG6iLKoxyo80LATVNzT/cPS3BRGYtvo=' 'sha256-eQwFYgTP7aAgA/moL8r3hAlCJnGnSEYNzGF+kkY+7Hk=' 'sha256-oqjlO2d1s152dCNshVZMYKQL5b23No7YSmed19eCizA=' 'sha256-u+iCGryXhskqIBupeNRhtQH4SVCBZ3tJ1VTJGMEtMJM=' https://www.googletagmanager.com https://static.cloudflareinsights.com https://eu-assets.i.posthog.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://www.google-analytics.com https://www.googletagmanager.com; font-src 'self'; media-src 'self'; connect-src 'self' https://api.jayptl.me https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://cloudflareinsights.com https://eu.i.posthog.com https://eu-assets.i.posthog.com; manifest-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors 'self'; upgrade-insecure-requests"
       - path: "/*"
         name: Strict-Transport-Security
         value: "max-age=31536000"
@@ -35,6 +35,9 @@ services:
       - path: "/assets/*"
         name: Cache-Control
         value: "public, max-age=604800"
+      - path: "/assets/resumes/*"
+        name: X-Robots-Tag
+        value: "noindex"
       - path: "/css/*"
         name: Cache-Control
         value: "public, max-age=3600"
@@ -100,46 +103,91 @@ services:
         source: /markdown/pages/projects/index.md
         destination: /projects.md
       - type: redirect
+        source: /pages/projects/index.md
+        destination: /projects.md
+      - type: redirect
         source: /markdown/pages/about.md
+        destination: /about.md
+      - type: redirect
+        source: /pages/about.md
         destination: /about.md
       - type: redirect
         source: /markdown/pages/ai.md
         destination: /ai.md
       - type: redirect
+        source: /pages/ai.md
+        destination: /ai.md
+      - type: redirect
         source: /markdown/pages/book.md
+        destination: /book.md
+      - type: redirect
+        source: /pages/book.md
         destination: /book.md
       - type: redirect
         source: /markdown/pages/changelog.md
         destination: /changelog.md
       - type: redirect
+        source: /pages/changelog.md
+        destination: /changelog.md
+      - type: redirect
         source: /markdown/pages/colophon.md
+        destination: /colophon.md
+      - type: redirect
+        source: /pages/colophon.md
         destination: /colophon.md
       - type: redirect
         source: /markdown/pages/contact.md
         destination: /contact.md
       - type: redirect
+        source: /pages/contact.md
+        destination: /contact.md
+      - type: redirect
         source: /markdown/pages/now.md
+        destination: /now.md
+      - type: redirect
+        source: /pages/now.md
         destination: /now.md
       - type: redirect
         source: /markdown/pages/privacy.md
         destination: /privacy.md
       - type: redirect
+        source: /pages/privacy.md
+        destination: /privacy.md
+      - type: redirect
         source: /markdown/pages/resume.md
+        destination: /resume.md
+      - type: redirect
+        source: /pages/resume.md
         destination: /resume.md
       - type: redirect
         source: /markdown/pages/uses.md
         destination: /uses.md
       - type: redirect
+        source: /pages/uses.md
+        destination: /uses.md
+      - type: redirect
         source: /markdown/pages/projects/aviz-health.md
+        destination: /projects/aviz-health.md
+      - type: redirect
+        source: /pages/projects/aviz-health.md
         destination: /projects/aviz-health.md
       - type: redirect
         source: /markdown/pages/projects/genuinest.md
         destination: /projects/genuinest.md
       - type: redirect
+        source: /pages/projects/genuinest.md
+        destination: /projects/genuinest.md
+      - type: redirect
         source: /markdown/pages/projects/swalook.md
         destination: /projects/swalook.md
       - type: redirect
+        source: /pages/projects/swalook.md
+        destination: /projects/swalook.md
+      - type: redirect
         source: /markdown/pages/projects/vini-tini.md
+        destination: /projects/vini-tini.md
+      - type: redirect
+        source: /pages/projects/vini-tini.md
         destination: /projects/vini-tini.md
       - type: redirect
         source: /about.html

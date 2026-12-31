@@ -30,7 +30,7 @@ const WORKBENCH_JS = `'use strict';
   };
   const button = (label, act, cls) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (cls) b.className = cls; b.addEventListener('click', act); return b; };
   const decide = async (i, decision, extra, done) => {
-    if (busy) return; busy = true; document.body.classList.add('busy');
+    if (busy) return; busy = true; loadSeq++; document.body.classList.add('busy');
     try { const n = await talk('/v1/workbench/decide', { id: i.id, print: i.print, decision, ...extra }); items = n.state === 'deleted' ? items.filter((x) => x.id !== n.id) : items.map((x) => (x.id === n.id ? n : x)); draw(); say(done); }
     catch (e) { say(e.message); if (/Read it again/.test(e.message)) await load(e.message); }
     finally { busy = false; document.body.classList.remove('busy'); }

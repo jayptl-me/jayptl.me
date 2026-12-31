@@ -40,7 +40,8 @@ const text = (v, max) => {
   if (typeof v !== 'string') return '';
   const clean = v.toWellFormed().replace(/\r\n?/g, '\n').replace(UNSEEN, '').replace(LOOSE_COLOUR, '').replace(LOOSE_JOINER, '').trim();
   const pts = [...clean];
-  return pts.length > max ? pts.slice(0, max).join('') : clean;
+  if (pts.length <= max) return clean;
+  return pts.slice(0, max).join('').replace(LOOSE_COLOUR, '').replace(LOOSE_JOINER, '').trim();
 };
 const fingerprint = (i) => crypto.createHash('sha256').update(JSON.stringify([i.kind, i.title, i.summary, i.body])).digest('hex');
 const seen = (i) => ({ ...i, print: fingerprint(i) });
@@ -182,7 +183,7 @@ function createWorkbench(ctx) {
         const nextClaim = state === 'sending' ? crypto.randomUUID() : undefined;
         const item = await change(id, print, (i) => {
           if (i.state !== from) throw new HttpError(409, 'wrong_order', `This one is ${i.state}`);
-          if (from === 'sending' && i.claim && claim !== i.claim) throw new HttpError(409, 'stale_claim', 'This attempt is no longer current');
+          if (from === 'sending' && (!i.claim || claim !== i.claim)) throw new HttpError(409, 'stale_claim', 'This attempt is no longer current');
           return { ...i, state, claim: nextClaim, link: /^https:\/\/[^\s"'<>]{1,300}$/.test(String(link || '')) ? link : undefined };
         });
         await noteSafe({ at: now(), what: state, id, by: 'publisher' });

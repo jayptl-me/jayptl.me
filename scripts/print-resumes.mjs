@@ -23,10 +23,11 @@ await Promise.all(tracks.map(async t => {
     fs.writeFileSync(page, fs.readFileSync(SRC + t + '.html', 'utf8').replace(/<link rel="stylesheet"[^>]*>/, () => style).replace(/<title>[^<]*<\/title>/, '<title>Jay Patel, Resume</title>'));
     await new Promise((resolve, reject) => {
       const child = spawn(chrome, ['--headless', '--no-sandbox', '--disable-gpu', '--no-pdf-header-footer', '--user-data-dir=' + tmp + '/u', '--print-to-pdf=' + pdf, 'file://' + page], { stdio: 'ignore' });
-      let timedOut = false;
-      const end = setTimeout(() => { timedOut = true; child.kill(); }, 45000);
-      child.on('error', err => { clearTimeout(end); reject(new Error(`${t}: failed to launch Chromium (${err.message})`)); });
-      child.on('exit', code => { clearTimeout(end); if (timedOut) reject(new Error(`${t}: Chromium timed out`)); else if (code !== 0) reject(new Error(`${t}: Chromium exited with ${code}`)); else resolve(); });
+      let timedOut = false, killTimer = null;
+      const clearTimers = () => { clearTimeout(end); if (killTimer) clearTimeout(killTimer); };
+      const end = setTimeout(() => { timedOut = true; child.kill('SIGTERM'); killTimer = setTimeout(() => { try { child.kill('SIGKILL'); } catch {} }, 2000); }, 45000);
+      child.on('error', err => { clearTimers(); reject(new Error(`${t}: failed to launch Chromium (${err.message})`)); });
+      child.on('exit', code => { clearTimers(); if (timedOut) reject(new Error(`${t}: Chromium timed out`)); else if (code !== 0) reject(new Error(`${t}: Chromium exited with ${code}`)); else resolve(); });
     });
     const n = (fs.readFileSync(pdf, 'latin1').match(/\/Type\s*\/Page(?!s)/g) || []).length;
     if (n !== 1) throw new Error(`${t}: ${n} pages, must be one`);

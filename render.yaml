@@ -151,6 +151,12 @@ services:
         source: /index.html
         destination: /
       - type: redirect
+        source: /pages
+        destination: /
+      - type: redirect
+        source: /pages/
+        destination: /
+      - type: redirect
         source: /work
         destination: /projects
       - type: redirect

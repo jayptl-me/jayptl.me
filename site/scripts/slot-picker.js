@@ -454,7 +454,7 @@
         }
         function onCancelKeydown(e) {
             if (e.key === 'Escape' && context && context.token && !context.completed) {
-                if (pendingCancels.has(context.token)) return;
+                if (e.defaultPrevented || document.querySelector('dialog[open]') || pendingCancels.has(context.token)) return;
                 e.preventDefault();
                 try { history.replaceState(history.state, '', context.path); } catch { /* noop */ }
                 context = { hash: '', path: context.path, token: null, completed: false };

@@ -19,7 +19,7 @@ const { readJson } = require('../../core/http');
 const { createAccess } = require('../../core/access');
 const { WORKBENCH_HTML, WORKBENCH_JS, WORKBENCH_CSS } = require('./page');
 
-const MAX_BODY = 200 * 1024;
+const MAX_BODY = 300 * 1024;
 const MAX_ITEMS = 300;
 const KEEP_DECIDED_MS = 60 * 86400000;
 // A month: a holiday must not cost a draft, and nothing blocks the bench for ever.
@@ -38,7 +38,7 @@ const LOOSE_COLOUR = /(?<!\p{Extended_Pictographic})\ufe0f(?!\u20e3)/gu;
 const LOOSE_JOINER = /(?<![\p{L}\p{M}\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f])[\u200c\u200d]|(?<=[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}])[\u200c\u200d]|[\u200c\u200d]+$/gu;
 const text = (v, max) => {
   if (typeof v !== 'string') return '';
-  const clean = v.toWellFormed().replace(/\r\n?/g, '\n').replace(UNSEEN, '').replace(LOOSE_COLOUR, '').replace(LOOSE_JOINER, '').trim();
+  const clean = v.replace(/\r\n?/g, '\n').replace(UNSEEN, '').toWellFormed().replace(LOOSE_COLOUR, '').replace(LOOSE_JOINER, '').trim();
   const pts = [...clean];
   if (pts.length <= max) return clean;
   return pts.slice(0, max).join('').replace(LOOSE_COLOUR, '').replace(LOOSE_JOINER, '').trim();

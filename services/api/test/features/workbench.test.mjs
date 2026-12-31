@@ -118,7 +118,7 @@ test('two decisions at the same moment: one wins', async () => {
 test('bad drafts are refused and hidden characters are taken out', async () => {
   const t = await bench();
   for (const b of [{ ...POST, kind: 'constructor' }, { ...POST, kind: '__proto__' }, { ...POST, body: '' }, { ...POST, body: 7 }, { ...POST, body: 'x'.repeat(281) }, { kind: 'article', body: 'no title' }]) assert.equal((await t.agent(b)).status, 400, JSON.stringify(b).slice(0, 60));
-  assert.equal((await t.agent({ ...POST, body: 'x'.repeat(210000) })).status, 413);
+  assert.equal((await t.agent({ ...POST, body: 'x'.repeat(310000) })).status, 413);
   await t.agent({ ...POST, body: 'pay\u202e me\u200b\u0007 <b>now</b>', state: 'approved', id: 'mine' });
   const [i] = await t.list();
   assert.equal(i.body, 'pay me <b>now</b>'); assert.equal(i.state, 'waiting'); assert.notEqual(i.id, 'mine');

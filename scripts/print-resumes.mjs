@@ -17,7 +17,7 @@ const css = fs.readFileSync(SRC + 'one-pager.css', 'utf8').replaceAll(':host', '
 const style = `<style>${face('space-grotesk', 'site/assets/space-grotesk-400.woff2', '300 700')}${face('plex-mono', 'scripts/fonts/plex-mono-400.woff2', '400 600')}${css}@page{size:A4;margin:10mm 13mm 9mm}@media print{.contact{display:block!important}.contact span,.contact a{white-space:nowrap!important;display:inline-block}}</style>`;
 const tracks = process.argv.slice(2).length ? process.argv.slice(2) : fs.readdirSync(SRC).filter(f => f.endsWith('.html')).map(f => f.slice(0, -5));
 
-await Promise.all(tracks.map(async t => {
+const results = await Promise.allSettled(tracks.map(async t => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-')), page = tmp + '/cv.html', pdf = tmp + '/cv.pdf';
   try {
     fs.writeFileSync(page, fs.readFileSync(SRC + t + '.html', 'utf8').replace(/<link rel="stylesheet"[^>]*>/, () => style).replace(/<title>[^<]*<\/title>/, '<title>Jay Patel, Resume</title>'));
@@ -36,3 +36,5 @@ await Promise.all(tracks.map(async t => {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 }));
+const failed = results.filter(r => r.status === 'rejected');
+if (failed.length) throw new Error(failed.map(f => f.reason?.message || f.reason).join('; '));

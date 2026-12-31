@@ -55,7 +55,8 @@ const WORKBENCH_JS = `'use strict';
     for (const b of document.querySelectorAll('[data-tab]')) { const n = of(b.dataset.tab).length; b.setAttribute('aria-pressed', b.dataset.tab === tab); b.dataset.n = n || ''; }
     const list = of(tab); if (list.length) $('#list').replaceChildren(...list.map(card)); else { const p = document.createElement('p'); p.className = 'none'; p.textContent = EMPTY[tab]; $('#list').replaceChildren(p); }
   };
-  const load = async (after) => { try { const d = await talk('/v1/workbench'); items = d.items; $('#log').replaceChildren(...d.log.map((l) => { const li = document.createElement('li'); li.textContent = when(l.at) + ': ' + l.what + ', ' + l.by; return li; })); draw(); const n = items.filter((i) => i.state === 'waiting').length; say(after || (n ? n + (n === 1 ? ' is' : ' are') + ' waiting for your yes. Nothing goes out without it.' : 'All done.')); } catch (e) { say(e.message); } };
+  let loadSeq = 0;
+  const load = async (after) => { const seq = ++loadSeq; try { const d = await talk('/v1/workbench'); if (seq !== loadSeq || (!after && (busy || document.querySelector('form:not([hidden])')))) return; items = d.items; $('#log').replaceChildren(...d.log.map((l) => { const li = document.createElement('li'); li.textContent = when(l.at) + ': ' + l.what + ', ' + l.by; return li; })); draw(); const n = items.filter((i) => i.state === 'waiting').length; say(after || (n ? n + (n === 1 ? ' is' : ' are') + ' waiting for your yes. Nothing goes out without it.' : 'All done.')); } catch (e) { if (seq === loadSeq) say(e.message); } };
   $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; draw(); } });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy && !document.querySelector('form:not([hidden])')) load(); });
   load();

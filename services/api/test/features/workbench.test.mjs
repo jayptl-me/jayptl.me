@@ -39,9 +39,14 @@ test('a draft goes from an agent to the owner to the publisher', async () => {
   assert.equal((await t.me('POST', '/v1/workbench/decide', { id: i.id, print: i.print, decision: 'approve' })).body.state, 'approved');
   const out = (await t.call('GET', '/v1/workbench/approved', { token: 'publish-key' })).body.items;
   assert.equal(out.length, 1);
-  const tell = (state, link) => t.call('POST', '/v1/workbench/sent', { token: 'publish-key', body: { id: i.id, print: i.print, state, link } });
+  let claim;
+  const tell = (state, link, c = claim) => t.call('POST', '/v1/workbench/sent', { token: 'publish-key', body: { id: i.id, print: i.print, state, link, ...(c ? { claim: c } : {}) } });
   assert.equal((await tell('sent')).status, 409, 'must say sending first');
-  assert.equal((await tell('sending')).status, 200);
+  const claimed = await tell('sending');
+  assert.equal(claimed.status, 200);
+  claim = claimed.body.claim;
+  assert.ok(claim, 'sending returns a claim token');
+  assert.equal((await tell('sent', 'https://example.com', 'wrong-claim')).status, 409, 'stale claim refused');
   assert.equal((await tell('sending')).status, 409, 'nothing is sent twice');
   assert.equal((await tell('sent', 'https://x.com/jay/1')).status, 200);
   assert.equal((await t.list())[0].link, 'https://x.com/jay/1');
@@ -113,7 +118,7 @@ test('two decisions at the same moment: one wins', async () => {
 test('bad drafts are refused and hidden characters are taken out', async () => {
   const t = await bench();
   for (const b of [{ ...POST, kind: 'constructor' }, { ...POST, kind: '__proto__' }, { ...POST, body: '' }, { ...POST, body: 7 }, { ...POST, body: 'x'.repeat(281) }, { kind: 'article', body: 'no title' }]) assert.equal((await t.agent(b)).status, 400, JSON.stringify(b).slice(0, 60));
-  assert.equal((await t.agent({ ...POST, body: 'x'.repeat(70000) })).status, 413);
+  assert.equal((await t.agent({ ...POST, body: 'x'.repeat(210000) })).status, 413);
   await t.agent({ ...POST, body: 'pay\u202e me\u200b\u0007 <b>now</b>', state: 'approved', id: 'mine' });
   const [i] = await t.list();
   assert.equal(i.body, 'pay me <b>now</b>'); assert.equal(i.state, 'waiting'); assert.notEqual(i.id, 'mine');

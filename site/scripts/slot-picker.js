@@ -452,11 +452,21 @@
             else if (wasCancel) backToBooking();
             else load();
         }
+        function onCancelKeydown(e) {
+            if (e.key === 'Escape' && context && context.token && !context.completed) {
+                e.preventDefault();
+                try { history.replaceState(history.state, '', context.path); } catch { /* noop */ }
+                context = { hash: '', path: context.path, token: null, completed: false };
+                backToBooking();
+            }
+        }
+        window.addEventListener('keydown', onCancelKeydown);
         window.addEventListener('hashchange', onHashChange);
         onHashChange();
         return { dispose: function () {
             active = false;
             context = null;
+            window.removeEventListener('keydown', onCancelKeydown);
             window.removeEventListener('hashchange', onHashChange);
             form.removeEventListener('submit', onSubmit);
             form.elements.email.removeEventListener('input', onEmailInput);

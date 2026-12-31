@@ -149,7 +149,9 @@ The database is a free Aiven for Valkey (the open copy of Redis), reached over
 TLS. The server **refuses to start** with a plain `redis://` address, except
 on the same machine for development and tests: without TLS the password, guest
 names, emails and approved texts could be read or changed on the way. The
-export is the only backup.
+export is the only backup for views, bookings, uptime and now playing. Workbench
+items (`wb:items`) and audit log (`wb:log`) live separately in Redis and are not
+included in `/v1/export`.
 
 What the API keeps, at most: views about 2 KB (one hash field per sitemap
 page), uptime about 10 KB (one 180 byte bitmap per day, kept 40 days),

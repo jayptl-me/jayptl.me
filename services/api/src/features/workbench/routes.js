@@ -19,7 +19,7 @@ const { readJson } = require('../../core/http');
 const { createAccess } = require('../../core/access');
 const { WORKBENCH_HTML, WORKBENCH_JS, WORKBENCH_CSS } = require('./page');
 
-const MAX_BODY = 64 * 1024;
+const MAX_BODY = 200 * 1024;
 const MAX_ITEMS = 300;
 const KEEP_DECIDED_MS = 60 * 86400000;
 // A month: a holiday must not cost a draft, and nothing blocks the bench for ever.
@@ -36,8 +36,12 @@ const one = (table, key) => typeof key === 'string' && Object.hasOwn(table, key)
 const UNSEEN = /(?![\u200c\u200d\ufe0f])[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Co}\p{Cn}\p{Cs}\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2800]/gu;
 const LOOSE_COLOUR = /(?<!\p{Extended_Pictographic})\ufe0f(?!\u20e3)/gu;
 const LOOSE_JOINER = /(?<![\p{L}\p{M}\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f])[\u200c\u200d]|(?<=[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}])[\u200c\u200d]|[\u200c\u200d]+$/gu;
-const text = (v, max) => typeof v !== 'string' ? '' :
-  v.replace(/\r\n?/g, '\n').replace(UNSEEN, '').replace(LOOSE_COLOUR, '').replace(LOOSE_JOINER, '').trim().slice(0, max);
+const text = (v, max) => {
+  if (typeof v !== 'string') return '';
+  const clean = v.toWellFormed().replace(/\r\n?/g, '\n').replace(UNSEEN, '').replace(LOOSE_COLOUR, '').replace(LOOSE_JOINER, '').trim();
+  const pts = [...clean];
+  return pts.length > max ? pts.slice(0, max).join('') : clean;
+};
 const fingerprint = (i) => crypto.createHash('sha256').update(JSON.stringify([i.kind, i.title, i.summary, i.body])).digest('hex');
 const seen = (i) => ({ ...i, print: fingerprint(i) });
 
@@ -83,9 +87,10 @@ function createWorkbench(ctx) {
   }
 
   const page = (type, body) => ({ type, body, guard: (req) => mine(req) });
+  const noteSafe = async (entry) => { try { await store.benchNote(entry); } catch { /* write already succeeded */ } };
   const tidy = async () => {
     const gone = Number(await store.benchTidy(now(), KEEP_WAITING_MS, KEEP_DECIDED_MS));
-    if (gone) await store.benchNote({ at: now(), what: gone + ' old ' + (gone === 1 ? 'item' : 'items') + ' cleared away', by: 'the clock' });
+    if (gone) await noteSafe({ at: now(), what: gone + ' old ' + (gone === 1 ? 'item' : 'items') + ' cleared away', by: 'the clock' });
   };
 
   return {
@@ -103,7 +108,7 @@ function createWorkbench(ctx) {
         const item = { id: crypto.randomUUID(), state: 'waiting', at: now(), ...checked(body), from: text(body.from, 60) || 'an agent', why: text(body.why, 400) };
         await tidy();
         if (!await store.benchAdd(item, MAX_ITEMS)) throw new HttpError(507, 'full', 'The workbench is full');
-        await store.benchNote({ at: now(), what: 'handed in', id: item.id, by: item.from });
+        await noteSafe({ at: now(), what: 'handed in', id: item.id, by: item.from });
         return { id: item.id, state: item.state };
       },
 
@@ -123,7 +128,7 @@ function createWorkbench(ctx) {
             if (i.state !== 'waiting') throw new HttpError(409, 'decided', 'This one is already decided');
             return { ...i, ...checked(edit && typeof edit === 'object' ? edit : {}, i), edited: now() };
           });
-          await store.benchNote({ at: now(), what: 'edited', id, by });
+          await noteSafe({ at: now(), what: 'edited', id, by });
           return seen(item);
         }
         if (decision === 'delete') {
@@ -131,23 +136,23 @@ function createWorkbench(ctx) {
             if (i.state !== 'waiting') throw new HttpError(409, 'decided', 'Only a waiting item can be deleted');
             return null;
           });
-          await store.benchNote({ at: now(), what: 'deleted', id, by });
+          await noteSafe({ at: now(), what: 'deleted', id, by });
           return item;
         }
         if (decision === 'undo') {
           const item = await change(id, print, (i) => {
             if (i.state === 'sent' || i.state === 'sending') throw new HttpError(409, 'gone', 'This is already out');
-            return { ...i, state: 'waiting', at: now(), decided: undefined, note: undefined };
+            return { ...i, state: 'waiting', at: now(), decided: undefined, note: undefined, claim: undefined };
           });
-          await store.benchNote({ at: now(), what: 'taken back', id, by });
+          await noteSafe({ at: now(), what: 'taken back', id, by });
           return seen(item);
         }
         if (one(SETTLE, decision)) {
           const item = await change(id, print, (i) => {
             if (i.state !== 'sending') throw new HttpError(409, 'wrong_order', 'Only an item on its way can be settled');
-            return { ...i, state: SETTLE[decision] };
+            return { ...i, state: SETTLE[decision], claim: undefined };
           });
-          await store.benchNote({ at: now(), what: decision === 'went' ? 'seen outside' : 'not found outside', id, by });
+          await noteSafe({ at: now(), what: decision === 'went' ? 'seen outside' : 'not found outside', id, by });
           return seen(item);
         }
         if (!one(STATES, decision)) throw new HttpError(400, 'bad_decision', 'approve, decline, edit, undo, delete, went or lost');
@@ -155,7 +160,7 @@ function createWorkbench(ctx) {
           if (i.state !== 'waiting') throw new HttpError(409, 'decided', 'This one is already decided');
           return { ...i, state: STATES[decision], decided: now(), note: text(note, 400) || undefined };
         });
-        await store.benchNote({ at: now(), what: STATES[decision], id, by });
+        await noteSafe({ at: now(), what: STATES[decision], id, by });
         return seen(item);
       },
 
@@ -171,15 +176,17 @@ function createWorkbench(ctx) {
       'POST /v1/workbench/sent': async (req) => {
         need('workbench', 'Workbench');
         secret(req, config.publishSecret);
-        const { id, print, state, link } = await readJson(req);
+        const { id, print, state, link, claim } = await readJson(req);
         const from = one({ sending: 'approved', sent: 'sending', failed: 'sending' }, state);
         if (!from) throw new HttpError(400, 'bad_state', 'sending, sent or failed');
+        const nextClaim = state === 'sending' ? crypto.randomUUID() : undefined;
         const item = await change(id, print, (i) => {
           if (i.state !== from) throw new HttpError(409, 'wrong_order', `This one is ${i.state}`);
-          return { ...i, state, link: /^https:\/\/[^\s"'<>]{1,300}$/.test(String(link || '')) ? link : undefined };
+          if (from === 'sending' && i.claim && claim !== i.claim) throw new HttpError(409, 'stale_claim', 'This attempt is no longer current');
+          return { ...i, state, claim: nextClaim, link: /^https:\/\/[^\s"'<>]{1,300}$/.test(String(link || '')) ? link : undefined };
         });
-        await store.benchNote({ at: now(), what: state, id, by: 'publisher' });
-        return { id, state: item.state };
+        await noteSafe({ at: now(), what: state, id, by: 'publisher' });
+        return { id, state: item.state, ...(nextClaim ? { claim: nextClaim } : {}) };
       }
     }
   };

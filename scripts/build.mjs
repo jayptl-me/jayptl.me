@@ -122,7 +122,7 @@ export async function build({ drafts = false, sync = false } = {}) {
   fs.rmSync(DIST, { recursive: true, force: true });
   for (const [from, to] of [['assets', 'assets'], ['root', '']]) for (const f of walk(SITE + from)) { const r = path.join(to, f.slice((SITE + from).length + 1)); fs.mkdirSync(path.dirname(DIST + r), { recursive: true }); fs.copyFileSync(f, DIST + r); }
   const { list, posts } = pages({ drafts }), shell = read('shell.html');
-  write('css/site.css', await css(calm(['look', 'more', 'hands-on'].map(f => read(`styles/${f}.css`)).join('\n'))));
+  write('css/site.css', await css(calm(['look', 'more', 'hands-on', 'stage'].map(f => read(`styles/${f}.css`)).join('\n'))));
   write('css/find.css', await css(calm(read('styles/find.css'))));
   const [page, home] = await Promise.all([js(['data', 'scene', 'device', 'doodle', 'sound', 'jelly', 'letters', 'drop', 'page', 'moods', 'more', 'hands-on'], s => `(()=>{const water=()=>null;\n${s}\n})();`), js(['home-start', 'scene', 'device', 'water', 'snow', 'doodle', 'sound', 'jelly', 'home'])]);
   write('js/page.js', page); write('js/home.js', home);

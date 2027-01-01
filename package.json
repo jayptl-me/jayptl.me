@@ -20,8 +20,8 @@
     "test:deploy": "node --run commits:refresh && node --run test"
   },
   "devDependencies": {
-    "cssnano": "10.1.1",
-    "oxlint": "^1.97.0",
+    "cssnano": "10.3.0",
+    "oxlint": "^1.100.0",
     "postcss": "^8.5.35",
     "terser": "^5.51.4"
   },

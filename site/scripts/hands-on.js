@@ -22,3 +22,6 @@
 
 // Work: what you choose glides to its new place, the rest steps back
 { const F = $('.filter'); if (F) { const all = $$('[data-kind]'); let R = null; const seen = r => r.bottom > -200 && r.top < innerHeight + 200; F.addEventListener('change', () => { if (calm.matches) { R = null; return; } R = new Map(all.filter(e => !e.hidden).map(e => [e, e.getBoundingClientRect()])); }, { capture: true }); F.addEventListener('change', () => { if (calm.matches) { R = null; return; } let n = 0; for (const e of all) { if (e.hidden) continue; const a = R?.get(e), b = e.getBoundingClientRect(); if (!seen(b)) continue; const dl = Math.min(6, n++) * 22; if (a && seen(a)) { const x = a.x - b.x, y = a.y - b.y; if (Math.abs(x) + Math.abs(y) > 2) e.animate([{ transform: `translate(${x}px,${y}px)` }, { transform: 'none' }], { duration: 520, delay: dl, easing: 'cubic-bezier(.3,1.12,.4,1)', fill: 'backwards' }); } else e.animate([{ opacity: 0, transform: 'translateY(26px) scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 60 + dl, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' }); } R = null; }); } }
+
+// Work: a stage sets itself once, when it comes into view
+if (!calm.matches) { const G = $$('.stg'); G.forEach(e => e.classList.add('s-wait')); seen(G, e => e.classList.replace('s-wait', 's-go'), '0px 0px -8% 0px'); }
